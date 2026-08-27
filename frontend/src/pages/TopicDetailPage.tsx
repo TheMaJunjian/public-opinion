@@ -2128,7 +2128,7 @@ export default function TopicDetailPage({ topControlsFrozen = false }: TopicDeta
     }
     setActiveTextSelectId(s.activeTextSelectId);
     setLastClickedMessageId(s.lastClickedMessageId);
-    setFocusHop(s.focusHop);
+    setFocusHop(Math.max(1, s.focusHop));
     setViewMode(s.viewMode);
     // Cancel any in-flight scroll rAF before scheduling new ones so that stale
     // callbacks never touch DOM nodes after React has reconciled them away.
@@ -4933,6 +4933,7 @@ export default function TopicDetailPage({ topControlsFrozen = false }: TopicDeta
 
   const { messagesToShow, edgesToShow } = useMemo(() => {
     if (focusEntries.length === 0) return { messagesToShow: messages, edgesToShow: edges };
+    const effectiveFocusHop = Math.max(1, focusHop);
     const startIds = focusEntries[focusEntries.length - 1].ids.filter(Boolean);
     if (startIds.length === 0) return { messagesToShow: messages, edgesToShow: edges };
     const adj = new Map<string, Set<string>>();
@@ -4996,7 +4997,7 @@ export default function TopicDetailPage({ topControlsFrozen = false }: TopicDeta
         // its children — only the container card itself should be shown.
         // At hop >= 1, resolve normally so children appear as the container expands.
         const isContainer = m.relationType ? getPresentationSpec(m.relationType).isContainer : false;
-        if (!(focusHop === 0 && isContainer)) {
+        if (!(effectiveFocusHop === 0 && isContainer)) {
           const sizeBefore = effectiveStartIds.size;
           collectNormalMessagesForRelation(id, new Set<string>());
           // Fallback: relation has no connected normal messages (e.g. pure-stance
@@ -5042,7 +5043,7 @@ export default function TopicDetailPage({ topControlsFrozen = false }: TopicDeta
     }
     while (q.length > 0) {
       const cur = q.shift()!; const d = dist.get(cur)!;
-      if (d >= focusHop) {
+      if (d >= effectiveFocusHop) {
         // Frame-type relations (ARRANGE, MERGE, etc.) at the boundary: expand to
         // contained normal messages at the same distance so the entire frame group
         // appears at hop=1 when a contained message or an external reference is
@@ -5050,7 +5051,7 @@ export default function TopicDetailPage({ topControlsFrozen = false }: TopicDeta
         // (endpoints of edges with relationMessageId === cur), not external messages
         // that merely reference the frame via other relations.
         const curMsg = msgMap.get(cur);
-        if (d === focusHop && curMsg?.kind === 'relation' && curMsg.relationType) {
+        if (d === effectiveFocusHop && curMsg?.kind === 'relation' && curMsg.relationType) {
           const spec = getPresentationSpec(curMsg.relationType);
           if (spec.groupsTargets) {
             const members = frameMembers.get(cur);
@@ -5098,7 +5099,7 @@ export default function TopicDetailPage({ topControlsFrozen = false }: TopicDeta
     // ── Container expansion (two-level visibility model) ──
     // Delegated to applyContainerExpansion (focusContainer.ts) which is
     // independently unit-tested.  See that module for the full expansion rules.
-    applyContainerExpansion(dist, edges, focusHop);
+    applyContainerExpansion(dist, edges, effectiveFocusHop);
 
     const messagesToShowArr = messages.filter(m => dist.has(m.id));
     const shownIds = new Set(messagesToShowArr.map(m => m.id));
@@ -5112,15 +5113,15 @@ export default function TopicDetailPage({ topControlsFrozen = false }: TopicDeta
       //     appear even when every endpoint is at the hop boundary.
       const fromDist = dist.get(e.from.messageId);
       const toDist = dist.get(e.to.messageId);
-      const fromTriggers = fromDist !== undefined && fromDist < focusHop;
-      const toTriggers = toDist !== undefined && toDist < focusHop;
+      const fromTriggers = fromDist !== undefined && fromDist < effectiveFocusHop;
+      const toTriggers = toDist !== undefined && toDist < effectiveFocusHop;
       // bothVisible only applies when focusHop > 0 (normal expansion) OR when a
       // relation message is the focus (relationFocusIds > 0) — in that case all
       // resolved text messages are intentionally shown, so nested frames whose
       // endpoints are all visible should also appear at hop=0.
       const fromOk = fromDist !== undefined || e.from.messageId.startsWith('anon:');
       const toOk = toDist !== undefined || e.to.messageId.startsWith('anon:');
-      const bothVisible = (focusHop > 0 || relationFocusIds.size > 0) && fromOk && toOk;
+      const bothVisible = (effectiveFocusHop > 0 || relationFocusIds.size > 0) && fromOk && toOk;
       if (fromTriggers || toTriggers || bothVisible) relationMessagesToAdd.add(e.relationMessageId);
     }
     const relationMsgsAdded = new Set<string>();

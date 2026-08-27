@@ -309,7 +309,7 @@ export default function TopicRightPanel(props: TopicRightPanelProps) {
         {p.canExitFocus && <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <div style={{ fontSize: 12, opacity: 0.8 }}>焦点范围：{p.focusHop}</div>
           <div style={{ display: "flex", gap: 6 }}>
-            <button onClick={() => p.setFocusHop(h => Math.max(0, h - 1))} style={{ padding: "2px 8px", borderRadius: 4, border: "1px solid #666", background: "#222", color: "#fff", cursor: "pointer" }}>-</button>
+            <button onClick={() => p.setFocusHop(h => Math.max(1, h - 1))} style={{ padding: "2px 8px", borderRadius: 4, border: "1px solid #666", background: "#222", color: "#fff", cursor: "pointer" }}>-</button>
             <button onClick={() => p.setFocusHop(h => Math.min(8, h + 1))} style={{ padding: "2px 8px", borderRadius: 4, border: "1px solid #666", background: "#222", color: "#fff", cursor: "pointer" }}>+</button>
             <div style={{ fontSize: 12, opacity: 0.7 }}>（数值越大，显示的关联消息越多；默认 1，最大 8）</div>
           </div>

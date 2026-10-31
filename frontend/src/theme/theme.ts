@@ -10,16 +10,17 @@ interface ThemeDefinition {
   readonly base: 'gpt' | 'opus';
   readonly name: string;
   readonly description: string;
+  readonly messageTypeLabel: 'selectable' | 'static';
   readonly layout: ThemeLayout;
 }
 
 /** Each appearance explicitly declares its controls; a new name never implies a layout. */
 export const THEMES = [
-  { id: 'gpt', base: 'gpt', name: '原版', description: '保留原来的深色界面',
+  { id: 'gpt', base: 'gpt', name: '原版', description: '保留原来的深色界面', messageTypeLabel: 'selectable',
     layout: { messageJump: 'inline', relationControls: 'toolbar' } },
-  { id: 'gpt-arena', base: 'gpt', name: 'gpt6astra-max · 议事厅·卡牌', description: '深色桌面、金属边缘与独立的关系载体',
+  { id: 'gpt-arena', base: 'gpt', name: 'gpt6astra-max · 议事厅·卡牌', description: '议事徽记、紧凑卡面与逐档展开的金属镶边', messageTypeLabel: 'static',
     layout: { messageJump: 'clipboard-dialog', relationControls: 'desk' } },
-  { id: 'opus-paper', base: 'opus', name: 'opus5.5-high · 案卷·印信', description: '暖纸案卷、页签框架与印信装饰',
+  { id: 'opus-paper', base: 'opus', name: 'opus5.5-high · 案卷·印信', description: '暖纸案卷、页签框架与印信装饰', messageTypeLabel: 'selectable',
     layout: { messageJump: 'clipboard-dialog', relationControls: 'desk' } },
 ] as const satisfies readonly ThemeDefinition[];
 export type Theme = typeof THEMES[number]['id'];

@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { EdgeLabelSkin, EdgeSkin, FrameSkin } from './GraphSkin';
 import { SkinOrnament } from './StakeTierBadge';
+import { CardTypeInscription } from './ThemeIcon';
 import type { Theme } from './theme';
 
 export default function ThemeTierPreview({ theme }: { theme: Theme }) {
   const [carrier, setCarrier] = useState('content');
   if (theme === 'gpt') return <p>原版沿用原来的消息外观，不启用四档材质。选择另一种风格可查看四种载体的等级对照。</p>;
-  const names = theme === 'gpt-arena' ? ['素面', '精工', '辉光', '星铸'] : ['素纸', '压边', '洒金', '鎏金装裱'];
+  const names = theme === 'gpt-arena' ? ['素面', '镶边', '包角', '鎏金'] : ['素纸', '压边', '洒金', '鎏金装裱'];
   const ranges = ['小于 10 点', '10–99 点', '100–999 点', '1000 点及以上'];
   return <div className="theme-carrier-preview">
     <div className="theme-carrier-tabs" role="group" aria-label="预览载体">
@@ -15,8 +16,11 @@ export default function ThemeTierPreview({ theme }: { theme: Theme }) {
     </div>
     <div className="theme-carrier-grid">{names.map((name, level) => <div className="theme-carrier-column" key={level}>
       <div className="theme-carrier-heading"><b>L{level}</b> {name}<small>{ranges[level]}</small></div>
-      {carrier === 'content' && <div className="stake-tier-example" data-stake-level={level}>
-        <SkinOrnament /><span>消息正文</span><p>正文保持清晰，材质与装饰沿外缘展开。</p>
+      {carrier === 'content' && <div className="stake-tier-example" data-stake-level={level} data-skin-type={theme === 'gpt-arena' ? 'normal' : undefined}>
+        <SkinOrnament />{theme === 'gpt-arena' ? <>
+          <div className="message-card-header"><CardTypeInscription text="文本" messageType="normal" /></div>
+          <p className="message-card-reading">正文保持清晰，投入越高，边缘装饰越丰富。</p>
+        </> : <><span>消息正文</span><p>正文保持清晰，材质与装饰沿外缘展开。</p></>}
       </div>}
       {carrier === 'edge' && <svg className="theme-edge-example" viewBox="0 0 200 118" aria-label={`L${level} 有向边外观`}>
         <g className="graph-edge-label" data-stake-level={level} data-relation-type="reference">
@@ -38,7 +42,7 @@ export default function ThemeTierPreview({ theme }: { theme: Theme }) {
         <svg viewBox="0 0 200 145" aria-label={`L${level} 框架外观`}><g data-frame-visual="preview" data-stake-level={level}>
           <rect x={8} y={8} width={184} height={129} rx={2} strokeDasharray="6 3" />
           <FrameSkin box={{x:8,y:8,width:184,height:129}} />
-        </g></svg><div className="theme-frame-caption" data-stake-level={level}><span className="skin-frame-title">▾ 分类页签</span><div>成员消息 A</div><div>成员消息 B</div></div>
+        </g></svg><div className="theme-frame-caption" data-stake-level={level} data-skin-type={theme === 'gpt-arena' ? 'classify' : undefined}><span className="skin-frame-title">{theme === 'gpt-arena' ? <CardTypeInscription text="分类框架" messageType="classify" /> : '▾ 分类页签'}</span><div>成员消息 A</div><div>成员消息 B</div></div>
       </div>}
     </div>)}</div>
   </div>;

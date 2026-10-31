@@ -5,13 +5,14 @@ import { getPresentationSpec } from '../types';
 import { getRelationMessageLabel } from '../utils/attachedRelationLabels';
 import MessageTextPart from './MessageTextPart';
 import MessageElement from './MessageElement';
+import MessageTypeLabel from './MessageTypeLabel';
 import { MessageDisplayMarker } from './MessageDisplayHints';
 import { isMessageElementSelected, messageMembersReference, messageTypeReference } from '../utils/messageElementSelection';
 import { getMessageProminence } from '../utils/messageDisplay';
 import { activateMessageFromKeyboard } from '../utils/messageKeyboard';
 import { stakeAppearanceAttributes, type StakeAmounts } from '../utils/stakeAppearance';
 import StakeTierBadge, { SkinOrnament } from '../theme/StakeTierBadge';
-import ThemeIcon, { ThemeLabel } from '../theme/ThemeIcon';
+import ThemeIcon from '../theme/ThemeIcon';
 
 export interface MessageCardContext {
   isRelationRecord?: boolean;
@@ -198,15 +199,13 @@ export default function MessageCard({
         color: isOrganizationMessage && !isRelationRecord ? 'var(--ink-94a3b8)' : undefined,
       }}>
         <div style={{ display: 'flex', justifyContent: isRelationRecord ? 'flex-start' : 'space-between', alignItems: 'center', width: '100%', flexWrap: 'wrap', gap: '4px 8px' }}>
-        <span style={{ minWidth: 0, maxWidth:'100%', overflowWrap: 'anywhere' }}>
+        <span className="message-card-identity" style={{ minWidth: 0, maxWidth:'100%', overflowWrap: 'anywhere' }}>
           {headerLeading}
           <StakeTierBadge counts={stakeCounts} />
-          <MessageElement reference={messageTypeReference(msg)} selected={isMessageElementSelected(selectedUnits, messageTypeReference(msg))} label={typeBadgeLabel} style={{ marginRight: 6, padding: '2px 6px', borderRadius: 4, background: isWholeSelected ? 'var(--surface-fbbf24)' : 'var(--surface-rgba-148-163-184-0-16)', color: isWholeSelected ? 'var(--ink-111827)' : 'var(--ink-cbd5e1)', border: isWholeSelected ? '1px solid var(--line-fbbf24)' : '1px solid var(--line-rgba-148-163-184-0-35)', fontWeight: 700, opacity: 1 }}>
-            <ThemeLabel text={typeBadgeLabel} />
-          </MessageElement>
+          <MessageTypeLabel reference={messageTypeReference(msg)} selected={isMessageElementSelected(selectedUnits, messageTypeReference(msg))} label={typeBadgeLabel} messageType={msg.relationType ?? msg.kind} style={{ marginRight: 6, padding: '2px 6px', borderRadius: 4, background: isWholeSelected ? 'var(--surface-fbbf24)' : 'var(--surface-rgba-148-163-184-0-16)', color: isWholeSelected ? 'var(--ink-111827)' : 'var(--ink-cbd5e1)', border: isWholeSelected ? '1px solid var(--line-fbbf24)' : '1px solid var(--line-rgba-148-163-184-0-35)', fontWeight: 700, opacity: 1 }} />
           {' '}
           <HomeFilterBadge label={homeMatch?'命中':homeContextRole==='source'?'来源':homeContextRole==='target'?'目标':homeContextRole==='source-target'?'来源/目标':homeReason?'上下文':null} reason={homeReason}/>
-          {headerLabel ?? defaultHeaderLabel}
+          <span className="message-card-id">{headerLabel ?? defaultHeaderLabel}</span>
           {readStatus === 'READ' && <span className="message-read-stamp">已阅</span>}
           {headerLeading === undefined && <MessageDisplayMarker messageId={msg.id} />}
           {headerBetweenIdAuthor && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 6, verticalAlign: 'middle', maxWidth: '100%', flexWrap: 'wrap' }}>{headerBetweenIdAuthor}</span>}
@@ -224,7 +223,7 @@ export default function MessageCard({
 
       {!isRelationRecord && badges}
       {isOrganizationMessage && (
-        <div style={{
+        <div className="message-card-reading" style={{
           display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between',
           gap: 8, marginBottom: 6,
         }}>
@@ -261,13 +260,13 @@ export default function MessageCard({
 
       {/* Content */}
       {!isOrganizationMessage && !inlineRelationContent && !(children != null && (msg.kind === 'relation' || msg.kind === 'join')) && msg.parts?.some(part => part.type === 'text' || part.type === 'code' || part.type === 'web') ? (
-        <div style={{ display: 'grid', gap: 8 }}>
+        <div className="message-card-reading" style={{ display: 'grid', gap: 8 }}>
           {msg.parts.filter(part => part.type === 'text' || part.type === 'code' || part.type === 'web').map(part => (
             <MessageTextPart key={part.id} message={msg} partId={part.id} activeText={isActiveText} onMouseUp={onContentMouseUp}>{msg.kind === 'normal' && msg.parts!.filter(item => ['text', 'code', 'web'].includes(item.type)).length === 1 ? children : undefined}</MessageTextPart>
           ))}
         </div>
       ) : !isOrganizationMessage && !inlineRelationContent && (
-        <div className="message-card-body" style={{ fontSize: isRelationRecord ? 12 : prominence.cssFontSize, color: isRelationRecord ? 'var(--ink-9ca3af)' : 'var(--ink-f5f5f5)' }} onMouseUp={e => onContentMouseUp?.(e, msg.id)}>
+        <div className="message-card-body message-card-reading" style={{ fontSize: isRelationRecord ? 12 : prominence.cssFontSize, color: isRelationRecord ? 'var(--ink-9ca3af)' : 'var(--ink-f5f5f5)' }} onMouseUp={e => onContentMouseUp?.(e, msg.id)}>
           {children != null ? children : (
             isContentKind(msg.kind) && (msg.kind === 'round' || msg.kind === 'round_result') ? (() => {
             const sid = settlementTargetId ?? (msg as any).settlementTargetId as string | undefined;

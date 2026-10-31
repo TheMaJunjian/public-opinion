@@ -21,6 +21,7 @@ export function EdgeLabelSkin({ box }: { box: Box }) {
   return <g className="skin-edge-label-art" aria-hidden="true" pointerEvents="none">
     <rect className="skin-label-inner" x={x - 3} y={y + 2} width={width + 6} height={Math.max(1, height - 4)} rx={1} />
     {[x - 9, x + width + 3].map(left => <rect key={left} className="skin-scroll-knob" x={left} y={y - 4} width={6} height={height + 8} rx={1} />)}
+    <path className="arena-label-fittings" d={`M${x - 6} ${y + 5}v-6h7 M${x + width - 1} ${y - 1}h7v6 M${x - 6} ${y + height - 5}v6h7 M${x + width - 1} ${y + height + 1}h7v-6`} />
   </g>;
 }
 

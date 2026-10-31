@@ -11,6 +11,7 @@ import { isMessageElementSelected, messageMembersReference, messageTypeReference
 import { activateMessageFromKeyboard } from '../../utils/messageKeyboard';
 import MessageTextPart from '../MessageTextPart';
 import MessageElement from '../MessageElement';
+import MessageTypeLabel from '../MessageTypeLabel';
 import { MessageDisplayMarker } from '../MessageDisplayHints';
 import MessageSettlementActions from '../MessageSettlementActions';
 import JoinRecordBadges from '../JoinRecordBadges';
@@ -63,10 +64,10 @@ export default function ClassificationCard({
                   padding:"12px 16px",boxShadow:isStanceTarget?"0 0 16px var(--shadow-rgba-245-158-11-0-35), 0 4px 10px var(--shadow-rgba-0-0-0-0-5)":isWhole?"0 8px 20px var(--shadow-rgba-251-191-36-0-28)":isActive?"0 6px 16px var(--shadow-rgba-56-189-248-0-14)":"0 4px 10px var(--shadow-rgba-0-0-0-0-5)",display:"flex",flexDirection:"column",
                   gap:8,cursor:"pointer",outline:isWhole?"none":isActive?"1px dashed var(--line-0b84ff)":"none",userSelect:"none",color:"var(--ink-f5f5f5)",backgroundImage:isWhole?undefined:prominence.backgroundImage}}>
                 <SkinOrnament /><CardWidthHandle messageId={msg.id} />
-                <div data-card-header="true" data-card-header-content="true" ref={headerRef} style={{fontSize:11,opacity:0.85,display:"flex",whiteSpace:'nowrap',width:'max-content',minWidth:'100%',gap:12,alignItems:"center",justifyContent:"space-between"}}>
-                  <span style={{display:"flex",alignItems:"center",flexShrink:0,gap:6}}>
+                <div className="arena-card-header" data-card-header="true" data-card-header-content="true" ref={headerRef} style={{fontSize:11,opacity:0.85,display:"flex",whiteSpace:'nowrap',width:'max-content',minWidth:'100%',gap:12,alignItems:"center",justifyContent:"space-between"}}>
+                  <span className="message-card-identity" style={{display:"flex",alignItems:"center",flexShrink:0,gap:6}}>
                     <StakeTierBadge counts={stakes} />
-                    <MessageElement reference={messageTypeReference(msg)} selected={isMessageElementSelected(selectedUnits, messageTypeReference(msg))} label="分类" style={{fontSize:10,fontWeight:800,padding:"2px 6px",borderRadius:4,background:isWhole?"var(--surface-fbbf24)":"var(--surface-rgba-167-139-250-0-18)",color:isWhole?"var(--ink-111827)":"var(--ink-a78bfa)",lineHeight:"16px",border:isWhole?"1px solid var(--line-fbbf24)":"1px solid var(--line-rgba-167-139-250-0-35)"}}>分类</MessageElement>
+                    <MessageTypeLabel reference={messageTypeReference(msg)} selected={isMessageElementSelected(selectedUnits, messageTypeReference(msg))} label="分类" messageType="classify" style={{fontSize:10,fontWeight:800,padding:"2px 6px",borderRadius:4,background:isWhole?"var(--surface-fbbf24)":"var(--surface-rgba-167-139-250-0-18)",color:isWhole?"var(--ink-111827)":"var(--ink-a78bfa)",lineHeight:"16px",border:isWhole?"1px solid var(--line-fbbf24)":"1px solid var(--line-rgba-167-139-250-0-35)"}} />
                     <HomeFilterBadge label={homeLabel} reason={homeReason}/>
                     {correctionRecords}
                   </span>
@@ -77,7 +78,7 @@ export default function ClassificationCard({
                       onTruth={onSettlementToggleTruth} onValue={onSettlementToggleValue} />
                   </div>
                 </div>
-                <div ref={contentRef} style={{display:"flex",flexDirection:"column",gap:4}}>
+                <div className="message-card-reading" ref={contentRef} style={{display:"flex",flexDirection:"column",gap:4}}>
                   {activeText && <div style={{fontSize:11,color:'var(--ink-0b84ff)',marginBottom:4}}>拖选文字即可选择片段，或点击已有高亮片段</div>}
                   <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
                     <div style={{fontSize:prominence.cssFontSize,fontWeight:600,color:"var(--ink-f3f4f6)",flex:1,minWidth:0,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>

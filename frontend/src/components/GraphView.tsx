@@ -1,6 +1,6 @@
 import { stakeAppearanceAttributes, groupStakeAppearanceAttributes } from '../utils/stakeAppearance';
 import StakeTierBadge, { SkinOrnament } from '../theme/StakeTierBadge';
-import { ThemeLabel } from '../theme/ThemeIcon';
+import MessageTypeLabel from './MessageTypeLabel';
 import { EdgeSkin, EdgeLabelSkin, FrameSkin } from '../theme/GraphSkin';
 import { useGraphOverlays } from '../hooks/useGraphOverlays';
 import { projectGraphScene } from '../utils/graphProjection';
@@ -1151,7 +1151,7 @@ function GraphViewCanvas(props: GraphViewProps) {
               <CardWidthHandle messageId={msg.id} />
               <div className="message-card-header" data-card-header="true" ref={el=>{headerRefs.current[msg.id]=el;}} style={{fontSize:11,opacity:0.85}}>
               <div data-card-header-content="true" style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,width:'max-content',minWidth:'100%',whiteSpace:'nowrap'}}>
-                <div style={{flexShrink:0,display:"flex",alignItems:"center",gap:4}}>
+                <div className="message-card-identity" style={{flexShrink:0,display:"flex",alignItems:"center",gap:4}}>
                   {/* For non-text (relation) messages, keep badges left-aligned in header */}
                   {msg.kind!=="normal" && correctionBadge && (
                     <div key={`corr-hdr-${correctionBadge.relMsgId}`}
@@ -1170,9 +1170,7 @@ function GraphViewCanvas(props: GraphViewProps) {
                   )}
                   <StakeTierBadge counts={stakeCounts?.[msg.id]} />
                   {kindMeta && (
-                    <MessageElement reference={messageTypeReference(msg)} selected={isMessageElementSelected(draftUnits, messageTypeReference(msg))} label={kindMeta.label} style={{fontSize:10,fontWeight:700,padding:"2px 6px",borderRadius:4,background:isWhole?"var(--surface-fbbf24)":`color-mix(in srgb, ${kindMeta.color} 13.33%, transparent)`,color:isWhole?"var(--ink-111827)":kindMeta.color,lineHeight:"16px",border:isWhole?"1px solid var(--line-fbbf24)":`1px solid color-mix(in srgb, ${kindMeta.color} 26.67%, transparent)`}}>
-                      <ThemeLabel text={kindMeta.label} />
-                    </MessageElement>
+                    <MessageTypeLabel reference={messageTypeReference(msg)} selected={isMessageElementSelected(draftUnits, messageTypeReference(msg))} label={kindMeta.label} messageType={msg.relationType ?? msg.kind} style={{fontSize:10,fontWeight:700,padding:"2px 6px",borderRadius:4,background:isWhole?"var(--surface-fbbf24)":`color-mix(in srgb, ${kindMeta.color} 13.33%, transparent)`,color:isWhole?"var(--ink-111827)":kindMeta.color,lineHeight:"16px",border:isWhole?"1px solid var(--line-fbbf24)":`1px solid color-mix(in srgb, ${kindMeta.color} 26.67%, transparent)`}} />
                   )}
                   <HomeFilterBadge label={homeRoleLabel(msg.id)} reason={props.homeReasonByMessageId?.get(msg.id)}/>
                 </div>
@@ -1256,7 +1254,7 @@ function GraphViewCanvas(props: GraphViewProps) {
                 const firstLine = lines[0];
                 const restLines = lines.slice(1).join('\n');
                 return (
-                  <div ref={el=>{contentRefs.current[msg.id]=el;}} style={{fontSize:13,color:"var(--ink-f5f5f5)"}} onMouseUp={e=>onTextMouseUp(e,msg.id)}>
+                  <div className="message-card-reading" ref={el=>{contentRefs.current[msg.id]=el;}} style={{fontSize:13,color:"var(--ink-f5f5f5)"}} onMouseUp={e=>onTextMouseUp(e,msg.id)}>
                     <div style={{ display: "flex", alignItems: "baseline", gap: 4, flexWrap: "wrap" }}>
                       <span style={{ whiteSpace: "pre-wrap", fontFamily: "Menlo,Monaco,Consolas,'Courier New',monospace", fontSize: 13 }}>{firstLine}</span>
                       {settleTargetId && (
@@ -1286,7 +1284,7 @@ function GraphViewCanvas(props: GraphViewProps) {
                   </div>
                 );
               })() : !msg.joinInfo && (
-              <div ref={el=>{contentRefs.current[msg.id]=el;}} style={{fontSize:13,color:"var(--ink-f5f5f5)"}}>
+              <div className="message-card-reading" ref={el=>{contentRefs.current[msg.id]=el;}} style={{fontSize:13,color:"var(--ink-f5f5f5)"}}>
                 {msg.parts?.some(part => ['text', 'web', 'code'].includes(part.type))
                   ? msg.parts.filter(part => ['text', 'web', 'code'].includes(part.type)).map(part =>
                     <MessageTextPart key={part.id} message={msg} partId={part.id} activeText={activeTextSelectId === msg.id} onMouseUp={onTextMouseUp}>{renderContent(msg, part.id)}</MessageTextPart>)

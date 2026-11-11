@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 export interface LeaderboardColumn {
   label: string;
   width: number;
+  numeric?: boolean;
 }
 
 interface Props {
@@ -41,14 +42,14 @@ export default function LeaderboardTable({ columns, widths, onResize, stickyTop 
   };
 
   return (
-    <table ref={tableRef} style={{ width: widths.reduce((total, width) => total + width, 0), tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: 12, overflowWrap: 'anywhere' }}>
+    <table ref={tableRef} className="leaderboard-table" style={{ width: widths.reduce((total, width) => total + width, 0), tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: 12, overflowWrap: 'anywhere' }}>
       <colgroup>
         {columns.map((column, index) => <col key={column.label} ref={element => { columnRefs.current[index] = element; }} style={{ width: widths[index] }} />)}
       </colgroup>
       <thead>
         <tr style={{ color: 'var(--ink-94a3b8)', textAlign: 'left' }}>
           {columns.map((column, index) => (
-            <th key={column.label} scope="col" aria-label={column.label} title={column.label} style={{ position: 'sticky', top: stickyTop, zIndex: 1, padding: '6px 12px 6px 8px', borderBottom: '1px solid var(--line-243041)', background: 'var(--surface-101216)', verticalAlign: 'top' }}>
+            <th key={column.label} scope="col" data-numeric={column.numeric || undefined} aria-label={column.label} title={column.label} style={{ position: 'sticky', top: stickyTop, zIndex: 1, padding: '6px 12px 6px 8px', borderBottom: '1px solid var(--line-243041)', background: 'var(--surface-101216)', verticalAlign: 'top' }}>
               {column.label}
               <span
                 role="separator"

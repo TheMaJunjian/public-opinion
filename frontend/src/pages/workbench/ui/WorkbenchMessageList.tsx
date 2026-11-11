@@ -4,6 +4,7 @@ import RelatedMessages from '../../../components/RelatedMessages';
 import CrossCanvasRelatedMessages from '../../../components/CrossCanvasRelatedMessages';
 import type { CrossCanvasRelationGroups } from '../../../utils/crossCanvasRelations';
 import JoinRecordBadges from '../../../components/JoinRecordBadges';
+import { useThemeSettings } from '../../../theme/theme';
 import JoinEndpointType from '../../../components/JoinEndpointType';
 import {indexRelatedMessages} from '../../../utils/relatedMessages';
 import { useNavigate } from 'react-router-dom';
@@ -100,6 +101,7 @@ interface Props {
 
 export default function WorkbenchMessageList(props: Props) {
   const navigate = useNavigate();
+  const { layout } = useThemeSettings();
   const { visibleMessages: messagesToRenderFiltered, scopeMessageId, onJoinFilter, cardHandlers,
     onNavigate: handleNavigateToMessage, onCorrectionNavigate: handleNavigateFromCorrectionTemporaryCategory,
     renderRelation: renderRelationContentWithTargets, renderContent: renderMessageContentWithAnchorsForList } = props;
@@ -230,6 +232,8 @@ export default function WorkbenchMessageList(props: Props) {
               .find(version => version.correctionId === msg.id)
             : undefined;
 
+          const joinRecords = <JoinRecordBadges messageId={msg.id} memberRecords={relatedJoinRelations} containerRecords={outgoingJoinRelations}
+            isContainer={isOrganizationMessage} isEffective={join => effectiveJoinRelationIds.has(join.id)} onOpen={onJoinFilter} compact />;
           return (
             <MessageCard
               relatedMessages={<><RelatedMessages rows={relatedByTarget.get(msg.id)} selectedUnits={draftUnits} onNavigate={props.onRelatedNavigate??handleNavigateToMessage}/>
@@ -255,10 +259,10 @@ export default function WorkbenchMessageList(props: Props) {
                       当前统计结果：{comparisonRecommendedDisplay === 'disagree' ? '反对' : '赞同'} · {recommendationMatchesUser ? '与你相同' : '与你不同'}
                     </span>
                   )}
-                  <JoinRecordBadges messageId={msg.id} memberRecords={relatedJoinRelations} containerRecords={outgoingJoinRelations}
-                    isContainer={isOrganizationMessage} isEffective={join => effectiveJoinRelationIds.has(join.id)} onOpen={onJoinFilter} compact />
+                  {layout.messageRecords !== 'footer' && joinRecords}
                 </>
               }
+              footerExtra={layout.messageRecords === 'footer' ? joinRecords : undefined}
               headerLabel={msg.kind === 'join' ? (
                 <span style={{ color: 'var(--ink-93c5fd)', fontFamily: 'monospace', fontWeight: 600 }}>{msg.id}</span>
               ) : correctionFilterTargetId !== null && msg.relationType === 'correct' ? (

@@ -66,19 +66,19 @@ export default function ReviewPanel({messageId,revision,onRecords}:Props){
     {eligibility&&eligibilityLabels[eligibility]&&<p className="text-xs text-[color:var(--text-muted)]">{eligibilityLabels[eligibility]}</p>}
     {canReview&&<p className="text-xs text-[color:var(--text-muted)]">你可以阅读该版本，因此可以提交审核，无需等待随机分配。</p>}
     {expired&&<p className="text-xs text-[color:var(--text-muted)]">随机审核任务已到期{lostReadAccess?'，临时阅读权限已收回，受限正文和理由已隐藏':'；阅读和审核资格不受影响'}。</p>}</>;
-  return <section aria-label="审核仲裁" className="settlement-panel border border-[color:var(--border-default)] rounded-lg p-4 bg-[color:var(--surface-card)] space-y-4" onClick={event=>event.stopPropagation()}>
+  return <section aria-label="审核仲裁" className="review-panel settlement-panel border border-[color:var(--border-default)] rounded-lg p-4 bg-[color:var(--surface-card)] space-y-4" onClick={event=>event.stopPropagation()}>
     <div className="flex items-center justify-between gap-2"><h3 className="font-semibold text-[color:var(--text-primary)] text-sm"><ThemeIcon name="review" fallback="🛡️"/> 审核仲裁</h3></div>
     {status}
     {detail&&summary&&economy&&<>
       <div className="text-xs text-[color:var(--text-muted)]">累计押注（含自押）</div>
       <div className="grid grid-cols-2 gap-3 text-xs">
-        {(['pass','reject'] as const).map(verdict=><div key={verdict} className={`border rounded px-3 py-2 text-center ${verdict==='pass'?'bg-[color:var(--surface-f0fdf4)] border-[color:var(--line-bbf7d0)]':'bg-[color:var(--surface-fef2f2)] border-[color:var(--line-fecaca)]'}`}>
+        {(['pass','reject'] as const).map(verdict=><div key={verdict} data-review-verdict={verdict} className={`border rounded px-3 py-2 text-center ${verdict==='pass'?'bg-[color:var(--surface-f0fdf4)] border-[color:var(--line-bbf7d0)]':'bg-[color:var(--surface-fef2f2)] border-[color:var(--line-fecaca)]'}`}>
           <div style={{fontSize:18,fontWeight:600,color:verdict==='pass'?'var(--ink-4ade80)':'var(--ink-f87171)'}}>{summary[verdict]} 点</div>
           <div>{verdict==='pass'?'通过':'不通过'}押注</div>
           <div className="text-[color:var(--text-muted)]">含自押 {summary[verdict==='pass'?'selfPass':'selfReject']??0} 点</div>
         </div>)}
       </div>
-      <div className="border border-[color:var(--line-a5b4fc-2)] bg-[color:var(--surface-eef2ff)] rounded-lg p-3 space-y-3">
+      <div className="review-round border border-[color:var(--line-a5b4fc-2)] bg-[color:var(--surface-eef2ff)] rounded-lg p-3 space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold text-[color:var(--ink-3730a3)]"><ThemeIcon name="review" fallback="🛡️"/> 审核仲裁</span>
           <button type="button" disabled={busy||!canSettle} onClick={()=>setConfirmSettle(true)}
@@ -91,7 +91,7 @@ export default function ReviewPanel({messageId,revision,onRecords}:Props){
         <div>
           <div className="text-xs text-[color:var(--text-muted)] mb-1">投票权重（按累计押注点数计算，含自押）</div>
           {result==='unknown'&&summary.pass+summary.reject>0&&<p className="text-xs text-[color:var(--ink-fbbf24)] mb-1">当前平局，结算结果为未定（UNKNOWN），退还双方押注本金。</p>}
-          <div className="flex items-stretch gap-1 text-center text-xs">
+          <div className="review-vote-weights flex items-stretch gap-1 text-center text-xs">
             <div className="flex-1 bg-[color:var(--surface-card)] rounded px-2 py-1 border border-[color:var(--border-default)]"><div className="font-semibold text-[color:var(--ink-166534)]">{summary.pass}</div><div>通过（PRO）</div></div>
             <span className="flex items-center px-1">{result==='pass'?'>':result==='reject'?'<':'='}</span>
             <div className="flex-1 bg-[color:var(--surface-card)] rounded px-2 py-1 border border-[color:var(--border-default)]"><div className="font-semibold text-[color:var(--ink-991b1b)]">{summary.reject}</div><div>不通过（CON）</div></div>
@@ -116,7 +116,7 @@ export default function ReviewPanel({messageId,revision,onRecords}:Props){
           </ul>
         </div>}
       </div>
-      <div className="flex gap-2 flex-wrap">
+      <div className="review-panel-actions flex gap-2 flex-wrap">
         {detail.canAppeal&&settled&&<button type="button" className={button} disabled={busy||detail.available!==undefined&&detail.available<appealCost} onClick={()=>void act('review-appeal')}>申请复核</button>}
         <button type="button" className={button} disabled={busy} onClick={()=>void load().catch(e=>setError(e.message))}>刷新</button>
       </div>

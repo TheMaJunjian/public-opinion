@@ -10,7 +10,7 @@ export default function ReviewQueueModal({onClose}:{onClose:()=>void}){
   const [page,setPage]=useState<Awaited<ReturnType<typeof getReviewQueue>>|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   async function load(before?:string,signal?:AbortSignal){setBusy(true);setError('');try{const next=await getReviewQueue(before,signal);if(!signal?.aborted)setPage(old=>({...next,items:before?[...old?.items??[],...next.items]:next.items}));}catch(e){if(!signal?.aborted)setError(e instanceof Error?e.message:'加载失败');}finally{if(!signal?.aborted)setBusy(false);}}
   useEffect(()=>{const abort=new AbortController();void load(undefined,abort.signal);return()=>abort.abort();},[]);
-  return <PromptModal open title="审核队列" hideActions onConfirm={onClose} onCancel={onClose} onClose={onClose} dialogProps={{style:{width:'min(680px, calc(100vw - 24px))'}}} message={<div style={{whiteSpace:'normal'}}>
+  return <PromptModal open title="审核队列" hideActions onConfirm={onClose} onCancel={onClose} onClose={onClose} dialogProps={{className:'review-queue-dialog',style:{width:'min(680px, calc(100vw - 24px))'}}} message={<div className="review-queue-content" style={{whiteSpace:'normal'}}>
     <p>这里显示你的内容、已参与的审核和随机分配的任务。已登录且能阅读对应版本就能审核，包括作者；无需等待随机分配。随机任务仅提供提醒和受限正文的临时阅读权限。</p>
     {page&&<label><input type="checkbox" checked={page.enabled} disabled={busy} onChange={event=>{const enabled=event.target.checked;setBusy(true);void setReviewAvailability(enabled).then(()=>load()).catch(e=>{setError(e.message);setBusy(false);});}}/>参与随机审核</label>}
     <p style={{fontSize:12}}>系统从当前在线、账号正常且贡献点足够的候选用户中随机抽取，排除内容作者。页面在前台时每 30 秒更新在线状态，最近 2 分钟在线才可接收新任务。离线后已有任务仍按 30 分钟期限处理；关闭参与后不再接收新任务，已提交的审核保留。</p>
@@ -21,6 +21,6 @@ export default function ReviewQueueModal({onClose}:{onClose:()=>void}){
     </button>)}
     {!busy&&page&&!page.items.length&&<p>暂无待处理内容</p>}{busy&&<p role="status">正在加载…</p>}
     {page?.nextCursor&&<button type="button" disabled={busy} style={styles.button} onClick={()=>void load(page.nextCursor!)}>加载更多</button>}
-    <button type="button" disabled={busy} style={{...styles.button,marginTop:12}} onClick={()=>void load()}>刷新列表</button>
+    <div className="review-queue-actions" style={{display:'contents'}}><button type="button" disabled={busy} style={{...styles.button,marginTop:12}} onClick={()=>void load()}>刷新列表</button></div>
   </div>}/>;
 }

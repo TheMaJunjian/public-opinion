@@ -11,7 +11,7 @@ export default function ArbitrationVoteForm({direction,onDirection,options,amoun
     <input aria-label="投票投入点数" type="number" min={minimum} step={1} value={amount} onChange={event=>onAmount(event.target.value)} disabled={busy}
       className="w-16 text-xs border border-[color:var(--line-d1d5db)] rounded px-2 py-1.5 text-center bg-[color:var(--surface-card)] text-[color:var(--text-primary)]"/>
     <button type="button" onClick={onVote} disabled={busy}
-      className="record-action px-3 py-1.5 bg-[color:var(--surface-4f46e5)] hover:bg-[color:var(--surface-4338ca)] disabled:bg-[color:var(--surface-a5b4fc)] text-[color:var(--ink-fff-2)] text-xs font-medium rounded transition-colors">
+      className="arbitration-vote-submit record-action px-3 py-1.5 bg-[color:var(--surface-4f46e5)] hover:bg-[color:var(--surface-4338ca)] disabled:bg-[color:var(--surface-a5b4fc)] text-[color:var(--ink-fff-2)] text-xs font-medium rounded transition-colors">
       {voting?'投票中...':'投票'}
     </button>
   </div>;

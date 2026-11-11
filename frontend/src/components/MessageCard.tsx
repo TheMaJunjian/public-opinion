@@ -71,6 +71,7 @@ export interface MessageCardProps {
   /** onMouseUp handler for content area text selection */
   onContentMouseUp?: (e: React.MouseEvent, msgId: string) => void;
   relatedMessages?:React.ReactNode;
+  footerExtra?: React.ReactNode;
 }
 
 export default function MessageCard({
@@ -91,6 +92,7 @@ export default function MessageCard({
   children,
   onContentMouseUp,
   relatedMessages,
+  footerExtra,
   stakeCounts,
 }: MessageCardProps) {
   const {
@@ -209,7 +211,7 @@ export default function MessageCard({
             style={{ visibility: readStatus === 'READ' ? undefined : 'hidden' }}>已阅</span>}
           {headerLeading === undefined && <MessageDisplayMarker messageId={msg.id} />}
           </span>
-          {headerBetweenIdAuthor && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 6, verticalAlign: 'middle', maxWidth: '100%', flexWrap: 'wrap' }}>{headerBetweenIdAuthor}</span>}
+          {headerBetweenIdAuthor && <span className="message-card-context" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 6, verticalAlign: 'middle', maxWidth: '100%', flexWrap: 'wrap' }}>{headerBetweenIdAuthor}</span>}
         </span>
         {inlineRelationContent && <MessageBody message={msg}><div style={{ display: 'contents' }} onMouseUp={e => onContentMouseUp?.(e, msg.id)}>{children}</div></MessageBody>}
         {isRelationRecord && badges}
@@ -223,6 +225,7 @@ export default function MessageCard({
       </div>
 
       {!isRelationRecord && badges}
+      <div className="message-card-reading-content" style={{ display: 'contents' }}>
       {!isStructuralOrganization && (isOrganizationMessage || ['classify', 'summary'].includes(msg.relationType ?? '')) && (
         <div className="message-card-content-row" style={{
           display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between',
@@ -239,7 +242,7 @@ export default function MessageCard({
               : isMerge ? `归并（${memberCount ?? 0}）`
               : `总结（${memberCount ?? 0}）`)}
           /></div>
-          {isClassification&&<span style={{
+          {isClassification&&<span className="message-card-title-entry" style={{
             fontSize: 11, fontWeight: 600, padding: '1px 8px', borderRadius: 999,
             background: 'var(--surface-rgba-2-150-80-0-2)', color: 'var(--ink-86efac)',
           }}>
@@ -250,7 +253,7 @@ export default function MessageCard({
 
       {/* Text selection mode indicator */}
       {!isStructuralOrganization && isActiveText && (isContentKind(msg.kind) || isOrganizationMessage) && (
-        <div style={{ fontSize: 11, color: 'var(--ink-0b84ff)', marginBottom: 4 }}>
+        <div className="message-card-text-selection-hint" style={{ fontSize: 11, color: 'var(--ink-0b84ff)', marginBottom: 4 }}>
           拖选文字即可选择片段，或点击已有高亮片段
         </div>
       )}
@@ -284,6 +287,8 @@ export default function MessageCard({
         </div>
       )}
 
+      </div>
+      {footerExtra && <div className="message-card-footer">{footerExtra}</div>}
       {/* Overlays */}
       {relatedMessages}
       {overlays}

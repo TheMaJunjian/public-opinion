@@ -11,18 +11,18 @@ import LeaderboardRefreshButton from './LeaderboardRefreshButton';
 import { dialogStyles } from './dialogStyles';
 
 const USER_COLUMNS = [
-  { label: '#', width: 48 }, { label: '与会者ID', width: 180 }, { label: '与会者', width: 120 },
-  { label: '充值贡献', width: 100 }, { label: '发送消息总数', width: 112 }, { label: '文本消息数', width: 100 },
-  { label: '关系消息数', width: 100 }, { label: '被站队贡献点', width: 112 }, { label: '被表态贡献点', width: 112 },
-  { label: '净支持率%', width: 100 }, { label: '被引用热度', width: 100 }, { label: '结算活跃度', width: 100 },
-  { label: '累计使用贡献', width: 128 }, { label: '注册时间', width: 190 },
+  { label: '#', width: 48, numeric: true }, { label: '与会者ID', width: 180 }, { label: '与会者', width: 120 },
+  { label: '充值贡献', width: 100, numeric: true }, { label: '发送消息总数', width: 112, numeric: true }, { label: '文本消息数', width: 100, numeric: true },
+  { label: '关系消息数', width: 100, numeric: true }, { label: '被站队贡献点', width: 112, numeric: true }, { label: '被表态贡献点', width: 112, numeric: true },
+  { label: '净支持率%', width: 100, numeric: true }, { label: '被引用热度', width: 100, numeric: true }, { label: '结算活跃度', width: 100, numeric: true },
+  { label: '累计使用贡献', width: 128, numeric: true }, { label: '注册时间', width: 190 },
 ];
 const MESSAGE_COLUMNS = [
-  { label: '#', width: 48 }, { label: '消息ID', width: 180 }, { label: '消息摘要', width: 280 },
-  { label: '议事人', width: 120 }, { label: '被押注总点', width: 100 }, { label: '被站队贡献点', width: 112 },
-  { label: '被表态贡献点', width: 112 }, { label: '净支持率%', width: 100 }, { label: '被引用热度', width: 100 },
-  { label: '结算活跃度', width: 100 }, { label: '正反差', width: 80 }, { label: '押注人数', width: 88 },
-  { label: '激烈度', width: 88 }, { label: '议事人ID', width: 180 },
+  { label: '#', width: 48, numeric: true }, { label: '消息ID', width: 180 }, { label: '消息摘要', width: 280 },
+  { label: '议事人', width: 120 }, { label: '被押注总点', width: 100, numeric: true }, { label: '被站队贡献点', width: 112, numeric: true },
+  { label: '被表态贡献点', width: 112, numeric: true }, { label: '净支持率%', width: 100, numeric: true }, { label: '被引用热度', width: 100, numeric: true },
+  { label: '结算活跃度', width: 100, numeric: true }, { label: '正反差', width: 80, numeric: true }, { label: '押注人数', width: 88, numeric: true },
+  { label: '激烈度', width: 88, numeric: true }, { label: '议事人ID', width: 180 },
 ];
 
 type UserSortKey =
@@ -196,9 +196,9 @@ function LeaderboardModal({
       onClose={onClose}
       scrollResetKey={`${tab}:${currentPage}:${pageSize}:${userSort}:${messageSort}:${userSortDir}:${messageSortDir}:${userKeyword}:${messageKeyword}:${userMinTruthSample}:${messageMinTruthSample}`}
       header={(
-        <div style={{ ...dialogStyles.header, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexShrink: 0 }}>
+        <div data-dialog-header="true" style={{ ...dialogStyles.header, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
-            <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--ink-e2e8f0)' }}>排行榜</div>
+            <div className="paper-panel-title" style={{ fontWeight: 700, fontSize: 15, color: 'var(--ink-e2e8f0)' }}>排行榜</div>
             <LeaderboardRefreshButton onRefresh={onRefresh} />
             <button
               onClick={() => setWindowSize(null)}
@@ -285,7 +285,7 @@ function LeaderboardModal({
           </button>
         </div>
 
-        <div style={{ padding: '8px 12px', color: 'var(--ink-94a3b8)', fontSize: 11, flexShrink: 0 }}>
+        <div className="paper-panel-description" style={{ padding: '8px 12px', color: 'var(--ink-94a3b8)', fontSize: 11, flexShrink: 0 }}>
           消息与押注统计当前讨论范围，旧消息继续计入；充值贡献和累计使用贡献按账号统计清零后的实际获得点数。自动发点记录不计消息数。总数 = 文本消息数 + 关系消息数；结算记录按发起人或触发人归属，结算活跃度按轮次去重。
         </div>
 
@@ -343,19 +343,19 @@ function LeaderboardModal({
               <LeaderboardTable key="user" columns={USER_COLUMNS} widths={columnWidths.user} onResize={resizeColumn} stickyTop="var(--leaderboard-table-sticky-top, var(--leaderboard-header-height, 0px))">
                   {filteredUserRows.slice(userOffset, userOffset + pageSize).map((row, idx) => (
                     <tr key={`${row.userId || 'unknown'}::${row.username}`} style={{ color: 'var(--ink-e2e8f0)' }}>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{userOffset + idx + 1}</td>
+                      <td data-numeric="true" style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{userOffset + idx + 1}</td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)', color: 'var(--ink-94a3b8)' }}>{row.userId || '-'}</td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)', fontWeight: 600 }}>{row.username}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.rechargeContribution}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.messageCount}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.textMessageCount}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.relationMessageCount}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.receivedTruthStake}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.receivedStanceStake}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.netSupportRate.toFixed(2)}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.referenceHeat}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.settlementActivity}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.usageContribution}</td>
+                      <td data-numeric="true" style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.rechargeContribution}</td>
+                      <td data-numeric="true" style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.messageCount}</td>
+                      <td data-numeric="true" style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.textMessageCount}</td>
+                      <td data-numeric="true" style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.relationMessageCount}</td>
+                      <td data-numeric="true" style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.receivedTruthStake}</td>
+                      <td data-numeric="true" style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.receivedStanceStake}</td>
+                      <td data-numeric="true" style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.netSupportRate.toFixed(2)}</td>
+                      <td data-numeric="true" style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.referenceHeat}</td>
+                      <td data-numeric="true" style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.settlementActivity}</td>
+                      <td data-numeric="true" style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.usageContribution}</td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)', whiteSpace: 'nowrap', color: 'var(--ink-94a3b8)' }}><RegistrationTime value={row.registeredAt} /></td>
                     </tr>
                   ))}
@@ -415,19 +415,19 @@ function LeaderboardModal({
               <LeaderboardTable key="message" columns={MESSAGE_COLUMNS} widths={columnWidths.message} onResize={resizeColumn} stickyTop="var(--leaderboard-table-sticky-top, var(--leaderboard-header-height, 0px))">
                   {filteredMessageRows.slice(messageOffset, messageOffset + pageSize).map((row, idx) => (
                     <tr key={row.messageId} style={{ color: 'var(--ink-e2e8f0)' }}>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{messageOffset + idx + 1}</td>
+                      <td data-numeric="true" style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{messageOffset + idx + 1}</td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)', maxWidth: 180, wordBreak: 'break-all', color: 'var(--ink-94a3b8)' }}>{row.messageId}</td>
                       <td title={row.preview} style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{row.preview}</td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.username}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.stakeTotal}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.truthStake}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.stanceStake}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.netSupportRate.toFixed(2)}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.referenceHeat}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.settlementActivity}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.sideGap}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.bettors}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.intensity.toFixed(2)}</td>
+                      <td data-numeric="true" style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.stakeTotal}</td>
+                      <td data-numeric="true" style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.truthStake}</td>
+                      <td data-numeric="true" style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.stanceStake}</td>
+                      <td data-numeric="true" style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.netSupportRate.toFixed(2)}</td>
+                      <td data-numeric="true" style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.referenceHeat}</td>
+                      <td data-numeric="true" style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.settlementActivity}</td>
+                      <td data-numeric="true" style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.sideGap}</td>
+                      <td data-numeric="true" style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.bettors}</td>
+                      <td data-numeric="true" style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)' }}>{row.intensity.toFixed(2)}</td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--line-1e293b)', maxWidth: 180, wordBreak: 'break-all', color: 'var(--ink-94a3b8)' }}>{row.userId || '-'}</td>
                     </tr>
                   ))}

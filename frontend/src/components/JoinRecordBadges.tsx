@@ -29,7 +29,7 @@ export default function JoinRecordBadges({ messageId, memberRecords = [], contai
       {label}：{records.length}{!compact && <span style={{ fontWeight: 400 }}>（{active} {direction==='outgoing'?'当前采用':'生效'}）</span>}
     </button>;
   };
-  return <span style={{ display: 'inline-flex', alignSelf: 'flex-start', alignItems: 'center', gap: 4, flexWrap: 'wrap', minWidth: 0 }}>
+  return <span className="message-join-records" style={{ display: 'inline-flex', alignSelf: 'flex-start', alignItems: 'center', gap: 4, flexWrap: 'wrap', minWidth: 0 }}>
     {memberRecords.length > 0 && badge('加入', memberRecords, 'incoming')}
     {(isContainer || containerRecords.length > 0) && badge('被加入', containerRecords, 'outgoing')}
   </span>;

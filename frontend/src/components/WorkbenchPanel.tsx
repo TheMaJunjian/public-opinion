@@ -360,7 +360,7 @@ export default function WorkbenchPanel(props: WorkbenchPanelProps) {
         </div>
       </div>
       {!local && (p.sendValidationLabel
-        ? <div style={{ color: "var(--ink-fbbf24)", fontSize: 11, marginTop: 4 }}>{p.sendValidationLabel}</div>
+        ? <div className="desk-send-validation" style={{ color: "var(--ink-fbbf24)", fontSize: 11, marginTop: 4 }}>{p.sendValidationLabel}</div>
         : p.sendError && <div style={{ color: "var(--ink-f87171)", fontSize: 11, marginTop: 4 }}>{p.sendError}</div>)}
       {!local && p.sendWarning && <div style={{ color: "var(--ink-fbbf24)", fontSize: 11, marginTop: 4 }}>⚠️ {p.sendWarning}</div>}
       {local?.feedback}
@@ -463,10 +463,10 @@ export default function WorkbenchPanel(props: WorkbenchPanelProps) {
           {p.previewNotice ?? '⚠ 预览模式 — 该分类已被反对，无法发送消息或修改'}
         </div>
       )}
-      <div data-guide-selection-staging="true" className="desk-staging" data-empty={p.draftUnits.length === 0 && !p.activeTextSelectId} style={{ border: "1px solid var(--line-444)", borderRadius: 6, padding: 8 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6, alignItems: "center" }}>
-          <div style={{ fontWeight: 600 }}><span className="desk-section-number">01</span>选择暂存区<AboutLink href="/about.html#guide-selection" className="workbench-help-link" aria-label="选择暂存区帮助" title="选择暂存区帮助">?</AboutLink></div>
-          <div style={{ display: "flex", gap: 8, fontSize: 12 }}>
+      <div data-guide-selection-staging="true" className="desk-staging" data-empty={p.draftUnits.length === 0 && !p.activeTextSelectId} data-draft-empty={p.draftUnits.length === 0} style={{ border: "1px solid var(--line-444)", borderRadius: 6, padding: 8 }}>
+        <div className="desk-staging-header" style={{ display: "flex", justifyContent: "space-between", marginBottom: 6, alignItems: "center" }}>
+          <div className="desk-staging-heading" style={{ fontWeight: 600 }}><span className="desk-section-number">01</span>选择暂存区<AboutLink href="/about.html#guide-selection" className="workbench-help-link" aria-label="选择暂存区帮助" title="选择暂存区帮助">?</AboutLink></div>
+          <div className="desk-staging-controls" style={{ display: "flex", gap: 8, fontSize: 12 }}>
             <button className="workbench-action" onClick={p.clearDraftAll} disabled={p.draftUnits.length === 0 && !p.activeTextSelectId}
               style={{ padding: "2px 8px", borderRadius: 4, border: "1px solid var(--line-666)", background: p.draftUnits.length === 0 && !p.activeTextSelectId ? "var(--surface-333)" : "var(--surface-444)", color: p.draftUnits.length === 0 && !p.activeTextSelectId ? "var(--ink-777)" : "var(--ink-fff)", cursor: p.draftUnits.length === 0 && !p.activeTextSelectId ? "default" : "pointer" }}>
               清空
@@ -480,7 +480,7 @@ export default function WorkbenchPanel(props: WorkbenchPanelProps) {
           </div>
         </div>
 
-        {p.canExitTrace && <div style={{ display: "flex", gap: 8, alignItems: "center",flexWrap:'wrap' }}>
+        {p.canExitTrace && <div className="desk-trace-controls" style={{ display: "flex", gap: 8, alignItems: "center",flexWrap:'wrap' }}>
           {(['up','down'] as const).map(side=>{const name=side==='up'?'向上':'向下',value=p.traceDepths?.[side]??DEFAULT_TRACE_DEPTHS[side];
             return <label key={side} style={{display:'flex',alignItems:'center',gap:5,fontSize:12}}>
               {name}（{side==='up'?'前因／依据':'后续／影响'}）
@@ -530,8 +530,8 @@ export default function WorkbenchPanel(props: WorkbenchPanelProps) {
 
       {(!p.isViewerMode || p.localEditing || p.localReplyEditor) && <div className="desk-endpoints" data-empty={p.sourceUnits.length === 0 && p.targetUnits.length === 0} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <div className="desk-section-title"><span className="desk-section-number">02</span>来源 ⟶ 目标<AboutLink href="/about.html#guide-endpoints" className="workbench-help-link" aria-label="来源与目标帮助" title="来源与目标帮助">?</AboutLink></div>
-        <div style={{ flex: 1, border: "1px solid var(--line-444)", borderRadius: 6, padding: 8, minWidth: 0 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 600, marginBottom: 4 }}>
+        <div className="desk-endpoint" style={{ flex: 1, border: "1px solid var(--line-444)", borderRadius: 6, padding: 8, minWidth: 0 }}>
+          <div className="desk-endpoint-heading" style={{ display: "flex", justifyContent: "space-between", fontWeight: 600, marginBottom: 4 }}>
             <span>来源集合</span>
             <span style={{ fontSize: 11, opacity: 0.65 }}>{p.sourceUnits.length} 项</span>
           </div>
@@ -547,8 +547,8 @@ export default function WorkbenchPanel(props: WorkbenchPanelProps) {
             </ul>
           )}
         </div>
-        <div style={{ flex: 1, border: "1px solid var(--line-444)", borderRadius: 6, padding: 8, minWidth: 0 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 600, marginBottom: 4 }}>
+        <div className="desk-endpoint" style={{ flex: 1, border: "1px solid var(--line-444)", borderRadius: 6, padding: 8, minWidth: 0 }}>
+          <div className="desk-endpoint-heading" style={{ display: "flex", justifyContent: "space-between", fontWeight: 600, marginBottom: 4 }}>
             <span>目标集合</span>
             <span style={{ fontSize: 11, opacity: 0.65 }}>{p.targetUnits.length} 项</span>
           </div>

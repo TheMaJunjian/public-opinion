@@ -64,7 +64,7 @@ function LayoutSettings({ value, onChange }: NonNullable<Props['discussion']>) {
   }, [open]);
   return <div ref={container} style={{ position: 'relative', flexShrink: 0 }}
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false); }}>
-    <button ref={trigger} type="button" className="workbench-view-toggle" aria-haspopup="dialog" aria-expanded={open}
+    <button ref={trigger} type="button" className="workbench-view-toggle workbench-layout-button" aria-haspopup="dialog" aria-expanded={open}
       aria-controls={open ? id : undefined} onClick={() => setOpen(current => !current)}>布局设置</button>
     {open && <div id={id} role="dialog" aria-label="布局设置" onKeyDown={event => event.stopPropagation()}
       style={{ ...dialogStyles.panel, position: 'absolute', top: '100%', right: 0, marginTop: 4, width: 224, maxWidth: 'calc(100vw - 32px)', padding: 12, zIndex: 100, fontSize: 12 }}>

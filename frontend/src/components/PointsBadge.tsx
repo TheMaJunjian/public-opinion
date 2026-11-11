@@ -207,7 +207,7 @@ export default function PointsBadge() {
           aria-busy={txLoading}
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="px-3 py-2 border-b border-[color:var(--dialog-border)] font-semibold text-sm text-[color:var(--text-primary)] sticky top-0 bg-[color:var(--dialog-surface)]">
+          <div className="paper-panel-title px-3 py-2 border-b border-[color:var(--dialog-border)] font-semibold text-sm text-[color:var(--text-primary)] sticky top-0 bg-[color:var(--dialog-surface)]">
             贡献点记录
             <span className="ml-2 font-normal text-xs text-[color:var(--text-muted)]">
               可用 {points.available} · 锁定 {points.locked}
@@ -267,7 +267,7 @@ export default function PointsBadge() {
                       {txDetail(tx)}
                     </span>
                   </div>
-                  <div className="text-right">
+                  <div className="points-record-values text-right">
                     <span className={assetChange>0?'text-[color:var(--ink-4ade80)]':assetChange<0?'text-[color:var(--ink-ef4444)]':undefined}>
                       {tx.type==='USAGE_REWARD'?'':'总资产 '}{assetChange===0?'0':signedPoints(assetChange)}
                       {tx.type!=='USAGE_REWARD'&&assetChange===0&&<span className="ml-1 text-[color:var(--text-muted)]">（总额不变）</span>}

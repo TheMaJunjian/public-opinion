@@ -47,7 +47,7 @@ export default function OrganizationFrameHeader({ message, messageId, kind, dept
     <CardWidthHandle messageId={messageId}/>
     <div data-organization-card-header="true" data-card-header="true" data-card-header-content="true" style={{display:'flex',width:'max-content',minWidth:'100%',alignItems:'flex-start',justifyContent:'space-between',gap:8,marginBottom:4}}>
       <span className="organization-frame-type-group" style={{display:'inline-flex',alignItems:'center',gap:6}}>{depthBadge}{typeBadge}<HomeFilterBadge label={homeLabel} reason={homeReason}/>{message&&<MessageCardSelfStake message={message}/>}</span>
-      <div style={{marginLeft:'auto',display:'flex',flexDirection:'column',alignItems:'flex-end',gap:2}}>{identity}
+      <div className="organization-frame-meta" style={{marginLeft:'auto',display:'flex',flexDirection:'column',alignItems:'flex-end',gap:2}}>{identity}
         <MessageSettlementActions messageId={messageId} counts={counts} openMessageId={openMessageId} openType={openType} onTruth={onTruth} onValue={onValue}/>
       </div>
     </div>

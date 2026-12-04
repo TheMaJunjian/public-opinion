@@ -1,10 +1,30 @@
 import { afterEach, expect, it } from 'vitest';
 import { Mutation, Store } from '../../server/src/db.js';
 import { migrationsFor, runMigrations } from './migrations.js';
+import { DATABASE_MIGRATIONS } from '../../server/src/database-version.js';
 import { cleanupTestDatabases, createTestStore, newTestSchema, testDatabaseUrl } from '../../server/src/test-database.js';
 import { replayArchive } from '@gonglun/core';
 
 afterEach(cleanupTestDatabases);
+
+it.each([false, true])('upgrades a v53 Feishu journal while preserving existing grants (has grant_hash: %s)', async hasGrantHash => {
+  const store = await createTestStore();
+  const migrations = migrationsFor(store);
+  expect(migrations.map(({name}) => name)).toEqual([...DATABASE_MIGRATIONS]);
+  await store.transaction(async () => {
+    await store.db.exec('DELETE FROM schema_migrations WHERE version >= 54');
+    await store.db.exec("INSERT INTO feishu_meeting_initializations(source_hash, phase) VALUES ('a', 'preparing'), ('b', 'completed')");
+    if (hasGrantHash) await store.db.exec("UPDATE feishu_meeting_initializations SET grant_hash='saved-grant' WHERE source_hash='a'");
+    else await store.db.exec('ALTER TABLE feishu_meeting_initializations DROP COLUMN grant_hash');
+  });
+  await runMigrations(store.db, migrations);
+  const journals = await store.db.prepare('SELECT source_hash,phase,grant_hash FROM feishu_meeting_initializations ORDER BY source_hash').all();
+  expect(journals).toEqual([
+    {source_hash:'a', phase:'preparing', grant_hash:hasGrantHash ? 'saved-grant' : null},
+    {source_hash:'b', phase:'completed', grant_hash:null},
+  ]);
+  expect(await store.db.prepare('SELECT name FROM schema_migrations WHERE version=54').get()).toEqual({name:'feishu-initialization-grant-hash'});
+});
 
 it('upgrades an unversioned journal with rollback gaps once, preserving public cursors and history', async () => {
   const schema = newTestSchema(), store = await createTestStore(schema);

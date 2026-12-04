@@ -5,7 +5,7 @@ import { parseEntry, type exportMeetingDelta, type MeetingEditConfirmation } fro
 type MeetingDelta = Awaited<ReturnType<typeof exportMeetingDelta>>;
 
 export async function publishCloudMeetingDelta(requested: MeetingDelta, options: {
-  provider: 'WPS' | 'GitHub';
+  provider: 'WPS' | 'GitHub' | '飞书';
   archiveKey: string;
   signal: AbortSignal;
   append: (delta: MeetingDelta) => Promise<void>;

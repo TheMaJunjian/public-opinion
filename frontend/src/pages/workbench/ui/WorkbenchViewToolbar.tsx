@@ -14,6 +14,7 @@ import { copyDiscussionView, type DiscussionView } from '../../../utils/discussi
 import { dialogStyles } from '../../../components/dialogStyles';
 import { isNativeZhihuView } from '../../../utils/nativeZhihuView';
 import { useToolbarPopover } from '../../../hooks/useToolbarPopover';
+import type { DiscussionTerrainMode } from '../../../components/graph/DiscussionTerrainLayer';
 const ExportModal = lazy(() => import('../../../components/ExportModal'));
 const CleanFilterPanel = lazy(() => import('../../../components/CleanFilterPanel'));
 type ViewMode = 'list' | 'graph';
@@ -42,6 +43,10 @@ interface Props {
   exportData?: ExportData | null; exportUsername?: string | null;
   onLocalExport?: (view: NonNullable<ExportData['view']>) => void;
   discussion?: { value: DiscussionView; onChange: (value: DiscussionView) => void; error: string | null; retry: () => void };
+  terrain?: {
+    mode: DiscussionTerrainMode; interval: 'auto' | 1;
+    onMode: (mode: DiscussionTerrainMode) => void; onInterval: (interval: 'auto' | 1) => void; onReplay: () => void;
+  };
   home: ComponentProps<typeof HomeFilterPanel>; clean: ComponentProps<typeof CleanFilterPanel>; filter: ComponentProps<typeof MessageFilterPanel>;
   view: ViewNavigation; comparison: ComparisonControls;
   correctionFilterTargetId: string | null; onLeaderboard: () => void;
@@ -52,7 +57,7 @@ function ActionGroup({ label, children }: { label: string; children: ReactNode }
     {children}
   </div>;
 }
-function LayoutSettings({ value, onChange }: NonNullable<Props['discussion']>) {
+function LayoutSettings({ value, onChange, terrain }: NonNullable<Props['discussion']> & Pick<Props, 'terrain'>) {
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null), id = useId();
   const popover = useToolbarPopover(open);
@@ -84,11 +89,33 @@ function LayoutSettings({ value, onChange }: NonNullable<Props['discussion']>) {
           {mode === 'discussion' ? '讨论布局（默认）' : '原关系图排布'}
         </label>)}
       </div>
+      {terrain && <fieldset style={{ margin: '14px 0 0', padding: '8px 0 0', border: 0, borderTop: '1px solid var(--border-default)' }}>
+        <legend>讨论脉络</legend>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>脉络显示
+          <select aria-label="脉络显示" value={terrain.mode} onChange={event => terrain.onMode(event.target.value as DiscussionTerrainMode)}>
+            <option value="share">同级占比＋路径</option>
+            <option value="height">高度值</option><option value="depth">立体卡片</option>
+            <option value="inward">周边光点汇聚</option><option value="outward">周边光点散发</option>
+            <option value="contour">等高线</option><option value="off">原图</option>
+          </select>
+        </label>
+        {terrain.mode === 'contour' && <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>等高距
+          <select aria-label="等高距" value={terrain.interval} onChange={event => terrain.onInterval(event.target.value === '1' ? 1 : 'auto')}>
+            <option value="auto">自动</option><option value="1">每条一线（密集时抽稀）</option>
+          </select>
+        </label>}
+        {(terrain.mode === 'inward' || terrain.mode === 'outward') && <button type="button" style={{ marginTop: 8 }} onClick={() => { terrain.onReplay(); close(); }}>重播光点</button>}
+        {terrain.mode !== 'off' && <p style={{ margin: '8px 0 0' }}>
+          {terrain.mode === 'share' ? '条数含本条，占比按当前图中已加载的同级分支计算。点消息卡可查看阅读路径。' : terrain.mode === 'inward' || terrain.mode === 'outward'
+            ? '光点每轮在卡片边缘换一个位置。小、中、大光点分别代表 1、10、100 条后续消息。'
+            : '高度为当前已加载分支的消息数，含本条。'}
+        </p>}
+      </fieldset>}
       <button type="button" className="workbench-popover-close" aria-label="关闭布局设置" onClick={close} style={{ marginTop: 12 }}>关闭</button>
     </div>}
   </div>;
 }
-export default function WorkbenchViewToolbar({ top, scopeHeader, discussionStatus, meetingExchange, scopeMessageId, exportTitle, exportData, exportUsername, onLocalExport, discussion, home, clean, filter, view, comparison, correctionFilterTargetId, onLeaderboard, history, onJump }: Props) {
+export default function WorkbenchViewToolbar({ top, scopeHeader, discussionStatus, meetingExchange, scopeMessageId, exportTitle, exportData, exportUsername, onLocalExport, discussion, terrain, home, clean, filter, view, comparison, correctionFilterTargetId, onLeaderboard, history, onJump }: Props) {
   const {layout}=useThemeSettings();
   const [exportOpen, setExportOpen] = useState(false);
   const nativeZhihuExport = isNativeZhihuView(exportData);
@@ -174,7 +201,7 @@ export default function WorkbenchViewToolbar({ top, scopeHeader, discussionStatu
           </ActionGroup>}
           {(discussionStatus || showLayoutSettings) && <ActionGroup label="讨论">
             {discussionStatus}
-            {showLayoutSettings && <LayoutSettings {...discussion} />}
+            {showLayoutSettings && <LayoutSettings {...discussion} terrain={terrain} />}
           </ActionGroup>}
           <ActionGroup label="筛选与对比">
             {!comparisonMode && !comparisonReviewed && <button className="workbench-toolbar-action"

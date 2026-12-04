@@ -1,5 +1,9 @@
-/** Only the home/feed and application message routes may be restored after authentication. */
+import { discussionReturnPath } from '@gonglun/core';
 export function authReturnPath(state: unknown): string {
-  const value = (state as { returnTo?: unknown } | null)?.returnTo;
-  return typeof value === 'string' && /^(?:\/(?:\?[^#]*)?|\/messages(?:\/[^?#]*)?(?:\?[^#]*)?)$/.test(value) ? value : '/';
+  return discussionReturnPath((state as { returnTo?: unknown } | null)?.returnTo);
+}
+
+export function currentDiscussionPath() {
+  const {hash, pathname, search} = window.location;
+  return discussionReturnPath(hash.startsWith('#/') ? hash.slice(1) : pathname + search);
 }

@@ -5,6 +5,7 @@ import { webAssets } from './web.js';
 import { showStartupFailure } from './startup-failure.js';
 
 async function start(){
+    if (existsSync('.env')) process.loadEnvFile('.env');
     const app = await createApp();
     const web = resolve('frontend/dist');
     if (existsSync(web)) {

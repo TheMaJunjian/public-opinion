@@ -1,4 +1,5 @@
 import {useReadingViewportAnchor} from '../hooks/useReadingViewportAnchor';
+import { currentDiscussionPath } from '../utils/authReturnPath';
 import DiscussionReplies, { DiscussionRepliesContext } from '../components/DiscussionReplies';
 import DiscussionStatusControl from '../components/DiscussionStatusControl';
 import { fullWorkbenchPath } from '../utils/messageRoutes';
@@ -29,6 +30,8 @@ import { useBrowsingHistory } from './workbench/useBrowsingHistory';
 import { useWorkbenchData, VIEWER_USERNAME_KEY } from './workbench/useWorkbenchData';
 import { useDiscussionView } from './workbench/useDiscussionView';
 import { copyDiscussionView } from '../utils/discussionView';
+import { readTerrainMode, saveTerrainMode, type DiscussionTerrainMode } from '../utils/terrainMode';
+import type { BranchGuideControls } from '../components/graph/BranchReadingGuide';
 import { zhihuStanceReference, zhihuWholeMessageUnit } from '../utils/zhihuSelection';
 import { getZhihuDisplayFields, getZhihuInactiveRelationIds, isZhihuViewingData } from '../utils/zhihuArchive';
 import ZhihuDirectorySync from '../components/ZhihuDirectorySync';
@@ -38,6 +41,7 @@ import { LocalDiscussion } from '../utils/localDiscussion';
 import { sendPagedZhihuRelation } from '../utils/pagedZhihuEditor';
 import { getExportCacheReference, saveExportNavigation } from '../utils/exportViewerCache';
 import { configuredWpsMeetingUrl } from '../utils/cloudMeetingAccount';
+import { feishuSourceFromArchiveId } from '../utils/feishuMeetingSource';
 import { structuralScopeKey } from '../utils/zhihuStructuralViewer';
 import { serializeGonglunZhihuViewingData } from '../utils/zhihuGonglunExport';
 import type { LocalRelationType } from './workbench/ui/RelationToolbar';
@@ -205,6 +209,11 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   const prepareCategoryDrawing = useWorkbenchDrawingPreparation();
   const renderStartedAt = performance.now();
   const [viewMode, setViewMode] = useState<ViewMode>("graph");
+  const [terrainMode, setTerrainMode] = useState<DiscussionTerrainMode>(readTerrainMode);
+  const [branchDock, setBranchDock] = useState<HTMLDivElement | null>(null);
+  const [branchSelection, setBranchSelection] = useState<BranchGuideControls['selection']>(null);
+  const [terrainInterval, setTerrainInterval] = useState<'auto' | 1>('auto');
+  const [terrainReplay, setTerrainReplay] = useState(0);
   const { messageId: routeMessageId } = useParams<{ messageId: string }>();
   const scopeMessageId = routeMessageId ?? 'root';
   const [searchParams, setSearchParams] = useSearchParams();
@@ -801,6 +810,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   const meetingReference = localMessageData?.meeting ? getExportCacheReference(localMessageData) : null;
   const sendDestination = !localMessageData ? 'server'
     : meetingReference?.archiveId.startsWith('git-issue:') ? 'github'
+    : feishuSourceFromArchiveId(meetingReference?.archiveId) ? 'feishu'
     : configuredWpsMeetingUrl(localMessageData.meeting, meetingReference) ? 'wps' : 'local';
   const sendingProgress = useWorkbenchSendingProgress(sendInFlight, sendDestination);
   const sendInFlightRef = useRef(false);
@@ -1431,7 +1441,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
       );
       if (isTokenFailure) {
         logout();
-        navigate('/login', { state: { reason: e.message } });
+        navigate('/login', { state: { reason: e.message, returnTo: currentDiscussionPath() } });
       }
       throw e;
     }
@@ -1741,6 +1751,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
 
   // Check auth before sending: redirect to login if not logged in
   function requireAuth(): boolean {
+    if (sendDestination === 'feishu') { if (user?.username) return true; setSendError('请先登录公论后再向飞书会议发言。'); return false; }
     if (localMessageData) { if (viewerUser?.username.trim()) return true; setSendError('请先输入本地发言人'); return false; }
     if (isViewerRoute || preloadedData) return false;
     return runRequireAuth({ user, logout, navigate });
@@ -3281,7 +3292,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
 
   async function runLocalBatch(work: () => Promise<void>, onCommitted: (count: number) => void) {
     if (!localMessageData || localDraftRef.current) throw new Error('本地文件正在保存，请稍候');
-    const draft = new LocalDiscussion(localMessageData, viewerUser?.username ?? '');
+    const draft = new LocalDiscussion(localMessageData, (sendDestination === 'feishu' ? user : viewerUser)?.username ?? '');
     localDraftRef.current = draft;
     try { await work(); onCommitted(await draft.commit(saveLocalDiscussion)); }
     finally { localDraftRef.current = null; }
@@ -3799,10 +3810,14 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                 scopeMessageId={scopeMessageId} exportTitle={scope?.title ?? 'export'} showAlert={showAlert}
                 meetingExchange={localMessageData && <React.Suspense fallback={null}><OfflineMeetingExchange
                   key={typeof viewerDocument === 'string' ? viewerDocument : undefined} data={localMessageData}
+                  accountName={user?.username}
                   viewerInstanceKey={location.state?.viewerInstanceKey}
                   onSave={(next, expected = localMessageData) => persistMeetingExport(next, expected)} /></React.Suspense>}
                 exportData={loadedExport ?? preloadedData} exportUsername={displayUser?.username ?? null}
                 discussion={discussion}
+                terrain={{ mode: terrainMode, interval: terrainInterval, onMode: mode => {
+                  setTerrainMode(mode); saveTerrainMode(mode); setBranchSelection(null);
+                }, onInterval: setTerrainInterval, onReplay: () => setTerrainReplay(count => count + 1) }}
                 onLocalExport={localMessageData ? view => {
                   downloadExport(new Blob([JSON.stringify({ ...localMessageData, view, exportedAt: new Date().toISOString() }, null, 2)], { type: 'application/json' }), `${localMessageData.scope.title || '本地讨论'}.json`);
                 } : zhihuData && !nativeZhihuData ? view => {
@@ -3886,6 +3901,10 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                 ) : (
                   <DeferredWorkbench label="消息画布" blocksDrawing>
                   <GraphView
+                    terrainMode={terrainMode} terrainInterval={terrainInterval} terrainReplay={terrainReplay}
+                    branchGuide={{ dock: branchDock, selection: branchSelection, select: setBranchSelection,
+                      partial: Boolean(discussionPage?.hasMore || messageWindow.hasMore || (onDemand && !isPreloaded && !discussionPage)),
+                      locate: scrollMsgToCenter }}
                     {...reviewDecorations} onOpenReviewVotes={openReviewVoteGroup}
                     getMemberCounts={(containerPreview?.effect.ownership??containerEffect.ownership).memberCounts}
                     discussionView={recordCategory?.label==='审核'?{...discussion.value,mode:'discussion'}:discussion.value} onDiscussionViewChange={discussion.onChange}
@@ -3978,6 +3997,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                 </React.Suspense>}
                 <div aria-hidden="true" style={{ height: 96, flexShrink: 0 }} />
               </WorkbenchScrollViewport>
+              <div ref={setBranchDock} className="branch-reading-dock" />
               {!isPreloaded && onDemand && <div style={{ position: 'absolute', bottom: 16, right: 16, maxWidth: 'calc(100% - 32px)', zIndex: 26, pointerEvents: 'none' }}>
                 <React.Suspense fallback={null}>
                   {catalog && <CatalogStatus client={catalog} inline />}
@@ -4027,7 +4047,8 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                 onSent={handleCanvasBlankClick}
                 onSave={saveLocalEditingView} /></DeferredWorkbench> : undefined}
               viewerUsers={viewerUsers}
-              viewerUsername={viewerUser?.username}
+              viewerUsername={sendDestination === 'feishu' ? user?.username : viewerUser?.username}
+              viewerAccountBound={sendDestination === 'feishu'}
               localMeetingTitle={localMessageData?.meeting ? localMessageData.scope.title : undefined}
               onViewerUsernameChange={username => {
                 const normalized = username.trim();

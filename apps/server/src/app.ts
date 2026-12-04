@@ -12,7 +12,9 @@ import { refreshUsagePoints } from './usage-points.js';
 import { PARTICIPATION_AGREEMENT_VERSION } from '@gonglun/core';
 import { moderationHttp } from './moderation-http.js';
 import { createModerationRouter } from './moderation-routes.js';
+import { createFeishuRouter } from './feishu-routes.js';
 import { moderationPolicy } from './moderation.js';
+import { douyinAuthRouter } from './douyin-auth.js';
 const query = z.object({ parent: z.string().max(100).optional(), cursor: z.string().max(1000).optional(), limit: z.coerce.number().int().min(1).max(100).optional(), q: z.string().max(200).optional(), relation: z.string().max(80).optional(), author: z.string().max(100).optional() }).strict();
 const personalQuery = query.extend({ filter: z.enum(['normal', 'follow', 'read', 'unread', 'block', 'archive']).optional(), after: z.coerce.number().int().nonnegative().optional() });
 export async function createApp(options: {
@@ -113,10 +115,11 @@ export async function createApp(options: {
                 if (now - item.at > 60000)
                     attempts.delete(key);
     };
-    app.use(['/api/register', '/api/login', '/api/ui/auth/signing-key'], (req, _res, next) => {
+    app.use(['/api/register', '/api/login', '/api/auth/douyin', '/api/ui/auth/signing-key'], (req, _res, next) => {
         try { if (req.method === 'POST') limitAuth(req); next(); } catch (error) { next(error); }
     });
     get('/api/session', async (req, res,next) => {try{res.json(await currentSession(store, req));}catch(error){next(error);}});
+    app.use('/api/auth/douyin', douyinAuthRouter(store, publish));
     get('/api/me/marks', async (req, res, next) => { try {
         const session = (await requireSession(store, req));
         const input = z.object({ ids: z.string().max(11000) }).strict().parse(req.query);
@@ -168,6 +171,7 @@ export async function createApp(options: {
         next(error);
     } });
     app.use('/api/moderation',createModerationRouter(store));
+    app.use('/api/feishu',createFeishuRouter(store));
     app.use('/api/ui', createUiRouter(store, publish));
     get('/api/messages', async (req, res, next) => { try {
         res.json((await listMessages(store, query.parse(req.query))));

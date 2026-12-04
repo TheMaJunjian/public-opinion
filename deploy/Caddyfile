@@ -2,10 +2,13 @@
     encode gzip
     # Always reload the entry page so it selects the current hashed JS assets.
     @entry path / /index.html
-    header @entry Cache-Control "no-store"
+    header @entry >Cache-Control "no-store"
     # Cached legacy clients cannot use the new session and command protocol.
     # Clear HTTP cache only: storage contains users' device signing keys.
-    @legacyAuth path /api/auth/*
+    @legacyAuth {
+        path /api/auth/*
+        not path /api/auth/douyin/*
+    }
     handle @legacyAuth {
         header Cache-Control "no-store"
         header Clear-Site-Data `"cache"`

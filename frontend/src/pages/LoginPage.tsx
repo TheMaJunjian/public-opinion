@@ -8,13 +8,20 @@ import { authReturnPath } from '../utils/authReturnPath';
 import { PARTICIPATION_AGREEMENT_VERSION } from '@gonglun/core';
 import { ApiError } from '../api/client';
 import ParticipationAgreementField from '../components/ParticipationAgreementField';
+import { DouyinLoginButton, DouyinLoginReturn } from '../components/DouyinLogin';
 
-export default function LoginPage({ onClose, onRegister, onSuccess, closeText = '返回首页' }: {
+type LoginProps = {
   onClose?: () => void;
   onRegister?: () => void;
   onSuccess?: () => void;
   closeText?: string;
-} = {}) {
+};
+export default function LoginPage(props: LoginProps = {}) {
+  const location = useLocation();
+  if (location.pathname === '/login' && new URLSearchParams(location.search).has('douyin')) return <DouyinLoginReturn />;
+  return <PasswordLogin {...props} />;
+}
+function PasswordLogin({onClose, onRegister, onSuccess, closeText = '返回首页'}: LoginProps) {
   const { login } = useAuth();
   const autoAuthEntry = useContext(AutoAuthEntryContext);
   const suspended = autoAuthEntry?.suspended ?? false;
@@ -110,6 +117,8 @@ export default function LoginPage({ onClose, onRegister, onSuccess, closeText = 
             {loading ? '登录中…' : '登录'}
           </button>
         </form>
+        <DouyinLoginButton disabled={loading} onError={setError} returnTo={authReturnPath(location.pathname === '/login'
+          ? location.state : {returnTo: location.pathname + location.search})} />
         <p className="mt-4 text-center text-sm text-[color:var(--ink-9ca3af)]">
           还没有账户？{' '}
           {onRegister

@@ -104,6 +104,7 @@ interface WorkbenchPanelProps {
   viewerUsername?: string;
   localMeetingTitle?: string;
   onViewerUsernameChange?: (username: string) => void;
+  viewerAccountBound?: boolean;
   onExitViewer?: () => void;
 
   // Draft
@@ -442,9 +443,10 @@ export default function WorkbenchPanel(props: WorkbenchPanelProps) {
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <span style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{p.localMeetingTitle ?? (p.localEditing ? '本地讨论记录' : p.localReplyEditor ? '知乎文档阅览' : '公论文档阅览')}</span>
           {!p.localReplyEditor && !p.hideViewerUser && <label style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--ink-cbd5e1)", fontSize: 12 }}>
-            {p.localEditing ? '本地发言人' : '当前用户'}
+            {p.viewerAccountBound ? '公论账号' : p.localEditing ? '本地发言人' : '当前用户'}
             <input
-              list="viewer-user-options"
+              list={p.viewerAccountBound ? undefined : 'viewer-user-options'}
+              readOnly={p.viewerAccountBound}
               placeholder={p.localEditing ? "输入或选择发言人" : "输入用户名"}
               value={p.viewerUsername ?? ""}
               onChange={event => p.onViewerUsernameChange?.(event.target.value)}

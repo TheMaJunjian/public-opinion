@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { ExportData } from '../api/client';
 import { validateExportForViewing,prepareExportForViewing } from '../utils/exportArchive';
-import { inheritExportCacheReference, loadCachedExport, loadCachedNativeExport, loadLastExport, loadLastExportPreview, loadReferencedExport, loadExportNavigation, openFolderMeetingExport, saveLastExport, type ExportCacheReference, type ExportNavigation } from '../utils/exportViewerCache';
+import { inheritExportCacheReference, loadCachedExport, loadCachedNativeExport, loadLastExport, loadLastExportPreview, loadReferencedExport, loadExportNavigation, saveLastExport, type ExportCacheReference, type ExportNavigation } from '../utils/exportViewerCache';
 import { createExportViewerState } from '../utils/exportViewerSession';
 import { isZhihuViewingData } from '../utils/zhihuArchive';
 import { canLinkZhihuDirectory, chooseZhihuDirectory, readZhihuDirectory, rememberZhihuDirectory, type LinkedDirectory } from '../utils/zhihuDirectory';
@@ -18,6 +18,8 @@ import { createLocalMessageFile } from '../utils/localMessageFile';
 import { handoffMeetingDirectory } from '../utils/meetingDirectoryHandoff';
 import MeetingFolderDialog from './MeetingFolderDialog';
 import WpsDocumentChooser from './WpsDocumentChooser';
+import FeishuDocumentChooser from './FeishuDocumentChooser';
+import { prepareMeetingViewer } from '../utils/prepareMeetingViewer';
 import GitMeetingChooser from './GitMeetingChooser';
 import type { GitMeetingCommentSource } from '../utils/gitMeetingComments';
 import { requestCloudMeetingLogout } from '../utils/cloudMeetingAccount';
@@ -95,11 +97,7 @@ export default function ExportViewerModal({ open, onClose }: Props) {
     signal?.throwIfAborted();
     const generation = ++readingGeneration.current;
     const cloudSource = typeof source === 'string' || 'repository' in source;
-    const cached = await openFolderMeetingExport(start, cloudSource ? source : undefined, signal);
-    signal?.throwIfAborted();
-    const data = inheritExportCacheReference((await prepareExportForViewing(cached)).data, cached);
-    const navigation = await loadExportNavigation(data).catch(() => null);
-    signal?.throwIfAborted();
+    const { data, navigation } = await prepareMeetingViewer(start, cloudSource ? source : undefined, signal);
     if (generation === readingGeneration.current) enterViewer(data, navigation, cloudSource ? undefined : source);
   };
 
@@ -233,8 +231,9 @@ export default function ExportViewerModal({ open, onClose }: Props) {
 
           <section className="viewer-source" aria-labelledby="viewer-cloud-heading">
             <h3 id="viewer-cloud-heading">云文档</h3>
-            <p>每份云表是一场独立讨论。切换后只读写所选云表。</p>
+            <p>选择一张云表，在公论中发言和回复，讨论记录同步到该表。</p>
             <WpsDocumentChooser onOpen={openMeeting} disabled={opening || processing} />
+            <FeishuDocumentChooser disabled={opening || processing} onSelect={onClose} />
           </section>
           <section className="viewer-source" aria-labelledby="viewer-git-heading">
             <h3 id="viewer-git-heading">Git 仓库</h3>

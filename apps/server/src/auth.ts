@@ -8,7 +8,8 @@ import { DomainError, id, integer, Mutation, Store } from './db.js';
 import { distribution } from './economy.js';
 import { assertActiveAccount } from './account-access.js';
 
-const credentials=z.object({name:z.string().trim().min(2).max(40).regex(/^[\p{L}\p{N}_ .-]+$/u),password:z.string().min(1)}).strict();
+export const accountName=z.string().trim().min(2).max(40).regex(/^[\p{L}\p{N}_ .-]+$/u);
+const credentials=z.object({name:accountName,password:z.string().min(1)}).strict();
 const derivePassword=promisify(scrypt);
 const hash=(text:string)=>createHash('sha256').update(text).digest('hex');
 const token=()=>randomBytes(32).toString('hex');
@@ -89,32 +90,48 @@ async function createSession(store:Store,userId:string,deviceId?:string):Promise
   const key=deviceId?await store.db.prepare('SELECT "publicKey" FROM signing_keys WHERE "userId"=$1 AND "deviceId"=$2').get(userId,deviceId):undefined;
   return {raw,session:{user:{...await store.user(userId),...(key?{publicKey:String(key.publicKey)}:{})},account:await store.account(userId),rules:await store.rules(),csrf}};
 }
-function establish(authentication:Awaited<ReturnType<typeof createSession>>,res:Response):Session {
+export function establish(authentication:Awaited<ReturnType<typeof createSession>>,res:Response):Session {
   res.cookie('gonglun_session',authentication.raw,{httpOnly:true,sameSite:'strict',secure:res.req.secure,maxAge:30*86400000,path:'/'});
   return authentication.session;
+}
+export const accountSessionFields = z.object({...agreementFields,...signingFields});
+type AccountSessionOptions = z.infer<typeof accountSessionFields>;
+
+/** The caller owns the write transaction, including the one-time initial grant. */
+export async function createAccount(store:Store,data:AccountSessionOptions & {name:string},password:string) {
+  requireAgreement(data.acceptedAgreementVersion);
+  const userId=id();
+  if(await store.db.prepare('SELECT 1 FROM users WHERE lower(name)=lower($1)').get(data.name)) throw new DomainError('用户名已存在',409);
+  await store.db.prepare('INSERT INTO users(id,name,password,founder) VALUES ($1,$2,$3,0)').run(userId,data.name,password);
+  await recordAgreement(store,userId);
+  await store.db.prepare('INSERT INTO accounts VALUES ($1,0,0,0,0)').run(userId);
+  await bindKey(store,userId,data.deviceId,data.publicKey);
+  const tx=new Mutation(store),rules=await store.rules(),grant=rules.initialGrant;
+  tx.createdAccountIds = [userId];
+  if (grant > 0) {
+    const message=await distribution(tx,undefined,{source:'grant',total:grant,ruleVersion:rules.version,inputs:{reason:'initial-grant'},allocations:[{userId,amount:grant,reason:'初始发放',messageIds:[]}]});
+    await store.ledger(userId,message.id,grant,0,'初始发放');
+    await store.set('minted',integer(await store.setting<number>('minted')+grant));
+  }
+  const change=await tx.commit();
+  return {authentication:await createSession(store,userId,data.deviceId),change};
 }
 export async function register(store:Store,input:unknown,res:Response) {
   const data=credentials.extend({...agreementFields,...signingFields}).parse(normalizeCredentials(input)),salt=token();
   requireAgreement(data.acceptedAgreementVersion);
   const password=`${salt}:${(await derivePassword(data.password,salt,64) as Buffer).toString('hex')}`;
-  const userId=id();
-  const result=await store.transaction(async()=>{
-    if(await store.db.prepare('SELECT 1 FROM users WHERE lower(name)=lower($1)').get(data.name)) throw new DomainError('用户名已存在',409);
-    await store.db.prepare('INSERT INTO users(id,name,password,founder) VALUES ($1,$2,$3,0)').run(userId,data.name,password);
-    await recordAgreement(store,userId);
-    await store.db.prepare('INSERT INTO accounts VALUES ($1,0,0,0,0)').run(userId);
-    await bindKey(store,userId,data.deviceId,data.publicKey);
-    const tx=new Mutation(store),rules=await store.rules(),grant=rules.initialGrant;
-    tx.createdAccountIds = [userId];
-    if (grant > 0) {
-      const message=await distribution(tx,undefined,{source:'grant',total:grant,ruleVersion:rules.version,inputs:{reason:'initial-grant'},allocations:[{userId,amount:grant,reason:'初始发放',messageIds:[]}]});
-      await store.ledger(userId,message.id,grant,0,'初始发放');
-      await store.set('minted',integer(await store.setting<number>('minted')+grant));
-    }
-    const change=await tx.commit();
-    return {authentication:await createSession(store,userId,data.deviceId),change};
-  });
+  const result=await store.transaction(()=>createAccount(store,data,password));
   return {session:establish(result.authentication,res),change:result.change};
+}
+/** Called only after a provider or password has authenticated this exact user. */
+export async function resumeAccount(store:Store,userId:string,data:AccountSessionOptions) {
+  await assertActiveAccount(store,userId,true);
+  if (!await store.db.prepare('SELECT 1 FROM participation_acceptances WHERE "userId"=$1 AND version=$2').get(userId,PARTICIPATION_AGREEMENT_VERSION)) {
+    requireAgreement(data.acceptedAgreementVersion);
+    await recordAgreement(store,userId);
+  }
+  await bindKey(store,userId,data.deviceId,data.publicKey);
+  return createSession(store,userId,data.deviceId);
 }
 export async function login(store:Store,input:unknown,res:Response):Promise<Session> {
   const data=credentials.extend({...agreementFields,...signingFields}).parse(normalizeCredentials(input));
@@ -128,15 +145,7 @@ export async function login(store:Store,input:unknown,res:Response):Promise<Sess
     valid=!!row && /^[a-f0-9]{128}$/.test(encoded??'') && timingSafeEqual(computed,Buffer.from(encoded!,'hex'));
   }
   if(!valid||!row) throw new DomainError('用户名或密码错误',401);
-  const authentication=await store.sessionTransaction(async()=>{
-    await assertActiveAccount(store,row.id,true);
-    if (!await store.db.prepare('SELECT 1 FROM participation_acceptances WHERE "userId"=$1 AND version=$2').get(row.id,PARTICIPATION_AGREEMENT_VERSION)) {
-      requireAgreement(data.acceptedAgreementVersion);
-      await recordAgreement(store,row.id);
-    }
-    await bindKey(store,row.id,data.deviceId,data.publicKey);
-    return createSession(store,row.id,data.deviceId);
-  });
+  const authentication=await store.sessionTransaction(()=>resumeAccount(store,row.id,data));
   return establish(authentication,res);
 }
 export async function rotateSigningKey(store:Store,req:Request,res:Response):Promise<Session> {

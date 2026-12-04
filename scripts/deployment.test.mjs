@@ -103,6 +103,7 @@ function deploy(t, flags = [], overrides = {}, entry = 'deploy.sh') {
   mkdirSync(deployment); mkdirSync(bin);
   copyFileSync(resolve('deploy/deploy.sh'), join(deployment, 'deploy.sh'));
   copyFileSync(resolve('deploy/update.sh'), join(deployment, 'update.sh'));
+  copyFileSync(resolve('deploy/Caddyfile'), join(deployment, 'Caddyfile'));
   writeFileSync(join(deployment, '.env.prod'), 'POSTGRES_PASSWORD=keep-existing-password\nGONGLUN_DATABASE_NAME=existing-final\n');
   writeFileSync(join(directory, '.env.migration'), 'MIGRATION_TARGET_DATABASE_URL=keep-existing-migrated-target\n');
   if (overrides.MOCK_PREVIOUS_DEPLOYMENT === '1') writeFileSync(join(deployment, '.env.image'), 'GONGLUN_IMAGE=gonglun:previous\nGONGLUN_DEPLOY_MODE=production\n');
@@ -126,7 +127,7 @@ case "$1" in
       *" ps -q api "*) [ "$MOCK_MISSING_API" = 1 ] || echo current-api-container ;;
       *" ps -q caddy "*) echo current-caddy-container ;;
       *" run "*) [ "$MOCK_BAD_TARGET" != 1 ] ;;
-      *" exec "*) [ "$MOCK_HEALTH_FAILURE" != 1 ] ;;
+      *" exec "*"/api/health"*) [ "$MOCK_HEALTH_FAILURE" != 1 ] ;;
       *" up "*" api "*) [ "$MOCK_STARTUP_FAILURE" != 1 ] ;;
       *" logs "*) printf '失败时间：2026-10-23T01:00:00Z\\n失败原因：模拟转换错误\\n回滚结果：已回滚\\n' ;;
     esac ;;
@@ -217,7 +218,8 @@ test('one-command production update pulls before deployment and verifies the run
   const health = result.commands.findIndex(args => args.includes('exec') && args.some(arg => arg.includes('/api/health')));
   assert.ok(pull >= 0 && firstDocker > pull && check > pull);
   assert.deepEqual(updates.map(args => args.at(-1)), ['api', 'caddy']);
-  assert.ok(health > result.commands.indexOf(updates.at(-1)));
+  const reload = result.commands.findIndex(args => args.includes('caddy') && args.includes('reload'));
+  assert.ok(reload > result.commands.indexOf(updates.at(-1)) && health > reload);
   assert.ok(result.commands.some(args => args[0] === 'inspect' && args.includes('{{.Config.Image}}')));
   assert.match(result.stdout, /Previous deployment:\nGONGLUN_IMAGE=gonglun:previous/);
   assert.match(result.stdout, /Production update and checks passed/);

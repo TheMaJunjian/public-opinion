@@ -24,6 +24,8 @@ const RegisterPage = lazy(() => import('./pages/RegisterPage'));
 const HomePage = lazy(() => import('./pages/HomePage'));
 const MessageWorkbenchPage = lazy(() => import('./pages/MessageWorkbenchPage'));
 const ExportViewerModal = lazy(() => import('./components/ExportViewerModal'));
+const FeishuMeetingPage = lazy(() => import('./pages/FeishuMeetingPage'));
+const FeishuViewerAccess = lazy(() => import('./components/FeishuViewerAccess'));
 const TutorialModal = lazy(() => import('./components/TutorialModal'));
 const WelfareModal = lazy(() => import('./components/WelfareModal'));
 const GuideOverlay = lazy(() => import('./components/GuideOverlay'));
@@ -161,7 +163,8 @@ function AppContent() {
                   <Route path="/" element={<HomePage />} />
                   <Route path="/messages" element={<OnlineWorkbenchRoute />} />
                   <Route path="/messages/:messageId" element={<OnlineWorkbenchRoute />} />
-                  <Route path="/viewer" element={<WorkbenchStartup><MessageWorkbenchPage /></WorkbenchStartup>} />
+                  <Route path="/feishu/:legacyId?" element={<FeishuMeetingPage />} />
+                  <Route path="/viewer" element={<FeishuViewerAccess><WorkbenchStartup><MessageWorkbenchPage /></WorkbenchStartup></FeishuViewerAccess>} />
                   <Route path="/topics/*" element={<UnavailableLinkPage legacyTopic />} />
                   <Route path="*" element={<UnavailableLinkPage />} />
                 </RetainedAppRoutes>

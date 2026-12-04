@@ -54,13 +54,14 @@ it('offers WPS from the ordinary viewer without starting a connection until a do
   const cloud = screen.getByRole('region', { name: '云文档' });
   const chooseWps = within(cloud).getByText('使用 WPS 云文档');
   fireEvent.click(chooseWps);
-  const open = within(cloud).getByRole('button', { name: '打开讨论' });
+  const wps = within(chooseWps.closest('details')!);
+  const open = wps.getByRole('button', { name: '打开讨论' });
   expect(open).toBeDisabled();
-  fireEvent.change(within(cloud).getByRole('textbox', { name: 'WPS 多维表格分享链接' }), {
+  fireEvent.change(wps.getByRole('textbox', { name: 'WPS 多维表格分享链接' }), {
     target: { value: 'https://example.com/l/not-wps' },
   });
   fireEvent.click(open);
-  expect(await within(cloud).findByRole('alert')).toHaveTextContent('WPS');
+  expect(await wps.findByRole('alert')).toHaveTextContent('WPS');
   expect(document.querySelector('iframe')).toBeNull();
   expect(openFolderMeetingExport).not.toHaveBeenCalled();
 });

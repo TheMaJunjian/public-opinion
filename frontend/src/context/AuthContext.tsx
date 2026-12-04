@@ -4,12 +4,16 @@ import { api } from '../api';
 import { getDeviceId, getPrivateKeyForCurrentUser, getPrivateKeyForUser, storePrivateKeyForUser } from '../api/client';
 import { generateSigningKeyPair, privateKeyMatchesPublicKey, publicKeyFromPrivateKey, signPayloadWithPrivateJwk } from '../utils/signature';
 import { startEntryTiming } from '../utils/entryTiming';
+import { clearFeishuInvites } from '../utils/feishuMeetingSource';
+import { clearFeishuDocumentHosts } from '../utils/feishuDocumentAccess';
+import { clearPendingFeishuDocumentOpen } from '../utils/feishuInvitation';
 
 interface AuthContextValue {
   user: User | null;
   token: string | null;
   loading: boolean;
   login: (username: string, password: string, acceptedAgreementVersion?: string) => Promise<void>;
+  loginWithDouyin: (username: string, acceptedAgreementVersion?: string) => Promise<void>;
   register: (username: string, password: string, acceptedAgreementVersion: string) => Promise<void>;
   logout: () => Promise<void>;
   /** Sign a payload with the stored private key, returns base64 signature or null */
@@ -98,9 +102,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await authenticateDevice(username, publicKey => api.register({ username, password, publicKey, acceptedAgreementVersion }));
   }
 
+  async function loginWithDouyin(username: string, acceptedAgreementVersion?: string) {
+    await authenticateDevice(username, publicKey => api.completeDouyinLogin(username, publicKey, acceptedAgreementVersion));
+  }
+
   async function logout() {
     try { await api.logout(); }
     finally {
+      clearFeishuInvites();
+      clearFeishuDocumentHosts();
+      clearPendingFeishuDocumentOpen();
       authVersion.current++;
       localStorage.removeItem('token');
       localStorage.removeItem('user');
@@ -123,7 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, register, logout, signPayload }}>
+    <AuthContext.Provider value={{ user, token, loading, login, loginWithDouyin, register, logout, signPayload }}>
       {children}
     </AuthContext.Provider>
   );

@@ -6,6 +6,9 @@ import { blobBytes } from '../utils/streamJsonArchive';
 import { supportsDirectoryPicker } from '../utils/directoryPicker';
 import { useMeetingDirectorySync } from '../hooks/useMeetingDirectorySync';
 import { useWpsMeetingSync } from '../hooks/useWpsMeetingSync';
+import { useFeishuMeetingSync } from '../hooks/useFeishuMeetingSync';
+import { feishuJoinLink } from '../utils/feishuMeetingSource';
+import { feishuDocumentHost } from '../utils/feishuDocumentAccess';
 import { useGitMeetingSync } from '../hooks/useGitMeetingSync';
 import { setGitMeetingToken, type GitHubAccess } from '../utils/gitMeetingSession';
 import { useGitHubAuthorization } from '../hooks/useGitHubAuthorization';
@@ -13,6 +16,7 @@ import { GitHubAccessField, GitTokenField } from './GitHubAccessFields';
 import { gitMeetingIssueUrl } from '../utils/gitMeetingComments';
 import { dialogStyles } from './dialogStyles';
 import PromptModal from './PromptModal';
+import FeishuSetupDialog from './FeishuSetupDialog';
 
 function GitMeetingAccess({ git }: { git: NonNullable<ReturnType<typeof useGitMeetingSync>> }) {
   const [token, setToken] = useState('');
@@ -78,13 +82,32 @@ function GitMeetingAccess({ git }: { git: NonNullable<ReturnType<typeof useGitMe
   </>;
 }
 
-export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey }: {
-  data: ExportData; onSave(data: ExportData, expected?: ExportData): Promise<void>; viewerInstanceKey?: string;
+function ActiveMeetingSetup({ retry }: { retry: () => Promise<void> | undefined }) {
+  const [open, setOpen] = useState(true);
+  const [checking, setChecking] = useState(false);
+  const [message, setMessage] = useState('');
+  async function reconnect() {
+    setChecking(true);
+    try {
+      await retry();
+      setMessage('服务器仍未加载飞书凭证，请确认服务端配置。');
+    } finally { setChecking(false); }
+  }
+  return <>
+    {!open && <button type="button" style={dialogStyles.button} onClick={() => { setMessage(''); setOpen(true); }}>查看飞书配置步骤</button>}
+    <FeishuSetupDialog open={open} checking={checking} retryMessage={message} onClose={() => setOpen(false)} onRetry={() => void reconnect()} />
+  </>;
+}
+
+export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey, accountName }: {
+  data: ExportData; onSave(data: ExportData, expected?: ExportData): Promise<void>; viewerInstanceKey?: string; accountName?: string;
 }) {
   const git = useGitMeetingSync(data, onSave);
   const wps = useWpsMeetingSync(data, onSave);
-  const sync = useMeetingDirectorySync(data, onSave, viewerInstanceKey, !git && !wps);
-  const report = git?.report ?? wps ?? sync.report;
+  const feishu = useFeishuMeetingSync(data, onSave, accountName);
+  const sync = useMeetingDirectorySync(data, onSave, viewerInstanceKey, !git && !wps && !feishu);
+  const report = feishu?.report ?? git?.report ?? wps ?? sync.report;
+  const feishuLink = feishu && feishuJoinLink(feishu.source, feishu.invite, feishuDocumentHost(feishu.source));
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
   const [error, setError] = useState(''), [notice, setNotice] = useState('');
   const lock = useRef(false), trigger = useRef<HTMLButtonElement>(null);
@@ -105,9 +128,9 @@ export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey
   };
   return <>
     <button ref={trigger} type="button" className="workbench-toolbar-action" style={dialogStyles.button}
-      aria-haspopup="dialog" aria-expanded={open} aria-label="会议交换" title={git?.report?.message ?? wps?.message ?? (sync.directory ? `${sync.directory.name} · ${sync.report?.message ?? '等待同步'}` : undefined)}
-      onClick={() => { setNotice(''); setError(''); setOpen(true); }}>会议交换{(git || wps || sync.directory) && (report?.failed ? ' · 待同步' : ' · 自动')}</button>
-    <PromptModal open={open} title={git ? 'Git 仓库同步' : wps ? 'WPS 云文档同步' : '离线会议交换'} closeOnly confirmButtonRef={closeButton} onConfirm={close}
+      aria-haspopup="dialog" aria-expanded={open} aria-label="会议交换" title={feishu?.report.message ?? git?.report?.message ?? wps?.message ?? (sync.directory ? `${sync.directory.name} · ${sync.report?.message ?? '等待同步'}` : undefined)}
+      onClick={() => { setNotice(''); setError(''); setOpen(true); }}>会议交换{(feishu || git || wps || sync.directory) && (report?.failed ? ' · 待同步' : ' · 自动')}</button>
+    <PromptModal open={open} title={feishu ? '飞书云文档同步' : git ? 'Git 仓库同步' : wps ? 'WPS 云文档同步' : '离线会议交换'} closeOnly confirmButtonRef={closeButton} onConfirm={close}
       dialogProps={{ onKeyDown: event => {
         event.stopPropagation();
         if (event.key === 'Escape') { event.preventDefault(); close(); }
@@ -120,7 +143,17 @@ export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey
         }
       } }}
       message={<div style={{ display: 'grid', gap: 10, whiteSpace: 'normal' }}>
-        {git ? <GitMeetingAccess key={gitMeetingIssueUrl(git.source)} git={git} /> : <>
+        {feishu && feishuLink ? <>
+          <p style={{ margin: 0 }}>发言和回复保存到飞书数据表 {feishu.source.tableId}，使用当前登录的公论账号署名。</p>
+          <small role={feishu.report.failed ? 'alert' : 'status'}>{feishu.report.message}</small>
+          <button type="button" style={dialogStyles.button} onClick={feishu.syncNow}>立即同步</button>
+          <label>讨论链接<input readOnly value={feishuLink} onFocus={event => event.currentTarget.select()} style={{ width: '100%' }} /></label>
+          <button type="button" style={dialogStyles.button} onClick={() => void run(async () => {
+            if (!navigator.clipboard) throw new Error('请选择并复制上方讨论链接。');
+            await navigator.clipboard.writeText(feishuLink);
+            return '已复制飞书讨论链接。';
+          })}>复制讨论链接</button>
+        </> : git ? <GitMeetingAccess key={gitMeetingIssueUrl(git.source)} git={git} /> : <>
         <p style={{ margin: 0 }}>{wps ? '发言和回复会同步到当前 WPS 云表。' : '会议文件交换本地文字和整条发言之间的回复。'}发言人使用自填署名，未经账号签名验证。收到文件的人可以阅读并转发其中的发言。</p>
         {data.meeting ? <>
           <small>会议编号 {data.meeting.id}</small>
@@ -169,5 +202,6 @@ export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey
         {notice && <span role="status">{notice}</span>}
         {error && <span role="alert">{error}</span>}
       </div>} />
+    {feishu?.report.setupRequired && <ActiveMeetingSetup key={feishu.source.baseToken + ':' + feishu.source.tableId} retry={feishu.syncNow} />}
   </>;
 }

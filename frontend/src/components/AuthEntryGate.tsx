@@ -46,11 +46,11 @@ export default function AuthEntryGate({ children }: { children: ReactNode }) {
   const [dismissed, setDismissed] = useState(false);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const authRoute = pathname === '/login' || pathname === '/register';
-  const localViewer = pathname === '/viewer' || window.location.protocol === 'file:';
-  const needsEntry = !authRoute && !localViewer && !user && !dismissed;
+  const handlesOwnEntry = pathname === '/viewer' || pathname === '/feishu' || pathname.startsWith('/feishu/') || window.location.protocol === 'file:';
+  const needsEntry = !authRoute && !handlesOwnEntry && !user && !dismissed;
   const suspended = useExistingDialog(needsEntry);
   useEffect(() => { if (user || authRoute) setDismissed(true); }, [user, authRoute]);
-  if (authRoute || localViewer || user || dismissed) return children;
+  if (authRoute || handlesOwnEntry || user || dismissed) return children;
   const close = () => setDismissed(true);
   return <AutoAuthEntryContext.Provider value={{ suspended }}><Suspense fallback={<PageLoadingPrompt />}>
     {loading ? <PromptModal open title="正在加载" message="正在确认登录状态。打开讨论或文件无需登录公论。"

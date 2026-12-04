@@ -65,6 +65,23 @@ export class Postgres {
 
   async exec(sql: string): Promise<void> { await this.query(sql); }
 
+  /** Keep the same lock across separately committed remote-operation checkpoints. */
+  async withSessionLock<T>(scope: string, key: string, run: (client: PoolClient) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect();
+    let reusable = false;
+    try {
+      await client.query('SELECT pg_advisory_lock(hashtext($1), hashtext($2))', [scope, key]);
+      try { return await run(client); }
+      finally {
+        const result = await client.query<{ unlocked: boolean }>('SELECT pg_advisory_unlock(hashtext($1), hashtext($2)) AS unlocked', [scope, key]);
+        reusable = result.rows[0]?.unlocked === true;
+      }
+    } finally {
+      // An interrupted lock/unlock may have taken effect. Do not pool that session.
+      client.release(!reusable);
+    }
+  }
+
   /** Serialized writers and repeatable-read snapshots have stable settings. */
   async cachedSetting(key: string, load: () => Promise<string>): Promise<string> {
     const transaction = this.context.getStore();

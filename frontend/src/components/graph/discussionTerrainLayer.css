@@ -1,0 +1,59 @@
+.discussion-terrain-layer {
+  position: absolute;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  color: var(--ink-93c5fd, currentColor);
+}
+.discussion-height-line {
+  stroke: currentColor;
+  stroke-width: 1;
+  opacity: .42;
+  vector-effect: non-scaling-stroke;
+}
+.discussion-height-line[data-major='true'] { stroke-width: 1.6; opacity: .72; }
+.discussion-terrain-values {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--text-primary, currentColor);
+  font-variant-numeric: tabular-nums;
+}
+.discussion-height-plate {
+  fill: var(--surface-card, Canvas);
+  stroke: var(--border-default, GrayText);
+  stroke-width: .65;
+}
+.discussion-terrain-key {
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+}
+.discussion-terrain-key > span {
+  display: inline-block;
+  box-sizing: border-box;
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-default, GrayText);
+  background: color-mix(in srgb, var(--surface-card, Canvas) 96%, transparent);
+  color: var(--text-primary, CanvasText);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.discussion-terrain-key > .discussion-particle-key {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.discussion-particle-key > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.discussion-particle-key i {
+  border-radius: 50%;
+  background: var(--ink-93c5fd, currentColor);
+}

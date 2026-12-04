@@ -18,6 +18,10 @@ import { discussionBranchKey, projectDiscussionBranches, revealDiscussionBranche
 import { projectStanceLayoutEdges } from '../utils/stanceLayout';
 import { isDiscussionType } from '../utils/discussionTypes';
 import DiscussionRegions from './graph/DiscussionRegions';
+import DiscussionTerrainCanvas from './graph/DiscussionTerrainCanvas';
+import { BranchReadingGuide, BranchShareBadge, type BranchGuideControls } from './graph/BranchReadingGuide';
+import { buildBranchReading } from '../utils/branchReading';
+import type { DiscussionTerrainMode } from './graph/DiscussionTerrainLayer';
 import DiscussionSummaries from './graph/DiscussionSummaries';
 import { summarizeDiscussionEdges } from '../utils/discussionSummaries';
 import { GRAPH_EDGE_PATH_LAYER, GRAPH_EDGE_LABEL_LAYER } from '../utils/graphPresentationGeometry';
@@ -90,6 +94,10 @@ export type Rect = { x: number; y: number; width: number; height: number };
 
 
 export interface GraphViewProps extends ReviewVoteDecorationProps {
+  terrainMode?: DiscussionTerrainMode;
+  terrainInterval?: 'auto' | 1;
+  terrainReplay?: number;
+  branchGuide?: BranchGuideControls;
   /** Default to full-size frames; local controls may restore bounded views. */
   expandAllFrames?: boolean;
   /** Counts come from the complete effective membership snapshot, not visible edges. */
@@ -910,6 +918,25 @@ function GraphViewCanvas(props: GraphViewProps) {
   }, [revealGroups]);
   const virtual = useVirtualMessageMounts(canvasRef, measuredIds, virtualBoxes, measuredHeights, virtualPins, false, revealGroups, resolveRevealIds);
   const mountedNormals = useMemo(() => visibleNormals.filter(message => virtual.mounted.has(message.id)), [visibleNormals, virtual.mounted]);
+  // Contour ridges can cross the viewport even when both endpoint cards are offscreen.
+  const terrainSource = props.terrainMode === 'contour' ? visibleNormals : mountedNormals;
+  const displayShare = props.terrainMode === 'share';
+  const branchTree = useMemo(() => displayShare ? buildBranchReading(normals, layoutEdges, msgMap) : null,
+    [displayShare, normals, layoutEdges, msgMap]);
+  const guide = props.branchGuide;
+  const selectedBranchId = guide?.selection?.canvas === sceneInstance ? guide.selection.id : null;
+  const openBranchFromCard: GraphViewProps['onMessageClick'] = (event, id) => {
+    if (branchTree?.heights.has(id) && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      guide?.select({canvas: sceneInstance, id});
+    }
+    onMessageClick(event, id);
+  };
+  const shareBadge = (id: string) => branchTree && <BranchShareBadge tree={branchTree} id={id}
+    partial={guide?.partial ?? true} active={selectedBranchId === id} />;
+  const terrainEnabled = Boolean(props.terrainMode && props.terrainMode !== 'off' && !displayShare);
+  const terrainCards = useMemo(() => terrainEnabled
+    ? terrainSource.filter(message => !effectiveHideMessageIds.has(message.id) && !hiddenTargetIds.has(message.id) && !traceExpandedFrameIds.has(message.id))
+    : [], [terrainEnabled, terrainSource, effectiveHideMessageIds, hiddenTargetIds, traceExpandedFrameIds]);
   const visibleBottom = useMemo(() => {
     let bottom = 0;
     for (const [id, box] of [...Object.entries(layout), ...Object.entries(finalFrameRects)]) {
@@ -1285,6 +1312,14 @@ function GraphViewCanvas(props: GraphViewProps) {
     <div ref={canvasRef} data-jump-canvas="true" data-discussion-layout={discussionEnabled||undefined} data-scene-instance={sceneInstance} data-layout-revision={sceneRevision.current.revision} style={{position:"relative",width:actualCanvasWidth,height:actualCanvasHeight,zIndex:0}}
       onDoubleClick={e=>{const t=e.target as HTMLElement;if(!canvasRef.current)return;if(t.closest&&(t.closest("[data-msgid]")||t.closest("svg")||t.closest('[title^="relation="]')||t.closest("[data-rel-overlay]")))return;onCanvasBlankClick?.();}}>
       {props.visibleMessageIds && <div data-message-window-boundary="true" aria-hidden="true" style={{ position: 'absolute', top: visibleBottom, left: 0, height: 1, width: 1 }} />}
+      {branchTree && guide?.dock && selectedBranchId && branchTree.heights.has(selectedBranchId) &&
+        <BranchReadingGuide dock={guide.dock} tree={branchTree} id={selectedBranchId} partial={guide.partial} catalog={msgMap}
+          onSelect={id => guide.select({canvas: sceneInstance, id})} onLocate={() => guide.locate(selectedBranchId)}
+          onClose={() => { guide.select(null); cardRefs.current[selectedBranchId]?.focus({preventScroll: true}); }} />}
+      {props.terrainMode && props.terrainMode !== 'off' && props.terrainMode !== 'share' && <DiscussionTerrainCanvas
+        mode={props.terrainMode} interval={props.terrainInterval} replay={props.terrainReplay}
+        width={actualCanvasWidth} height={actualCanvasHeight} graph={frameViews}
+        messages={normals} edges={layoutEdges} catalog={msgMap} visible={terrainCards} />}
       <DiscussionSummaries summaries={summaryProjection.summaries.filter(summary => (!props.visibleMessageIds || props.visibleMessageIds.has(summary.region.targetId))
         && !hiddenDiscussionSummaries.has(summary.region.key) && intersectsViewport(summary.region, virtual.viewport, 100))}
         boxes={{...finalFrameRects,...layout}} labelObstacles={summaryLabelObstacles} messages={relatedCatalog} selectedUnits={draftUnits} highlightedMessageIds={relatedHighlightedMessageIds}
@@ -1319,10 +1354,10 @@ function GraphViewCanvas(props: GraphViewProps) {
               activeText={activeTextSelectId === msg.id} isWhole={isWhole} isActive={isActive} isStanceTarget={isClassificationStanceTarget}
               homeLabel={homeRoleLabel(msg.id)} homeReason={props.homeReasonByMessageId?.get(msg.id)} stakes={stakeCounts?.[msg.id]}
               relatedJoinRelations={relatedJoinRelations} outgoingJoinRelations={outgoingJoinRelations}
-              relatedMessages={<><RelatedMessages rows={relatedByTarget.get(msg.id)} selectedUnits={draftUnits} onNavigate={props.onRelatedMessageNavigate??onNavigateToMessage}/>{renderRelatedConnections(msg.id)}</>}
+              relatedMessages={<><RelatedMessages rows={relatedByTarget.get(msg.id)} selectedUnits={draftUnits} onNavigate={props.onRelatedMessageNavigate??onNavigateToMessage}/>{renderRelatedConnections(msg.id)}{shareBadge(msg.id)}</>}
               isJoinEffective={isJoinEffective}
               cardRef={el => { cardRefs.current[msg.id] = el; }} headerRef={el => { headerRefs.current[msg.id] = el; }} contentRef={el => { contentRefs.current[msg.id] = el; }}
-              onMessageClick={onMessageClick} onMessageDoubleClick={onMessageDoubleClick} onMessageMouseDown={onMessageMouseDown} onMessageMouseUp={onMessageMouseUp}
+              onMessageClick={openBranchFromCard} onMessageDoubleClick={onMessageDoubleClick} onMessageMouseDown={onMessageMouseDown} onMessageMouseUp={onMessageMouseUp}
               onTextMouseUp={onTextMouseUp} onSettlementToggleTruth={onSettlementToggleTruth} onSettlementToggleValue={onSettlementToggleValue}
               onJoinFilterClick={onJoinFilterClick} settlementOpenMsgId={settlementOpenMsgId} settlementOpenType={settlementOpenType} />;
           }
@@ -1409,7 +1444,7 @@ function GraphViewCanvas(props: GraphViewProps) {
             <div key={msg.id} data-msgid={msg.id} className="themed-message" {...skinForMessage(msg.id)} data-skin-type={msg.relationType ?? msg.kind} data-skin-carrier="content" data-stance-highlight={isStanceTarget ? "target" : isStanceEvidence ? "evidence" : undefined} data-message-kind={msg.kind} data-active-text={isText || undefined} data-whole-selected={isWhole || undefined} data-message-presentation={isRelationCard ? 'relation' : 'text'} ref={el=>{cardRefs.current[msg.id]=el;}}
               role="group" tabIndex={0} aria-label={`消息 ${msg.id}，${isWhole ? '已选中' : '未选中'}`}
               aria-keyshortcuts="Enter Space Shift+Enter" onKeyDown={activateMessageFromKeyboard}
-              onClick={e=>onMessageClick(e,msg.id)} onDoubleClick={e=>onMessageDoubleClick(e,msg.id)}
+              onClick={e=>openBranchFromCard(e,msg.id)} onDoubleClick={e=>onMessageDoubleClick(e,msg.id)}
               onMouseDown={e=>onMessageMouseDown?.(e,msg.id)} onMouseUp={e=>onMessageMouseUp?.(e,msg.id)}
               style={{position:"absolute",zIndex:isWhole||isText?GRAPH_SELECTED_CARD_LAYER:GRAPH_CARD_LAYER,left:box.x,top:box.y,width:box.width,boxSizing:"border-box",backgroundColor:isWhole?"var(--surface-5b4100)":stanceBg||kindBg||"var(--surface-1f1f1f)",backgroundImage:prominence.backgroundImage,...prominence.variables,borderRadius:isRelationCard?3:8,borderTop:stanceBorder||(isText?"2px dashed var(--line-0b84ff)":isWhole?"2px solid var(--line-fbbf24)":surfaceBorder),borderRight:stanceBorder||(isText?"2px dashed var(--line-0b84ff)":isWhole?"2px solid var(--line-fbbf24)":surfaceBorder),borderBottom:stanceBorder||(isText?"2px dashed var(--line-0b84ff)":isWhole?"2px solid var(--line-fbbf24)":surfaceBorder),borderLeft:stanceBorder||(isText?"2px dashed var(--line-0b84ff)":isWhole?"2px solid var(--line-fbbf24)":kindBorder??surfaceBorder),padding:isRelationCard?"9px 12px":"12px 16px",boxShadow:stanceShadow||(isText?"0 6px 18px var(--shadow-rgba-11-132-255-0-06)":isWhole?prominence.boxShadow:prominence.boxShadow||"none"),display:"flex",flexDirection:"column",gap:8,cursor:"pointer",outline:isWhole?"none":lastClickedMessageId===msg.id?"1px dashed var(--line-0b84ff)":"none",userSelect:activeTextSelectId===msg.id?"text":"auto"}}>
               <SkinOrnament />
@@ -1527,6 +1562,7 @@ function GraphViewCanvas(props: GraphViewProps) {
               {renderRelatedConnections(msg.id)}
               {renderJoinRecords(msg.id, ['classify','summary','merge','arrange'].includes(msg.relationType ?? ''))}
               <DiscussionReplies messageId={msg.id} />
+              {shareBadge(msg.id)}
               {(notifyUsersByRelationMsg.get(msg.id)?.length ?? 0) > 0 && (
                 <div style={{ marginTop: 6, fontSize: 11, color: 'var(--ink-67e8f9)' }}>
                   通知与会者：

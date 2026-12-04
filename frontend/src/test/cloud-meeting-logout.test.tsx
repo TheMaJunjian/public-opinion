@@ -18,8 +18,8 @@ function Page() {
     <CloudMeetingLogout closeViewers={closeViewers} /></>;
 }
 
-function openDiscussion(provider: 'git' | 'wps') {
-  render(<MemoryRouter initialEntries={[{ pathname: '/viewer', state: { viewerCacheRef: { archiveId: provider === 'git' ? 'git-issue:example' : 'wps-document:example' } } }]}>
+function openDiscussion(archiveId: string) {
+  render(<MemoryRouter initialEntries={[{ pathname: '/viewer', state: { viewerCacheRef: { archiveId } } }]}>
     <Page />
   </MemoryRouter>);
 }
@@ -33,19 +33,21 @@ afterEach(() => {
   window.history.replaceState(null, ''); vi.unstubAllGlobals(); vi.clearAllMocks();
 });
 
-it('allows cancelling a Git sign-out, then clears credentials and leaves the viewer on confirmation', async () => {
+it.each(['git-issue:example', 'feishu-table:base:tblExample'])('exits %s without offering WPS account management', async archiveId => {
   const pending = 'gonglun:git-pending:' + 'a'.repeat(64);
   sessionStorage.setItem(pending, 'pending test batch');
   localStorage.setItem('unrelated-test-key', 'keep');
-  openDiscussion('git');
+  sessionStorage.setItem('lastExportData', JSON.stringify({ archiveId: 'wps-document:previous' }));
+  openDiscussion(archiveId);
   fireEvent.click(screen.getByRole('button', { name: '退出云端讨论' }));
-  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  expect(screen.queryByText(/WPS/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '取消' }));
   expect(gitMeetingToken(repository)).toBe('test-credential');
   expect(closeViewers).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '退出云端讨论' }));
   fireEvent.click(screen.getByRole('button', { name: '退出并清除' }));
   await screen.findByRole('dialog', { name: '已退出云端讨论' });
+  expect(screen.queryByRole('link', { name: /WPS/ })).not.toBeInTheDocument();
   expect(screen.getByTestId('route')).toHaveTextContent(/^\/$/);
   expect(gitMeetingToken(repository)).toBe('');
   expect(sessionStorage.getItem(pending)).toBeNull();
@@ -54,7 +56,7 @@ it('allows cancelling a Git sign-out, then clears credentials and leaves the vie
 });
 
 it('offers WPS account management and stops this viewer when another tab signs out', async () => {
-  openDiscussion('wps');
+  openDiscussion('wps-document:example');
   fireEvent.click(screen.getByRole('button', { name: '退出云端讨论' }));
   expect(screen.getByRole('checkbox')).toBeChecked();
   fireEvent.click(screen.getByRole('button', { name: '取消' }));
@@ -67,4 +69,25 @@ it('offers WPS account management and stops this viewer when another tab signs o
   expect(screen.getByTestId('route')).toHaveTextContent(/^\/$/);
   window.history.replaceState(previousHistory, '');
   expect(getPendingWpsDocument()).toBeNull();
+});
+
+it('keeps the WPS account link available after a WPS user chooses to stay on site', async () => {
+  openDiscussion('wps-document:example');
+  fireEvent.click(screen.getByRole('button', { name: '退出云端讨论' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: '同时前往 WPS 账号中心' }));
+  fireEvent.click(screen.getByRole('button', { name: '退出并清除' }));
+  await screen.findByRole('dialog', { name: '已退出云端讨论' });
+  expect(screen.getByRole('link', { name: /WPS 账号中心/ })).toHaveAttribute('href', 'https://account.wps.cn/usercenter/');
+  expect(screen.getByTestId('route')).toHaveTextContent(/^\/$/);
+});
+
+it('leaves the Feishu entry on logout even when a previous viewer used WPS', async () => {
+  sessionStorage.setItem('lastExportData', JSON.stringify({ archiveId: 'wps-document:previous' }));
+  render(<MemoryRouter initialEntries={['/feishu?base=baseA&table=tblA']}><Page /></MemoryRouter>);
+  fireEvent.click(screen.getByRole('button', { name: '退出云端讨论' }));
+  expect(screen.queryByText(/WPS/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '退出并清除' }));
+  await screen.findByRole('dialog', { name: '已退出云端讨论' });
+  expect(screen.getByTestId('route')).toHaveTextContent(/^\/$/);
+  expect(closeViewers).toHaveBeenCalledWith(true);
 });

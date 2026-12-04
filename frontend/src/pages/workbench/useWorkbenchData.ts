@@ -1,4 +1,5 @@
 import { useWorkbenchRecords } from './useWorkbenchRecords';
+import { currentDiscussionPath } from '../../utils/authReturnPath';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, type NavigateFunction } from 'react-router-dom';
 import { flushSync } from 'react-dom';
@@ -15,7 +16,7 @@ import { archiveToWorkbenchSnapshot, projectWorkbenchSnapshot } from '../../util
 import { beginWorkbenchDrawing, beginWorkbenchSync, finishWorkbenchSync } from '../../utils/workbenchActivity';
 import type { RelatedTraceContext } from '../../utils/relatedTraceContext';
 import { useWorkbenchDrawingTask } from '../../context/WorkbenchDrawingContext';
-import { inheritExportCacheReference, loadCachedExport, loadLastExport, loadReferencedExport, loadExportNavigation, releaseDurableExportMemory, saveLastExportPersistent, type ExportNavigation } from '../../utils/exportViewerCache';
+import { getExportCacheReference, inheritExportCacheReference, loadCachedExport, loadLastExport, loadReferencedExport, loadExportNavigation, releaseDurableExportMemory, saveLastExportPersistent, type ExportNavigation } from '../../utils/exportViewerCache';
 import { isZhihuViewingData } from '../../utils/zhihuArchive';
 import { prepareExportForViewing } from '../../utils/exportArchive';
 import { getPreparedViewerExport, releasePreparedViewerExport, type ExportViewerRouteState } from '../../utils/exportViewerSession';
@@ -165,6 +166,15 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
         : await loadLastExport({ sourceOnly: true, paged: true });
       const source = cached ?? routeExport;
       if (!source) throw new Error('没有可恢复的阅览文件，请从“阅览”入口选择 JSON 文件');
+      // A bare /viewer can resolve through a cross-tab pointer. Verify this exact
+      // Feishu archive and account before any of its cached messages are displayed.
+      if (routeCacheReference === undefined) {
+        const reference = getExportCacheReference(source);
+        if (reference?.archiveId.startsWith('feishu-table:')) {
+          if (!cancelled) navigate('/viewer', { replace: true, state: { viewerCacheRef: reference } });
+          return;
+        }
+      }
       const prepared = await prepareExportForViewing(source);
       const data = inheritExportCacheReference(prepared.data, source);
       const navigation = await loadExportNavigation(data).catch(() => null);
@@ -173,7 +183,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
       if (!cancelled) { setLoadError(`恢复阅览失败：${error instanceof Error ? error.message : String(error)}`); setLoading(false); }
     });
     return () => { cancelled = true; };
-  }, [needsCacheRestore, location.key, routeExport, routeCacheReference]);
+  }, [needsCacheRestore, location.key, routeExport, routeCacheReference, navigate]);
   const refreshLeaderboard = useCallback(() => {
     if (preloadedData) return Promise.resolve(false);
     if (discussionRef.current) return discussionRef.current.refresh().then(() => true);
@@ -359,20 +369,28 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
         await persistMeetingRevision(next, expected, active, localEdit, async (merged, baseline) => {
           assertActive();
           if (localEdit && !confirmedBy) {
-            const { confirmGitMeetingEdit } = await import('../../hooks/useGitMeetingSync');
-            receipt = await confirmGitMeetingEdit(next, expected);
-            if (receipt) confirmedBy = 'GitHub';
-            else {
-              const { confirmWpsMeetingEdit } = await import('../../hooks/useWpsMeetingSync');
-              receipt = await confirmWpsMeetingEdit(next, expected);
-              if (receipt) confirmedBy = 'WPS';
+            if (getExportCacheReference(expected)?.archiveId.startsWith('feishu-table:')) {
+              const { confirmFeishuMeetingEdit } = await import('../../hooks/useFeishuMeetingSync');
+              receipt = await confirmFeishuMeetingEdit(next, expected);
+              if (receipt) confirmedBy = '飞书';
+            } else {
+              const { confirmGitMeetingEdit } = await import('../../hooks/useGitMeetingSync');
+              receipt = await confirmGitMeetingEdit(next, expected);
+              if (receipt) confirmedBy = 'GitHub';
+              else {
+                const { confirmWpsMeetingEdit } = await import('../../hooks/useWpsMeetingSync');
+                receipt = await confirmWpsMeetingEdit(next, expected);
+                if (receipt) confirmedBy = 'WPS';
+              }
             }
             assertActive();
           }
           if (receipt && receipt.original) {
             const { importMeetingDelta } = await import('../../utils/meetingExchange');
             const original = await importMeetingDelta(baseline, receipt.original);
-            merged = { ...original.data, view: merged.view, viewerUsername: merged.viewerUsername };
+            const speaker = confirmedBy === '飞书' ? receipt.original.entries[0].speaker : undefined;
+            merged = { ...original.data, view: speaker && merged.view ? { ...merged.view, username: speaker } : merged.view,
+              viewerUsername: speaker ?? merged.viewerUsername };
           }
           await persistPreloadedExport(merged, undefined, baseline, assertActive);
           if (receipt) receipt.saved();
@@ -400,7 +418,8 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
             const names = [...new Set([...(preloadedData.users ?? []).map(user => user.username), ...preloadedData.messages.map(message => message.author)])]
               .filter(Boolean).sort((a, b) => a.localeCompare(b, 'zh-CN'));
             const savedUsername = localStorage.getItem(VIEWER_USERNAME_KEY);
-            const username = preloadedData.view ? preloadedData.view.username
+            const username = getExportCacheReference(preloadedData)?.archiveId.startsWith('feishu-table:') ? preloadedData.viewerUsername
+              : preloadedData.view ? preloadedData.view.username
               : preloadedData.viewerUsername !== undefined ? preloadedData.viewerUsername
               : preloadedData.meeting ? null
               : user?.username ?? (savedUsername && names.includes(savedUsername) ? savedUsername : names[0]);
@@ -665,7 +684,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
 
   useEffect(() => {
     if (!isViewerRoute && !authLoading && !preloadedData && !user) {
-      navigate('/login', { replace: true });
+      navigate('/login', { replace: true, state: { returnTo: currentDiscussionPath() } });
     }
   }, [authLoading, navigate, preloadedData, user?.username, isViewerRoute]);
 

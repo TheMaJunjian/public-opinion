@@ -132,26 +132,28 @@ export async function markReading(marks:ReadingMark[]) {
 async function requestCore<T>(path: string, options: RequestInit, owner = requestOwner()): Promise<T> {
   const rehearsal = path === '/commands/preview';
   options.signal?.throwIfAborted();
-  const core = ['/session', '/login', '/register', '/logout'].includes(path) || path.startsWith('/moderation/');
+  const feishu = path.startsWith('/feishu/');
+  const douyin = path.startsWith('/auth/douyin/');
+  const core = ['/session', '/login', '/register', '/logout'].includes(path) || path.startsWith('/moderation/') || feishu || douyin;
   const url = `${core ? CORE_URL : BASE_URL}${path}`;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string>),
   };
   headers['X-Device-Id'] = getDeviceId();
-  const isAuthBootstrap = ['/login', '/register', '/logout', '/auth/signing-key'].includes(path);
+  const isAuthBootstrap = ['/login', '/register', '/logout', '/auth/signing-key'].includes(path) || douyin;
   const privateReading=path==='/reading-state';
   const privateActivity=path==='/points/activity';
-  const privateNotifications=path.startsWith('/notifications') || path === '/feed/hidden';
+  const sessionAction = path.startsWith('/notifications') || path === '/feed/hidden' || feishu;
   const readOnlySnapshot = ['/snapshot/query','/snapshot/discussion','/body-versions/resolve','/feed/refresh'].includes(path.split('?')[0]);
   let identityKey: string | undefined;
   const checkOwner = () => { if (requestOwner() !== owner) throw new DOMException('账户已切换，请重新操作', 'AbortError'); };
-  if (path === '/auth/signing-key' || path === '/logout' || (privateReading||privateActivity||privateNotifications)&&options.method==='POST') {
-    if (privateActivity||privateNotifications) checkOwner();
+  if (path === '/auth/signing-key' || path === '/logout' || (privateReading||privateActivity||sessionAction)&&options.method==='POST') {
+    if (privateActivity||sessionAction) checkOwner();
     if (!csrf) await getSession();
     headers['X-CSRF-Token'] = csrf;
   }
-  if (options.method && options.method !== 'GET' && !isAuthBootstrap && !readOnlySnapshot && !privateReading && !privateActivity && !privateNotifications) {
+  if (options.method && options.method !== 'GET' && !isAuthBootstrap && !readOnlySnapshot && !privateReading && !privateActivity && !sessionAction) {
     if (!csrf) await getSession();
     headers['X-CSRF-Token'] = csrf;
     const body = JSON.parse(typeof options.body === 'string' ? options.body : '{}');
@@ -179,7 +181,7 @@ async function requestCore<T>(path: string, options: RequestInit, owner = reques
     if (attempt === 0) { options.signal?.throwIfAborted(); if (identityKey||privateReading||rehearsal) checkOwner(); }
     try {
       options.signal?.throwIfAborted();
-      if (identityKey||privateReading||privateActivity||privateNotifications||rehearsal) checkOwner();
+      if (identityKey||privateReading||privateActivity||sessionAction||rehearsal) checkOwner();
       received = await fetchJsonWithDeadline(url, { ...options, headers, credentials: 'same-origin' });
       break;
     } catch (error) {
@@ -188,7 +190,7 @@ async function requestCore<T>(path: string, options: RequestInit, owner = reques
     }
   }
   const { response: res, data } = received;
-  if (rehearsal||privateActivity||privateNotifications) checkOwner();
+  if (rehearsal||privateActivity||sessionAction) checkOwner();
   if (!res.ok) {
     const err = (data ?? {}) as { error?: string; message?: string; code?: string; details?: unknown };
     if ((err.code === 'SESSION_REQUIRED' || err.code === 'ACCOUNT_DISABLED') && requestOwner() === owner && requestSessionVersion === sessionVersion && !['/login','/register'].includes(path)) {
@@ -248,6 +250,20 @@ export async function login(data: { username: string; password: string; publicKe
   const session = await request<UiSession>('/login', {
     method: 'POST',
     body: JSON.stringify({ ...data, deviceId: getDeviceId() }),
+  });
+  sessionVersion++;
+  csrf = session.csrf;
+  return { message: '登录成功', token: 'session', user: session.user };
+}
+
+export type DouyinStatus = {enabled: boolean; pending?: {name: string | null; needsAgreement: boolean; returnTo: string} | null};
+export const getDouyinStatus = (signal?: AbortSignal) => requestCore<DouyinStatus>('/auth/douyin/status', {signal});
+export const startDouyinLogin = (returnTo: string, hashRouter: boolean) => requestCore<{url:string}>('/auth/douyin/start', {
+  method: 'POST', body: JSON.stringify({returnTo, hashRouter}),
+});
+export async function completeDouyinLogin(name: string, publicKey: string, acceptedAgreementVersion?: string) {
+  const session = await requestCore<UiSession>('/auth/douyin/complete', {
+    method: 'POST', body: JSON.stringify({name, publicKey, deviceId: getDeviceId(), acceptedAgreementVersion}),
   });
   sessionVersion++;
   csrf = session.csrf;
@@ -684,4 +700,29 @@ export function updateExportMessages(scopeMessageId: string, base: import('@gong
   const query = new URLSearchParams({ parent: scopeMessageId, after: String(base.sequence), baseCount: String(base.entryCount),
     baseHash: base.hash, regionId: base.regionId, ledgerId: base.ledgerId });
   return request<ExportUpdateData>(`/export?${query}`);
+}
+
+export const getFeishuStatus = (signal?: AbortSignal) => requestCore<{ enabled: boolean }>('/feishu/status', { signal });
+
+type FeishuSource = import('../utils/feishuMeetingSource').FeishuMeetingSource;
+type FeishuDelta = import('@gonglun/core').FeishuMeetingDelta;
+export type FeishuOpenOptions = { initialize: true; privateMeeting?: true };
+
+function feishuRequest<T>(action: 'open' | 'read' | 'append', source: FeishuSource,
+  invite: string | undefined, args: Partial<FeishuOpenOptions> & { cursor?: string; delta?: FeishuDelta }, signal?: AbortSignal) {
+  return requestCore<T>(`/feishu/meeting/${action}`, {
+    method: 'POST', signal, body: JSON.stringify({ baseToken: source.baseToken, tableId: source.tableId, invite, ...args }),
+  });
+}
+
+export function openFeishuMeeting(source: FeishuSource, invite?: string, signal?: AbortSignal, options?: FeishuOpenOptions) {
+  return feishuRequest<import('@gonglun/core').FeishuMeetingIdentity>('open', source, invite, options ?? {}, signal);
+}
+
+export function readFeishuMeeting(source: FeishuSource, invite?: string, cursor?: string, signal?: AbortSignal) {
+  return feishuRequest<import('@gonglun/core').FeishuMeetingPage>('read', source, invite, { cursor }, signal);
+}
+
+export function appendFeishuMeeting(source: FeishuSource, invite: string | undefined, delta: FeishuDelta, signal?: AbortSignal) {
+  return feishuRequest<{ delta: FeishuDelta }>('append', source, invite, { delta }, signal);
 }

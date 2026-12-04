@@ -13,6 +13,10 @@ import { PARTICIPATION_AGREEMENT_PATH, PARTICIPATION_AGREEMENT_VERSION } from '.
 import { decodeWorkbenchSnapshot } from '../packages/core/src/snapshot-transport.ts';
 
 // Own Compose project and volumes; never reads deployment credentials.
+for (const key of ['DOUYIN_CLIENT_KEY', 'DOUYIN_CLIENT_SECRET', 'DOUYIN_REDIRECT_URI',
+  'FEISHU_APP_ID', 'FEISHU_APP_SECRET']) {
+  delete process.env[key];
+}
 const directory = mkdtempSync(join(tmpdir(), 'gonglun-release-'));
 const project = `gonglun-release-${randomBytes(4).toString('hex')}`;
 const password = randomBytes(32).toString('hex');
@@ -21,7 +25,7 @@ const env = join(directory, '.env');
 const override = join(directory, 'compose.yml');
 const caddy = join(directory, 'Caddyfile');
 writeFileSync(env, `DOMAIN=localhost\nPOSTGRES_PASSWORD=${password}\nGONGLUN_IMAGE=${project}-api:latest\n`);
-writeFileSync(caddy, 'localhost {\n tls internal\n reverse_proxy api:3000 {\n flush_interval -1\n }\n}\n');
+writeFileSync(caddy, readFileSync(resolve('deploy/Caddyfile'), 'utf8').replace('{$DOMAIN} {', 'localhost {\n    tls internal'));
 writeFileSync(override, `services:\n  postgres:\n    ports:\n      - "127.0.0.1:54331:5432"\n  caddy:\n    ports: !override\n      - "127.0.0.1:54443:443"\n    volumes: !override\n      - ${JSON.stringify(caddy.replaceAll('\\', '/') + ':/etc/caddy/Caddyfile:ro')}\n      - caddy_data:/data\n      - caddy_config:/config\n`);
 const args = ['compose', '-p', project, '-f', resolve('deploy/docker-compose.prod.yml'), '-f', resolve('deploy/docker-compose.build.yml'), '-f', override, '--env-file', env];
 function compose(...command) {
@@ -118,6 +122,8 @@ try {
   assert.equal(client.status,200);assert.ok(client.headers['cache-control'].includes('immutable'));
   assert.ok(client.body.includes(version.body.id),'Client and deployment manifest must identify the same build');
   assert.equal((await request('/assets/missing.js')).status,404);
+  assert.deepEqual((await request('/api/auth/douyin/status')).body, {enabled:false});
+  assert.equal((await request('/api/auth/login')).status, 409);
   const setup = (await request('/api/setup')).body;
   assert.equal(setup.founderKeyRequired,false);
   assert.equal(setup.agreementVersion,PARTICIPATION_AGREEMENT_VERSION);

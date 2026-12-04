@@ -1,5 +1,6 @@
 import { api } from "../../../api";
 import type { MessageStakes, User } from "../../../types";
+import { currentDiscussionPath } from '../../../utils/authReturnPath';
 
 interface RequireAuthDependencies {
   user: User | null;
@@ -12,7 +13,7 @@ export function requireAuth(dependencies: RequireAuthDependencies): boolean {
   const token = localStorage.getItem('token');
   if (!user || !token) {
     logout();
-    navigate('/login', { state: { reason: '发送消息需要登录' } });
+    navigate('/login', { state: { reason: '发送消息需要登录', returnTo: currentDiscussionPath() } });
     return false;
   }
   return true;
@@ -35,6 +36,7 @@ export async function handleAuthError(dependencies: HandleAuthErrorDependencies,
     await logout();
     navigate('/login', {
       state: {
+        returnTo: currentDiscussionPath(),
         reason: `认证失败：${apiError.message ?? '登录令牌无效或已过期'}。请求接口：${(err as any)?.path ?? '未知'}`,
       },
     });

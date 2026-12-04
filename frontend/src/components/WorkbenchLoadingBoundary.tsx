@@ -8,18 +8,20 @@ import { createWorkbenchDrawingTasks, WorkbenchDrawingContext, WORKBENCH_DRAWING
 
 type Phase = 'loading' | 'drawing' | 'sending' | 'ready';
 const LoadingContext = createContext<(phase: Phase, resetFailure?: boolean) => void>(() => undefined);
-type SendDestination = 'server' | 'local' | 'github' | 'wps';
+type SendDestination = 'server' | 'local' | 'github' | 'wps' | 'feishu';
 const sendingNotice = {
   server: '正在等待服务器确认发送，请勿重复提交。',
   local: '正在保存本地文档，请勿重复提交。',
   github: '正在等待 GitHub 确认收到发言，请勿重复提交。',
   wps: '正在等待 WPS 确认收到发言，请勿重复提交。',
+  feishu: '正在等待飞书数据表确认收到发言，请勿重复提交。',
 };
 const sendWaitNotice = {
   server: '等待已超过 60 秒，发送结果尚未确认。已恢复界面；请先核对记录，不要重复提交。',
   local: '保存等待已超过 60 秒，结果尚未确认。已恢复界面；请先核对本机保存记录，不要重复提交。',
   github: '已等待超过 60 秒，仍在确认 GitHub 是否已收到发言。已恢复界面，请先同步讨论查看结果。',
   wps: '已等待超过 60 秒，仍在确认 WPS 是否已收到发言。已恢复界面，请先同步讨论查看结果。',
+  feishu: '飞书尚未确认收到发言。请同步讨论查看结果。',
 };
 const SendingContext = createContext<(sending: boolean, destination?: SendDestination) => void>(() => undefined);
 const ViewOnlyDrawingContext = createContext<(active: boolean) => void>(() => undefined);

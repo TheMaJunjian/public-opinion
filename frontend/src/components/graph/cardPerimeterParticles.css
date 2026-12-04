@@ -1,0 +1,42 @@
+.card-perimeter-particles {
+  pointer-events: none;
+}
+
+.card-particle-core {
+  stop-color: var(--text-primary, CanvasText);
+}
+
+.card-particle-middle {
+  stop-color: var(--ink-93c5fd, Highlight);
+}
+
+.card-particle-rim {
+  stop-color: var(--ink-93c5fd, Highlight);
+  stop-opacity: .48;
+}
+
+/* The resting circle is fully visible. Only motion-enabled displays run the loop. */
+@media (prefers-reduced-motion: no-preference) {
+  .card-perimeter-dot {
+    animation: card-perimeter-drift var(--card-particle-cycle) linear both;
+  }
+
+  [data-particle-direction="inward"] .card-perimeter-dot {
+    animation-direction: reverse;
+  }
+}
+
+/* Hold a transparent frame between flights, even when the main thread is busy. */
+@keyframes card-perimeter-drift {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  16%, 76% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--card-particle-dx), var(--card-particle-dy));
+    opacity: 0;
+  }
+}

@@ -1,6 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import type { ExportData } from '../api/client';
 import { clearPendingGitDeltas } from './gitMeetingRetry';
+import { clearFeishuInvites } from './feishuMeetingSource';
+import { clearFeishuDocumentHosts } from './feishuDocumentAccess';
+import { clearPendingFeishuDocumentOpen } from './feishuInvitation';
 
 export const CLOUD_LOGOUT_KEY = 'gonglun:cloud-meeting-logout';
 export const CLOUD_LOGOUT_REQUEST = 'request-cloud-meeting-logout';
@@ -16,8 +19,15 @@ export function cloudLogoutStamp(): string | null {
   try { return localStorage.getItem(CLOUD_LOGOUT_KEY); } catch { return null; }
 }
 
+function archiveProvider(id: unknown) {
+  if (typeof id !== 'string') return;
+  if (id.startsWith('wps-document:')) return 'wps';
+  if (id.startsWith('git-issue:')) return 'git';
+  if (id.startsWith('feishu-table:')) return 'feishu';
+}
+
 export function isCloudMeetingArchive(id: unknown): id is string {
-  return typeof id === 'string' && (id.startsWith('wps-document:') || id.startsWith('git-issue:'));
+  return archiveProvider(id) !== undefined;
 }
 
 function tabArchiveId(): string | undefined {
@@ -47,7 +57,7 @@ export function matchesLegacyWpsArchive(meeting: ExportData['meeting'], legacy: 
 export function configuredWpsMeetingUrl(meeting: ExportData['meeting'], reference: { archiveId: string; viewCacheId?: string } | null) {
   if (!meeting) return;
   const id = reference?.archiveId;
-  if (id?.startsWith('git-issue:')) return;
+  if (id?.startsWith('git-issue:') || id?.startsWith('feishu-table:')) return;
   if (id?.startsWith('wps-document:')) return decodeURIComponent(id.split(':')[1]);
   const legacy = legacyWpsMeeting();
   if (matchesLegacyWpsArchive(meeting, legacy, reference)) return legacy?.url;
@@ -99,12 +109,15 @@ export function legacyLogoutTarget(state?: ViewerState) {
 }
 export type LegacyLogoutTarget = ReturnType<typeof legacyLogoutTarget>;
 
-function cloudViewer(state?: ViewerState) {
+export function cloudViewerProvider(state?: ViewerState) {
   const legacy = legacyWpsMeeting();
-  if (!state?.viewerCacheRef && state?.exportData) return matchesLegacyWpsArchive(state.exportData.meeting, legacy);
+  if (!state?.viewerCacheRef && state?.exportData) {
+    return matchesLegacyWpsArchive(state.exportData.meeting, legacy) ? 'wps' : undefined;
+  }
   const id = state?.viewerCacheRef?.archiveId ?? tabArchiveId();
-  if (isCloudMeetingArchive(id)) return true;
-  return !!legacy && !!id && id === (legacy.archiveId ?? `folder-meeting:${legacy.meetingId}:${legacy.baseHash}`);
+  const provider = archiveProvider(id);
+  if (provider) return provider;
+  if (legacy && id && id === (legacy.archiveId ?? `folder-meeting:${legacy.meetingId}:${legacy.baseHash}`)) return 'wps';
 }
 
 function subscribeLegacyArchive(notify: () => void) {
@@ -112,11 +125,11 @@ function subscribeLegacyArchive(notify: () => void) {
   return () => window.removeEventListener(legacyChanged, notify);
 }
 export function useCloudViewer(state?: ViewerState) {
-  return useSyncExternalStore(subscribeLegacyArchive, () => cloudViewer(state));
+  return useSyncExternalStore(subscribeLegacyArchive, () => Boolean(cloudViewerProvider(state)));
 }
 
 export function tabCloudMeetingId(): string | undefined {
-  return cloudViewer() ? tabArchiveId() : undefined;
+  return cloudViewerProvider() ? tabArchiveId() : undefined;
 }
 
 export function requestCloudMeetingLogout(includeGonglun = false) {
@@ -124,6 +137,9 @@ export function requestCloudMeetingLogout(includeGonglun = false) {
 }
 
 export function clearCloudMeetingStorage(verifiedLegacyId?: string) {
+  clearFeishuDocumentHosts();
+  clearPendingFeishuDocumentOpen();
+  clearFeishuInvites();
   clearPendingGitDeltas();
   let inlineLegacy = false;
   const legacy = legacyWpsMeeting();

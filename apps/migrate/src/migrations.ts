@@ -3,6 +3,8 @@ import { Store } from '../../server/src/db.js';
 import { randomUUID } from 'node:crypto';
 import { DEFAULT_RULES } from '@gonglun/core';
 import { schemaSql } from '../../server/src/schema.js';
+import { douyinSchema } from '../../server/src/douyin-schema.js';
+import { feishuInitializationSchema } from '../../server/src/feishu-initialization-schema.js';
 import { migrateReviewReasons } from './review-reasons.js';
 import { initializeProjections } from '../../server/src/projections.js';
 import { initializePersonal } from '../../server/src/personal-actions.js';
@@ -144,7 +146,12 @@ export function migrationsFor(store: Store): Migration[] {
     await store.db.exec(agreementSchema);
     await migrateAppealVisibility(store);
   }}, {version:50,name:'remove-review-permissions',up:()=>removeReviewPermissions(store)},
-  {version:51,name:'independent-review-reasons',up:()=>migrateReviewReasons(store)}];
+  {version:51,name:'independent-review-reasons',up:()=>migrateReviewReasons(store)},
+  {version:52,name:'douyin-website-login',up:()=>store.db.exec(douyinSchema)},
+  {version:53,name:'feishu-meeting-initializations',up:()=>store.db.exec(feishuInitializationSchema)},
+  {version:54,name:'feishu-initialization-grant-hash',up:()=>store.db.exec(
+    'ALTER TABLE feishu_meeting_initializations ADD COLUMN IF NOT EXISTS grant_hash TEXT'
+  )}];
 }
 
 /** Runs under the cross-process write lock. Failed upgrades roll back together. */

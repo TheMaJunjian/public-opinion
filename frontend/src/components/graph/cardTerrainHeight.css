@@ -1,0 +1,43 @@
+.card-terrain-height {
+  position: absolute;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  --terrain-side-ink: var(--text-secondary, GrayText);
+  --terrain-face: var(--surface-card, Canvas);
+}
+/* A card can fill a scrolled frame edge to edge, leaving no external space for its badge. */
+.card-terrain-overflow-labels { z-index: 2; }
+.card-terrain-height .card-terrain-right,
+.card-terrain-height .card-terrain-bottom {
+  stroke: var(--terrain-side-ink);
+  stroke-width: .7;
+}
+.card-terrain-height .card-terrain-right {
+  fill: color-mix(in srgb, var(--terrain-side-ink) 52%, var(--terrain-face));
+}
+.card-terrain-height .card-terrain-bottom {
+  fill: color-mix(in srgb, var(--terrain-side-ink) 29%, var(--terrain-face));
+}
+.card-terrain-height .card-terrain-badge-plate {
+  fill: var(--terrain-face);
+  stroke: var(--border-default, GrayText);
+  stroke-width: 1;
+}
+.card-terrain-height .card-terrain-badge[data-on-face] .card-terrain-badge-plate {
+  fill: none;
+  stroke: none;
+}
+.card-terrain-height .card-terrain-badge text {
+  fill: var(--text-primary, CanvasText);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.card-terrain-height .card-terrain-bar-track {
+  fill: color-mix(in srgb, var(--terrain-side-ink) 20%, var(--terrain-face));
+}
+.card-terrain-height .card-terrain-bar {
+  fill: var(--terrain-side-ink);
+}

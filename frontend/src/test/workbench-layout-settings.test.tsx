@@ -44,6 +44,35 @@ it('offers one layout settings entry and the two named native radio options', as
   expect(within(options).getByRole('radio', { name: '原关系图排布' })).not.toBeChecked();
 });
 
+it('offers card heights, contours and perimeter particles independently of discussion layout', async () => {
+  const props = toolbar();
+  const terrain = { mode: 'height' as const, interval: 'auto' as const, onMode: vi.fn(), onInterval: vi.fn(), onReplay: vi.fn() };
+  const ui = render(<WorkbenchViewToolbar {...props} terrain={terrain} />);
+  fireEvent.click(await screen.findByRole('button', { name: '布局设置' }));
+  const mode = screen.getByRole('combobox', { name: '脉络显示' });
+  expect(mode).toHaveDisplayValue('高度值');
+  fireEvent.change(mode, { target: { value: 'share' } });
+  expect(terrain.onMode).toHaveBeenCalledWith('share');
+  expect(screen.queryByRole('combobox', { name: '等高距' })).toBeNull();
+  fireEvent.change(mode, { target: { value: 'depth' } });
+  expect(terrain.onMode).toHaveBeenCalledWith('depth');
+  ui.rerender(<WorkbenchViewToolbar {...props} terrain={{ ...terrain, mode: 'depth' }} />);
+  expect(mode).toHaveDisplayValue('立体卡片');
+  fireEvent.change(mode, { target: { value: 'contour' } });
+  ui.rerender(<WorkbenchViewToolbar {...props} terrain={{ ...terrain, mode: 'contour' }} />);
+  fireEvent.change(screen.getByRole('combobox', { name: '等高距' }), { target: { value: '1' } });
+  expect(terrain.onInterval).toHaveBeenCalledWith(1);
+  fireEvent.change(screen.getByRole('combobox', { name: '脉络显示' }), { target: { value: 'outward' } });
+  expect(terrain.onMode).toHaveBeenCalledWith('outward');
+  ui.rerender(<WorkbenchViewToolbar {...props} terrain={{ ...terrain, mode: 'outward' }} />);
+  expect(mode).toHaveDisplayValue('周边光点散发');
+  expect(screen.queryByRole('combobox', { name: '等高距' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '重播光点' }));
+  expect(terrain.onReplay).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('dialog', { name: '布局设置' })).toBeNull();
+  expect(props.discussion!.onChange).not.toHaveBeenCalled();
+});
+
 it('changes only the layout choice, preserving folds and selections until an explicit export', async () => {
   const props = toolbar(), snapshot = JSON.stringify(props.view), ui = render(<WorkbenchViewToolbar {...props} />);
   fireEvent.click(await screen.findByRole('button', { name: '布局设置' }));

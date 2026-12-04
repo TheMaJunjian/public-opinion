@@ -51,4 +51,7 @@ export const DATABASE_MIGRATIONS = [
   'participant-agreement-acceptance',
   'remove-review-permissions',
   'independent-review-reasons',
+  'douyin-website-login',
+  'feishu-meeting-initializations',
+  'feishu-initialization-grant-hash',
 ] as const;

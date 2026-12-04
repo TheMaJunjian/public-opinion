@@ -7,6 +7,7 @@ import { isNativeLocalMessage, isNativeZhihuView, nativeZhihuIdentity, type Nati
 import { attachPagedArchive, hydratePagedArchive, inheritPagedArchive, pageNativeZhihuData, pagedArchiveSource, type PagedArchiveDescriptor } from './pagedZhihuArchive';
 import { isCloudMeetingArchive, matchesLegacyWps, type LegacyLogoutTarget } from './cloudMeetingAccount';
 import { gitMeetingIssueUrl, type GitMeetingCommentSource, type GitMeetingCommentCursor } from './gitMeetingComments';
+import { feishuAccountArchiveId, type FeishuMeetingSource } from './feishuMeetingSource';
 
 const LAST_EXPORT_KEY = 'lastExportData';
 const DATABASE_NAME = 'gonglun-export-viewer';
@@ -85,7 +86,8 @@ export function inheritExportCacheReference<T extends ExportData>(data: T, sourc
 }
 
 /** The router clones state; this small reference reconnects only a durable source. */
-export function getExportCacheReference(data: ExportData): ExportCacheReference | null {
+export function getExportCacheReference(data: unknown): ExportCacheReference | null {
+  if (!data || typeof data !== 'object') return null;
   const reference = sourceViewCacheIds.get(data);
   return reference && durableViewCacheIds.has(reference.viewCacheId) ? { ...reference } : null;
 }
@@ -374,13 +376,17 @@ export async function saveLastExport(data: ExportData, options: { immutable?: bo
 
 /** Rejoining a shared meeting must restore locally saved, unpublished speech.
  * Concurrent first-time joins create a single revision for the existing edit CAS. */
-export async function openFolderMeetingExport(start: ExportData, source?: string | GitMeetingCommentSource, signal?: AbortSignal): Promise<ExportData> {
+export async function openFolderMeetingExport(start: ExportData, source?: string | GitMeetingCommentSource | FeishuMeetingSource, signal?: AbortSignal): Promise<ExportData> {
   if (!start.meeting) throw new Error('请选择会议起始文件。');
   const { id, baseHash } = start.meeting;
-  let origin = 'folder-meeting';
-  if (typeof source === 'string') origin = 'wps-document:' + encodeURIComponent(source);
-  else if (source) origin = 'git-issue:' + encodeURIComponent(gitMeetingIssueUrl(source));
-  const archiveId = `${origin}:${id}:${baseHash}`;
+  let archiveId = `folder-meeting:${id}:${baseHash}`;
+  if (typeof source === 'string') archiveId = `wps-document:${encodeURIComponent(source)}:${id}:${baseHash}`;
+  else if (source && 'repository' in source) archiveId = `git-issue:${encodeURIComponent(gitMeetingIssueUrl(source))}:${id}:${baseHash}`;
+  else if (source) {
+    const speaker = start.users?.find(user => user.username === start.viewerUsername);
+    if (!speaker) throw new Error('未能确认飞书讨论的发言账号，请重新加入。');
+    archiveId = feishuAccountArchiveId(source, { speakerId: speaker.id, meetingId: id, baseHash });
+  }
   const first = { archiveId, viewCacheId: crypto.randomUUID(), revision: crypto.randomUUID(), data: start };
   let mismatched = false;
   const existing = await withArchiveStore<CachedArchive | undefined>('readwrite', store => {

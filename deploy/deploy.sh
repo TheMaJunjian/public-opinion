@@ -99,6 +99,8 @@ fi
 }
 if [ "$mode" = production ]; then
   "${compose[@]}" up -d --no-deps --no-build --wait caddy
+  # A checkout can replace the bind-mounted file while an existing proxy still serves the old routes.
+  "${compose[@]}" exec -T caddy caddy reload --config - --adapter caddyfile < "$SCRIPT_DIR/Caddyfile"
 fi
 umask 077
 printf 'GONGLUN_IMAGE=%s\nGONGLUN_DEPLOY_MODE=%s\n' "$GONGLUN_IMAGE" "$mode" > "$SCRIPT_DIR/.env.image"

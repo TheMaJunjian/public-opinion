@@ -1,4 +1,6 @@
-import { fireEvent, render } from '@testing-library/react';
+import { fireEvent, render, within } from '@testing-library/react';
+import { useState } from 'react';
+import type { BranchGuideControls } from '../components/graph/BranchReadingGuide';
 import { describe, expect, it, vi } from 'vitest';
 import GraphView, { type GraphViewProps } from '../components/GraphView';
 import { withCorrectionContent, type DemoEdge, type DemoMessage } from '../utils/modelBridge';
@@ -10,6 +12,42 @@ const message = (id: string, sequence = 0): DemoMessage => ({ id, sequence, auth
 const relation = (id: string, type: DemoEdge['relationType'], source: string, target: string): DemoEdge => ({
   id, relationMessageId: id, relationType: type, relationLabel: type,
   from: { messageId: source, selection: { kind: 'whole' } }, to: { messageId: target, selection: { kind: 'whole' } },
+});
+
+it('navigates the loaded sibling shares in the external dock without moving cards or changing the composer selection', () => {
+  const nodes = ['议题', '地区对照', '实施时间', '基线趋势', '样本差异'].map((id, i) => ({...message(id, i), content: id}));
+  const links = [relation('r1','reply','地区对照','议题'), relation('r2','reply','实施时间','议题'),
+    relation('r3','reply','基线趋势','地区对照'), relation('r4','reply','样本差异','地区对照')];
+  const props = propsFor(nodes, links);
+  const locate = vi.fn();
+  function Comparison({ partial, prune = false }: { partial: boolean; prune?: boolean }) {
+    const [dock, setDock] = useState<HTMLDivElement | null>(null);
+    const [selection, select] = useState<BranchGuideControls['selection']>(null);
+    return <><GraphView {...props} messages={prune ? nodes.slice(0,-1) : nodes}
+      terrainMode="share" branchGuide={{dock, selection, select, partial, locate}}/><div ref={setDock} data-testid="dock"/></>;
+  }
+  const ui = render(<Comparison partial={false}/>);
+  const hit = card(ui.container, '地区对照');
+  const originalTop = hit.style.top;
+  expect(hit.querySelector('[data-branch-share]')).toHaveTextContent('3 条 · 75%');
+  fireEvent.keyDown(hit, {key:'Enter'});
+  const dock = within(ui.getByTestId('dock'));
+  expect(dock.getByRole('button', {name:'基线趋势 1 条 · 50%'})).toBeVisible();
+  expect(dock.getByRole('button', {name:'样本差异 1 条 · 50%'})).toBeVisible();
+  fireEvent.click(dock.getByRole('button', {name:'基线趋势 1 条 · 50%'}));
+  expect(dock.getByText('当前图中未见后续分支')).toBeVisible();
+  expect(locate).not.toHaveBeenCalled();
+  fireEvent.click(dock.getByRole('button', {name:'在图中定位'}));
+  expect(locate).toHaveBeenCalledWith('基线趋势');
+  fireEvent.click(dock.getByRole('button', {name:'地区对照'}));
+  ui.rerender(<Comparison partial prune/>);
+  expect(dock.getByRole('button', {name:'基线趋势 1 条 · 已加载 1 支'})).toBeVisible();
+  expect(card(ui.container,'基线趋势').querySelector('.branch-share-track')).toBeNull();
+  expect(hit.style.top).toBe(originalTop);
+  expect(props.onMessageClick).toHaveBeenCalledTimes(1);
+  fireEvent.click(dock.getByRole('button', {name:'收起阅读路径'}));
+  expect(dock.queryByRole('region')).toBeNull();
+  expect(hit).toHaveFocus();
 });
 const propsFor = (messages: DemoMessage[], edges: DemoEdge[], extra: Partial<GraphViewProps> = {}): GraphViewProps => ({
   messages, edges, discussionView: { mode: 'discussion', collapsed: [] }, draftUnits: [], activeTextSelectId: null, lastClickedMessageId: null,

@@ -60,7 +60,7 @@ it('separates versions of historical reasons without editing decisions or moving
   const action=(relation:string):Extract<Part,{type:'relation'}>=>({id:'action',type:'relation',relation,roles:{target:[{id:'t',reference:context}]}});
   const legacyText=(text:string):Part=>({id:'body',type:'text',text});
   await store.transaction(async()=>{
-    await db.exec('DROP TABLE legacy_review_reason_versions; DELETE FROM schema_migrations WHERE version=51');
+    await db.exec('DROP TABLE legacy_review_reason_versions; DELETE FROM schema_migrations WHERE version>=51');
     const tx=new Mutation(store);
     const original=await tx.create('writer',[legacyText('原文')],{protocol:1,recommendation:1,wager:0},context.messageId);
     await db.prepare(`INSERT INTO moderation_cases(id,"messageId",revision,"authorId",snapshot,"ruleVersion",policy,fee,deposit,"createdAt")

@@ -11,6 +11,7 @@ const route = vi.hoisted(() => ({ current: { pathname: '/viewer', search: '', ha
   state: null as { exportData: NativeZhihuView; viewerNavigation?: { classificationId: string | null } } | null } }));
 vi.mock('react-router-dom', () => ({ useLocation: () => route.current }));
 vi.mock('../utils/exportViewerCache', () => ({ loadCachedExport: vi.fn(), loadLastExport: vi.fn(), saveLastExportPersistent: vi.fn(),
+  getExportCacheReference: () => null,
   loadReferencedExport: vi.fn(), loadExportNavigation: vi.fn(async () => null), releaseDurableExportMemory: vi.fn(), inheritExportCacheReference: (data: unknown) => data }));
 const input = { user: null, authLoading: false, scopeMessageId: 'root', navigate: vi.fn(), viewMode: 'list' as const };
 const category = (id: string) => `zhihu:question:q${id}`;

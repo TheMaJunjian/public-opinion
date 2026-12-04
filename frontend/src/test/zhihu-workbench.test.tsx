@@ -15,6 +15,7 @@ import { bodyVersion } from '@gonglun/core';
 const route = vi.hoisted(() => ({ current: { pathname: '/viewer', search: '', hash: '', key: 'first', state: null as { exportData: ExportData; viewerInstanceKey?: string } | null } }));
 vi.mock('react-router-dom', () => ({ useLocation: () => route.current }));
 vi.mock('../utils/exportViewerCache', () => ({ loadCachedExport: vi.fn(), loadLastExport: vi.fn(), saveLastExportPersistent: vi.fn(),
+  getExportCacheReference: () => null,
   loadReferencedExport: vi.fn(), loadExportNavigation: vi.fn(async () => null), releaseDurableExportMemory: vi.fn(), inheritExportCacheReference: (data: unknown) => data }));
 vi.mock('../api', () => ({ api: { getWorkbenchSnapshot: vi.fn(), subscribeChanges: vi.fn() } }));
 

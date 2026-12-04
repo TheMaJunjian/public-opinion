@@ -125,6 +125,8 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
   const location = useLocation();
   const locationRef = useRef(location);
   locationRef.current = location;
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
   const userIdRef = useRef(user?.id);
   userIdRef.current = user?.id;
   const mounted = useRef(true);
@@ -171,7 +173,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
       if (routeCacheReference === undefined) {
         const reference = getExportCacheReference(source);
         if (reference?.archiveId.startsWith('feishu-table:')) {
-          if (!cancelled) navigate('/viewer', { replace: true, state: { viewerCacheRef: reference } });
+          if (!cancelled) navigateRef.current('/viewer', { replace: true, state: { viewerCacheRef: reference } });
           return;
         }
       }
@@ -183,7 +185,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
       if (!cancelled) { setLoadError(`恢复阅览失败：${error instanceof Error ? error.message : String(error)}`); setLoading(false); }
     });
     return () => { cancelled = true; };
-  }, [needsCacheRestore, location.key, routeExport, routeCacheReference, navigate]);
+  }, [needsCacheRestore, location.key, routeExport, routeCacheReference]);
   const refreshLeaderboard = useCallback(() => {
     if (preloadedData) return Promise.resolve(false);
     if (discussionRef.current) return discussionRef.current.refresh().then(() => true);

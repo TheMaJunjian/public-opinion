@@ -3,6 +3,7 @@ import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { createPortal } from 'react-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import AuthEntryGate from './components/AuthEntryGate';
+import FeishuViewerAccess from './components/FeishuViewerAccess';
 import { InterfaceZoomContext } from './context/InterfaceZoomContext';
 import Navbar from './components/Navbar';
 import AboutViewer from './components/AboutViewer';
@@ -25,7 +26,6 @@ const HomePage = lazy(() => import('./pages/HomePage'));
 const MessageWorkbenchPage = lazy(() => import('./pages/MessageWorkbenchPage'));
 const ExportViewerModal = lazy(() => import('./components/ExportViewerModal'));
 const FeishuMeetingPage = lazy(() => import('./pages/FeishuMeetingPage'));
-const FeishuViewerAccess = lazy(() => import('./components/FeishuViewerAccess'));
 const TutorialModal = lazy(() => import('./components/TutorialModal'));
 const WelfareModal = lazy(() => import('./components/WelfareModal'));
 const GuideOverlay = lazy(() => import('./components/GuideOverlay'));

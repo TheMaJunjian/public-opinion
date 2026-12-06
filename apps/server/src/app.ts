@@ -13,6 +13,10 @@ import { PARTICIPATION_AGREEMENT_VERSION } from '@gonglun/core';
 import { moderationHttp } from './moderation-http.js';
 import { createModerationRouter } from './moderation-routes.js';
 import { createFeishuRouter } from './feishu-routes.js';
+import { createMailMeetingRouter } from './mail-meeting-routes.js';
+import { MailExchange } from './mail-exchange.js';
+import { mailMeetingConfig } from './mail-meeting-access.js';
+import { createMailArchive } from './mail-archive.js';
 import { moderationPolicy } from './moderation.js';
 import { douyinAuthRouter } from './douyin-auth.js';
 const query = z.object({ parent: z.string().max(100).optional(), cursor: z.string().max(1000).optional(), limit: z.coerce.number().int().min(1).max(100).optional(), q: z.string().max(200).optional(), relation: z.string().max(80).optional(), author: z.string().max(100).optional() }).strict();
@@ -115,7 +119,8 @@ export async function createApp(options: {
                 if (now - item.at > 60000)
                     attempts.delete(key);
     };
-    app.use(['/api/register', '/api/login', '/api/auth/douyin', '/api/ui/auth/signing-key'], (req, _res, next) => {
+    app.use(['/api/register', '/api/login', '/api/auth/douyin', '/api/ui/auth/signing-key', '/api/mail/meetings','/api/mail/account/connect',
+        /^\/api\/mail\/[^/]+\/(code|verify|invite)$/], (req, _res, next) => {
         try { if (req.method === 'POST') limitAuth(req); next(); } catch (error) { next(error); }
     });
     get('/api/session', async (req, res,next) => {try{res.json(await currentSession(store, req));}catch(error){next(error);}});
@@ -172,6 +177,11 @@ export async function createApp(options: {
     } });
     app.use('/api/moderation',createModerationRouter(store));
     app.use('/api/feishu',createFeishuRouter(store));
+    const mailConfig=mailMeetingConfig(process.env);
+    const mailArchive=createMailArchive(mailConfig?.key);
+    const exchange=mailConfig && new MailExchange(store,mailConfig,mailArchive);
+    const stopMail=readOnlyRehearsal ? undefined : exchange?.start();
+    app.use('/api/mail',createMailMeetingRouter(store,mailConfig,mailArchive,exchange));
     app.use('/api/ui', createUiRouter(store, publish));
     get('/api/messages', async (req, res, next) => { try {
         res.json((await listMessages(store, query.parse(req.query))));
@@ -339,12 +349,13 @@ export async function createApp(options: {
             response.end();
         } }, 15000);
     heartbeat.unref();
-    const stop=()=>{closed=true;clearInterval(timer);clearInterval(heartbeat);for(const [response] of clients)response.end();clients.clear();};
+    let mailStopped:Promise<void>|undefined;
+    const stop=()=>{closed=true;mailStopped??=stopMail?.();clearInterval(timer);clearInterval(heartbeat);for(const [response] of clients)response.end();clients.clear();};
     let closing:Promise<void>|undefined;
     const close = ():Promise<void> => {
         if(closing)return closing;
         stop();
-        closing=(async()=>{await Promise.allSettled([ticking,publishing]);await store.close();})();
+        closing=(async()=>{await Promise.allSettled([ticking,publishing,mailStopped]);await store.close();})();
         return closing;
     };
     app.locals.stop=stop;

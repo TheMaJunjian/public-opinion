@@ -631,6 +631,7 @@ export function getMessageTagCounts(scopeMessageId: string) {
 // ============================================================
 
 export interface ExportData {
+  meetingIntegrity?: 1;
   meeting?: { version: 1; id: string; baseIds: string[]; baseHash: string };
   format?: 'gonglun-2' | 'gonglun-view-3';
   journal?: import('@gonglun/core').JournalManifest;
@@ -708,11 +709,13 @@ type FeishuSource = import('../utils/feishuMeetingSource').FeishuMeetingSource;
 type FeishuDelta = import('@gonglun/core').FeishuMeetingDelta;
 export type FeishuOpenOptions = { initialize: true; privateMeeting?: true };
 
-function feishuRequest<T>(action: 'open' | 'read' | 'append', source: FeishuSource,
+async function feishuRequest<T>(action: 'open' | 'read' | 'append', source: FeishuSource,
   invite: string | undefined, args: Partial<FeishuOpenOptions> & { cursor?: string; delta?: FeishuDelta }, signal?: AbortSignal) {
-  return requestCore<T>(`/feishu/meeting/${action}`, {
+  const result = await requestCore<T & { integrity?: number }>(`/feishu/meeting/${action}`, {
     method: 'POST', signal, body: JSON.stringify({ baseToken: source.baseToken, tableId: source.tableId, invite, ...args }),
   });
+  if (action !== 'open' && result.integrity !== 1) throw new Error('请更新飞书讨论服务以验证发言。');
+  return result as T;
 }
 
 export function openFeishuMeeting(source: FeishuSource, invite?: string, signal?: AbortSignal, options?: FeishuOpenOptions) {

@@ -6,6 +6,8 @@ import CloudMeetingLogout from '../components/CloudMeetingLogout';
 import { CLOUD_LOGOUT_KEY, requestCloudMeetingLogout } from '../utils/cloudMeetingAccount';
 import { clearGitMeetingTokens, gitMeetingToken, setGitMeetingToken } from '../utils/gitMeetingSession';
 import { getPendingWpsDocument } from '../utils/wpsAccessReturn';
+import { signDeviceBatch } from '../utils/meetingDevice';
+import { emptyMeetingDelta } from '@gonglun/core';
 
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: null, logout: vi.fn() }) }));
 const repository = 'https://github.com/example/group';
@@ -69,6 +71,22 @@ it('offers WPS account management and stops this viewer when another tab signs o
   expect(screen.getByTestId('route')).toHaveTextContent(/^\/$/);
   window.history.replaceState(previousHistory, '');
   expect(getPendingWpsDocument()).toBeNull();
+});
+
+it('clears the private discussion title and rotates the signing identity after logout', async () => {
+  const issue = repository + '/issues/1';
+  const delta = emptyMeetingDelta({ meetingId: crypto.randomUUID(), baseHash: 'a'.repeat(64) });
+  delta.entries.push({ type: 'text', id: 'local:' + crypto.randomUUID(), speakerId: 'local:user:' + crypto.randomUUID(),
+    speaker: '甲', at: new Date().toISOString(), text: '发言' });
+  localStorage.setItem('gonglun:git-room:' + issue, '私有讨论标题');
+  const before = await signDeviceBatch(delta, issue);
+  expect((await signDeviceBatch(delta, issue)).receipts![0].device).toBe(before.receipts![0].device);
+  openDiscussion('git-issue:example');
+  fireEvent.click(screen.getByRole('button', { name: '退出云端讨论' }));
+  fireEvent.click(screen.getByRole('button', { name: '退出并清除' }));
+  await screen.findByRole('dialog', { name: '已退出云端讨论' });
+  expect(localStorage.getItem('gonglun:git-room:' + issue)).toBeNull();
+  expect((await signDeviceBatch(delta, issue)).receipts![0].device).not.toBe(before.receipts![0].device);
 });
 
 it('keeps the WPS account link available after a WPS user chooses to stay on site', async () => {

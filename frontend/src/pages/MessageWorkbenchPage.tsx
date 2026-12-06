@@ -42,6 +42,7 @@ import { sendPagedZhihuRelation } from '../utils/pagedZhihuEditor';
 import { getExportCacheReference, saveExportNavigation } from '../utils/exportViewerCache';
 import { configuredWpsMeetingUrl } from '../utils/cloudMeetingAccount';
 import { feishuSourceFromArchiveId } from '../utils/feishuMeetingSource';
+import { useMailIdentity } from '../components/MailViewerAccess';
 import { structuralScopeKey } from '../utils/zhihuStructuralViewer';
 import { serializeGonglunZhihuViewingData } from '../utils/zhihuGonglunExport';
 import type { LocalRelationType } from './workbench/ui/RelationToolbar';
@@ -155,6 +156,7 @@ const RelationToolbar = lazy(() => import('./workbench/ui/RelationToolbar'));
 const RelationChoices = lazy(() => import('./workbench/ui/RelationToolbar').then(module => ({ default: module.RelationChoices })));
 const WorkbenchViewToolbar = lazy(() => import('./workbench/ui/WorkbenchViewToolbar'));
 const OfflineMeetingExchange = lazy(() => import('../components/OfflineMeetingExchange'));
+const MailComposerInvite = lazy(() => import('../components/MailMeetingExchange').then(module => ({default:module.MailComposerInvite})));
 const ClassificationHeader = lazy(() => import('./workbench/ui/ClassificationHeader'));
 const TraceReadingController = lazy(() => import('../components/TraceReadingController'));
 const ReadingCanvasPresentation = lazy(() => import('../components/ReadingCanvasPresentation'));
@@ -184,6 +186,8 @@ export default function MessageWorkbenchPage() {
 
 function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   const location = useLocation();
+  const mailIdentity = useMailIdentity();
+  const captureMailPost = useRef<((id: string, text: string) => void)>();
   const composer = useWorkbenchComposer();
   const {
     draftUnits, setDraftUnits, sourceUnits, setSourceUnits, targetUnits, setTargetUnits, activeTextSelectId,
@@ -810,6 +814,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   const meetingReference = localMessageData?.meeting ? getExportCacheReference(localMessageData) : null;
   const sendDestination = !localMessageData ? 'server'
     : meetingReference?.archiveId.startsWith('git-issue:') ? 'github'
+    : meetingReference?.archiveId.startsWith('mail-meeting:') ? 'mail'
     : feishuSourceFromArchiveId(meetingReference?.archiveId) ? 'feishu'
     : configuredWpsMeetingUrl(localMessageData.meeting, meetingReference) ? 'wps' : 'local';
   const sendingProgress = useWorkbenchSendingProgress(sendInFlight, sendDestination);
@@ -3310,8 +3315,18 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
       cleanFilters: cleanFilters.map(rule => ({ ...rule })), classificationId: currentClassifyRelMsgId,
       discussion: copyDiscussionView(discussion.value),
     } };
-    if (localMessageData?.meeting) await persistMeetingExport(data, localMessageData, true);
+    if (localMessageData?.meeting) await persistMeetingExport(data, localMessageData, true, captureMailPost.current);
     else await persistPreloadedExport(data);
+  }
+
+  async function publishForMailInvitation() {
+    let archivedId: string | undefined;
+    const invitedText = newMessageContent.trim();
+    captureMailPost.current = (id, text) => { if (text.trim() === invitedText) archivedId = id; };
+    try { await handleSendClick(); }
+    finally { captureMailPost.current = undefined; }
+    if (!archivedId) throw new Error('发言尚未归档，请核对编辑器中的正文和回复对象。');
+    return archivedId;
   }
 
   async function saveLocalEditingView(next: NonNullable<typeof zhihuData>) {
@@ -4048,7 +4063,12 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                 onSave={saveLocalEditingView} /></DeferredWorkbench> : undefined}
               viewerUsers={viewerUsers}
               viewerUsername={sendDestination === 'feishu' ? user?.username : viewerUser?.username}
-              viewerAccountBound={sendDestination === 'feishu'}
+              viewerAccountBound={sendDestination === 'mail' ? 'mail' : sendDestination === 'feishu'}
+              mailInvitation={mailIdentity?.owner && <React.Suspense fallback={null}>
+                <MailComposerInvite identity={mailIdentity} enabled={canSubmitDraft && !!newMessageContent.trim()
+                  && (relationType !== null || !(draftUnits.length || sourceUnits.length || targetUnits.length))}
+                  publish={publishForMailInvitation} />
+              </React.Suspense>}
               localMeetingTitle={localMessageData?.meeting ? localMessageData.scope.title : undefined}
               onViewerUsernameChange={username => {
                 const normalized = username.trim();

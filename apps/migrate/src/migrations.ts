@@ -5,6 +5,7 @@ import { DEFAULT_RULES } from '@gonglun/core';
 import { schemaSql } from '../../server/src/schema.js';
 import { douyinSchema } from '../../server/src/douyin-schema.js';
 import { feishuInitializationSchema } from '../../server/src/feishu-initialization-schema.js';
+import { mailMeetingSchema, mailExchangeSchema } from '../../server/src/mail-meeting-schema.js';
 import { migrateReviewReasons } from './review-reasons.js';
 import { initializeProjections } from '../../server/src/projections.js';
 import { initializePersonal } from '../../server/src/personal-actions.js';
@@ -151,7 +152,8 @@ export function migrationsFor(store: Store): Migration[] {
   {version:53,name:'feishu-meeting-initializations',up:()=>store.db.exec(feishuInitializationSchema)},
   {version:54,name:'feishu-initialization-grant-hash',up:()=>store.db.exec(
     'ALTER TABLE feishu_meeting_initializations ADD COLUMN IF NOT EXISTS grant_hash TEXT'
-  )}];
+  )}, {version:55,name:'mail-meeting-archives',up:()=>store.db.exec(mailMeetingSchema)},
+  {version:56,name:'mail-meeting-exchange',up:()=>store.db.exec(mailExchangeSchema)}];
 }
 
 /** Runs under the cross-process write lock. Failed upgrades roll back together. */

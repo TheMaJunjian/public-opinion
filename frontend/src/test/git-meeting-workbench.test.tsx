@@ -47,6 +47,7 @@ function renderGitWorkbench(room: ExportData) {
 }
 
 function issueStream(room: ExportData, pageSize = 100) {
+  vi.spyOn(GitMeetingComments.prototype, 'open').mockResolvedValue({ ...room.meeting!, title: '讨论', createdAt: room.exportedAt, path: '' });
   const records: GitMeetingDelta['entries'][] = [];
   const read = vi.spyOn(GitMeetingComments.prototype, 'readSince').mockImplementation(async (meeting, stored) => {
     const previous = stored as GitMeetingCommentCursor | undefined;
@@ -90,7 +91,7 @@ it('opens isolated Issues and persists only confirmed comments, including both r
   expect(gitMeetingBinding(room)?.key).not.toContain('test-credential');
 });
 
-it('resumes from the last saved comment on reconnect and reopen, and clears the cursor on logout', async () => {
+it('rechecks saved comments on reopen, resumes incremental reads and clears the cursor on logout', async () => {
   const room = await openFolderMeetingExport(await createMeetingStart(createLocalMessageFile()), source);
   const reference = getExportCacheReference(room)!;
   const remote = issueStream(room);
@@ -104,7 +105,7 @@ it('resumes from the last saved comment on reconnect and reopen, and clears the 
   expect(await loadGitMeetingCheckpoint(room)).toBeUndefined();
   const restored = renderGitWorkbench(saved);
   await waitFor(() => expect(restored.result.current.git?.report?.message).toContain('已连接'));
-  expect(remote.read.mock.lastCall?.[1]).toMatchObject({ after: '1' });
+  expect(remote.read.mock.lastCall?.[1]).toBeUndefined();
   remote.records.push((await exportMeetingDelta(await speak(room, '离线期间新增'))).entries);
   fireEvent(window, new Event('online'));
   await waitFor(async () => expect(await loadGitMeetingCheckpoint(await cached())).toMatchObject({ after: '2' }));

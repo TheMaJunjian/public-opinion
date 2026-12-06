@@ -3,7 +3,7 @@ on:
   issues:
     types: [opened]
   issue_comment:
-    types: [created]
+    types: [created, edited, deleted]
   workflow_dispatch:
     inputs:
       issue:
@@ -23,9 +23,9 @@ jobs:
        startsWith(github.event.issue.body, '<!-- gonglun-git-discussion-v1 -->') &&
        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association) &&
        (github.event_name == 'issues' ||
-        (startsWith(github.event.comment.body, '<!-- gonglun-git-entries-v1 -->') &&
+        ((github.event.action != 'created' || startsWith(github.event.comment.body, '<!-- gonglun-git-entries-v1 -->')) &&
          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))))
-    # Each job catches up from the saved cursor, including comments from replaced pending jobs.
+    # Replay the current comments so edits and deletions are reflected in the archive.
     concurrency:
       group: gonglun-archive-${{ github.event.issue.number || inputs.issue }}
       cancel-in-progress: false
@@ -39,16 +39,14 @@ jobs:
         run: |
           const { mkdtempSync, readFileSync } = require('node:fs');
           const { join } = require('node:path');
-          const { createHash } = require('node:crypto');
+          const { createHash, webcrypto } = require('node:crypto');
           const { spawnSync } = require('node:child_process');
-          const { isDeepStrictEqual } = require('node:util');
           const { setTimeout: delay } = require('node:timers/promises');
 
           const maxBytes = 32 * 1024 * 1024;
           const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
           const affiliations = ['OWNER', 'MEMBER', 'COLLABORATOR'];
           class ArchiveError extends Error {}
-          class CursorError extends ArchiveError {}
           function check(ok, message) {
             if (!ok) throw new ArchiveError(message);
           }
@@ -78,6 +76,28 @@ jobs:
               row.targets.length === new Set(row.targets).size && !row.targets.includes(row.source);
           }
 
+          // Standalone workflow installed in the organizer's repository. These encodings
+          // match the browser's meeting receipts, including the source Issue and device IDs.
+          const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+          function fingerprint(parts) {
+            const h = hash(parts);
+            return h.slice(0,8) + '-' + h.slice(8,12) + '-4' + h.slice(13,16) + '-a' + h.slice(17,20) + '-' + h.slice(20,32);
+          }
+          async function verified(row, r, carrier, delta) {
+            if (!validEntry(row) || !r || !/^04[0-9a-f]{128}$/.test(r.device) || !/^[0-9a-f]{128}$/.test(r.signature) ||
+                !validId(r.nonce, 'local:') || ['id','speakerId','speaker','at','type'].some(k => row[k] !== r[k])) return false;
+            const digest = hash([row.speaker, row.at, row.type, ...(row.type === 'text' ? [row.text] : [row.source, row.targets])]);
+            const scope = [carrier, delta.meetingId, delta.baseHash, r.device];
+            if (digest !== r.digest || r.id !== 'local:' + fingerprint(['entry', ...scope, r.nonce, digest]) ||
+                r.speakerId !== 'local:user:' + fingerprint(['speaker', ...scope, r.speaker])) return false;
+            const bytes = Buffer.from(JSON.stringify(['gonglun-speech-v1', carrier, delta.meetingId, delta.baseHash,
+              r.id, r.speakerId, r.speaker, r.at, r.type, digest, r.device, r.nonce]));
+            try {
+              const key = await webcrypto.subtle.importKey('raw', Buffer.from(r.device,'hex'), { name:'ECDSA', namedCurve:'P-256' }, false, ['verify']);
+              return await webcrypto.subtle.verify({ name:'ECDSA', hash:'SHA-256' }, key, Buffer.from(r.signature,'hex'), bytes);
+            } catch { return false; }
+          }
+
           async function main() {
             const env = process.env;
             const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
@@ -87,6 +107,7 @@ jobs:
             check(env.GITHUB_REF === ref && Number.isSafeInteger(number) && number > 0, 'Select a discussion issue on the default branch.');
             const path = 'gonglun/discussion-' + number + '.jsonl';
             const [owner, repo] = env.GITHUB_REPOSITORY.split('/');
+            const carrier = 'https://github.com/' + env.GITHUB_REPOSITORY.toLowerCase() + '/issues/' + number;
 
             // Fetch both binding and comments from the current repository only. Event bodies
             // never enter shell commands, repository paths, GraphQL source or log messages.
@@ -105,9 +126,6 @@ jobs:
               });
               check(response.ok, 'GitHub could not read discussion comments.');
               const result = await response.json();
-              if (after && result.errors?.some(error => /cursor/i.test(error?.message ?? ''))) {
-                throw new CursorError('The saved comment cursor is no longer available.');
-              }
               check(!result.errors?.length && result.data?.repository?.issue,
                 'The discussion or cursor could not be read. Check Issues access or manually run the workflow to rebuild the cursor.');
               const issue = result.data.repository.issue;
@@ -151,7 +169,7 @@ jobs:
               const file = treeEntry(head, path);
               const match = /^(100644|100755) blob ([a-f0-9]{40,64})\t/.exec(file);
               check(!file || (match && file.slice(match[0].length) === path + '\0'), 'The archive path is not a regular file.');
-              let saved, originalRows = '';
+              let saved, previousContents;
               const rows = new Map();
               if (match) {
                 check(Number(git(['cat-file', '-s', match[2]])) <= maxBytes, 'The archive exceeds 32 MiB.');
@@ -162,31 +180,14 @@ jobs:
                 saved = JSON.parse(contents.slice(0, newline));
                 check(saved?.format === 'gonglun-git-meeting' && saved.version === 1 && saved.githubIssue === number &&
                   (saved.commentCursor === null || typeof saved.commentCursor === 'string'), 'The path contains an unrelated file.');
-                originalRows = contents.slice(newline + 1);
-                const lines = originalRows ? originalRows.slice(0, -1).split('\n') : [];
-                for (const line of lines) {
-                  check(line.trim(), 'The existing archive contains an empty record.');
-                  const row = JSON.parse(line);
-                  check(validEntry(row) && !rows.has(row.id), 'The existing archive contains an invalid or duplicate record.');
-                  rows.set(row.id, row);
-                }
+                previousContents = contents;
               }
 
-              let after = manual ? null : saved?.commentCursor ?? null;
-              let canReplay = after !== null;
-              let header, baseHash, addedBytes = Buffer.byteLength(originalRows);
+              let after = null;
+              let header, baseHash, addedBytes = 0;
               const tail = [];
               while (true) {
-                let currentPage;
-                try { currentPage = await page(after); }
-                catch (error) {
-                  if (!(error instanceof CursorError) || !canReplay) throw error;
-                  after = null;
-                  canReplay = false;
-                  if (header) header.commentCursor = null;
-                  continue;
-                }
-                const { room, connection } = currentPage;
+                const { room, connection } = await page(after);
                 if (!header) {
                   header = { format: 'gonglun-git-meeting', version: 1, id: room.meetingId, title: room.title,
                     createdAt: room.createdAt, githubIssue: number, commentCursor: after };
@@ -198,16 +199,14 @@ jobs:
                   Array.isArray(connection?.nodes) && typeof connection.pageInfo?.hasNextPage === 'boolean',
                   'GitHub returned an inconsistent discussion page.');
                 for (const comment of connection.nodes) {
-                  if (comment?.lastEditedAt !== null || !affiliations.includes(comment.authorAssociation)) continue;
+                  if (!affiliations.includes(comment?.authorAssociation)) continue;
                   const delta = markedJson(comment.body, 'gonglun-git-entries-v1');
-                  if (!onlyKeys(delta, ['format', 'version', 'meetingId', 'baseHash', 'entries']) ||
+                  if (!delta || !Array.isArray(delta.receipts) ||
                       delta.format !== 'gonglun-meeting-delta' || delta.version !== 1 || delta.meetingId !== header.id ||
-                      delta.baseHash !== baseHash || !Array.isArray(delta.entries) || !delta.entries.length || !delta.entries.every(validEntry)) continue;
+                      delta.baseHash !== baseHash || !Array.isArray(delta.entries)) continue;
+                  const receipts = new Map(delta.receipts.filter(r => r && typeof r === 'object').map(r => [r.id, r]));
                   for (const row of delta.entries) {
-                    const prior = rows.get(row.id);
-                    if (prior) {
-                      check(isDeepStrictEqual(prior, row), 'Comments contain conflicting content for the same record ID.');
-                    } else {
+                    if (!rows.has(row?.id) && await verified(row, receipts.get(row?.id), carrier, delta)) {
                       rows.set(row.id, row);
                       const line = JSON.stringify(row) + '\n';
                       addedBytes += Buffer.byteLength(line);
@@ -225,14 +224,9 @@ jobs:
                 check(connection.nodes.length, 'GitHub returned an empty intermediate page.');
                 after = endCursor;
               }
-              const speakers = new Map();
-              for (const row of rows.values()) {
-                check(!speakers.has(row.speakerId) || speakers.get(row.speakerId) === row.speaker, 'Conflicting speaker names.');
-                speakers.set(row.speakerId, row.speaker);
-                if (row.type === 'reply') check([row.source, ...row.targets].every(id => rows.get(id)?.type === 'text'), 'Missing reply reference.');
-              }
-              if (saved && !tail.length && saved.commentCursor === header.commentCursor) return;
-              const output = Buffer.from(JSON.stringify(header) + '\n' + originalRows + tail.join(''));
+              const contents = JSON.stringify(header) + '\n' + tail.join('');
+              if (previousContents === contents) return;
+              const output = Buffer.from(contents);
               check(output.length <= maxBytes, 'The archive exceeds 32 MiB.');
               check(head !== rejectedHead, 'GitHub rejected this archive update. Check Actions write access and branch rules.');
               const blob = git(['hash-object', '-w', '--stdin'], output).toString().trim();

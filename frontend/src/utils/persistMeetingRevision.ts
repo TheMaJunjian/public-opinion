@@ -1,6 +1,6 @@
 import type { ExportData } from '../api/client';
 import { ArchiveConflictError, getExportCacheReference, loadReferencedExport } from './exportViewerCache';
-import { exportMeetingDelta, importMeetingDelta } from './meetingExchange';
+import { exportMeetingDelta, importMeetingDelta, rebaseMeetingProjection } from './meetingExchange';
 
 /** Rebase an append-only edit on the latest local copy. The actual write still
  * compares the IndexedDB revision, including when two browser tabs race. */
@@ -19,8 +19,13 @@ export async function persistMeetingRevision(
   for (let attempt = 0; ; attempt++) {
     let next = candidate;
     if (baseline !== expected) {
-      delta ??= await exportMeetingDelta(candidate);
-      const merged = await importMeetingDelta(baseline, delta);
+      if (!delta && localEdit && expected.meetingIntegrity) {
+        const known = new Set(expected.messages.map(row => row.id));
+        const outgoing = await exportMeetingDelta(candidate);
+        delta = { ...outgoing, entries: outgoing.entries.filter(e => !known.has(e.id)) };
+      }
+      const merged = candidate.meetingIntegrity && !localEdit ? rebaseMeetingProjection(baseline, expected, candidate)
+        : await importMeetingDelta(baseline, delta ??= await exportMeetingDelta(candidate));
       if (!merged.added && baseline === active && !localEdit) return;
       const presentation = localEdit ? candidate : active;
       next = { ...merged.data, viewerUsername: presentation.viewerUsername, view: presentation.view };

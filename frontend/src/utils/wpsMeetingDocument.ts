@@ -1,5 +1,6 @@
 import type { ExportData } from '../api/client';
 import { emptyMeetingIdentity, MAX_MEETING_BYTES } from './meetingExchange';
+import { readDeviceBatch } from './meetingDevice';
 import { openWpsMeetingView, sdkResult, selectColumn, WpsAccessRequired, wpsAccessDenied, wpsAssetUrl, wpsSdkUrl, type WpsMeetingSdk } from './wpsMeetingTransport';
 
 type ActiveView = Awaited<ReturnType<typeof openWpsMeetingView>>;
@@ -16,33 +17,36 @@ async function meetingForEmptyTable(link: URL) {
 }
 
 async function identifyMeeting({ view, count, viewId }: ActiveView, link: URL, signal: AbortSignal): Promise<Meeting> {
-  // WPS has already granted read access to this view. Previously identified tables can resume
-  // from the workbench checkpoint without downloading their historical records on every switch.
+  // Prefer an authenticated record; a damaged neighboring cell has no say in the binding.
   const cacheKey = 'gonglun:wps-identity:v1:' + JSON.stringify([link.href, viewId]);
   let cached: string | null = null;
   try { cached = localStorage.getItem(cacheKey); } catch { /* Optional local cache. */ }
-  if (cached) {
-    try { return await emptyMeetingIdentity(cached); } catch { /* Rediscover an invalid entry. */ }
-  }
-  let meeting: Meeting | undefined;
+  let occupied = false;
+  const signed = new Map<string, Meeting>(), legacy = new Map<string, Meeting>();
   for (let start = 1; start <= count; start += 64) {
     const rows = Array.from({ length: Math.min(64, count - start + 1) }, (_, i) => start + i);
     const values = selectColumn(await sdkResult(view.RecordRange(rows, [1]).Value, signal), rows.length);
     for (const value of values) {
+      if (value !== null && value !== undefined && value !== '') occupied = true;
       if (typeof value !== 'string' || value.length > MAX_MEETING_BYTES || !value.trimStart().startsWith('{')) continue;
       let record;
       try { record = JSON.parse(value); } catch { continue; }
       if (record?.format !== 'gonglun-meeting-delta') continue;
-      if (record.version !== 1 || typeof record.meetingId !== 'string' || !Array.isArray(record.entries)) {
-        throw new Error('此表含有无法识别的公论会议记录。');
-      }
-      if (meeting && meeting.id !== record.meetingId) throw new Error('此表含有多场公论会议，请使用一场会议一份表。');
-      meeting ??= await emptyMeetingIdentity(record.meetingId);
-      if (meeting.baseHash !== record.baseHash) throw new Error('此会议需要原起始文件，无法仅凭云表恢复。');
+      if (record.version !== 1 || typeof record.meetingId !== 'string' || !Array.isArray(record.entries)) continue;
+      const m = await emptyMeetingIdentity(record.meetingId).catch(() => undefined);
+      if (!m || m.baseHash !== record.baseHash) continue;
+      const checked = await readDeviceBatch(record, { meetingId: m.id, baseHash: m.baseHash }, 'wps:' + viewId);
+      if (checked.entries.length || checked.modified?.length) signed.set(m.id, m);
+      else if (!('receipts' in record) || m.id === cached) legacy.set(m.id, m);
     }
   }
   signal.throwIfAborted();
-  if (!meeting) return meetingForEmptyTable(link);
+  const identities = signed.size ? signed : legacy;
+  const meeting = cached ? identities.get(cached) : identities.size === 1 ? [...identities.values()][0] : undefined;
+  if (!meeting) {
+    if (occupied || cached) throw new Error('无法识别这场讨论，请核对 WPS 表格中的讨论记录。');
+    return meetingForEmptyTable(link);
+  }
   try { localStorage.setItem(cacheKey, meeting.id); } catch { /* Optional local cache. */ }
   return meeting;
 }

@@ -46,7 +46,7 @@ export default function AuthEntryGate({ children }: { children: ReactNode }) {
   const [dismissed, setDismissed] = useState(false);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const authRoute = pathname === '/login' || pathname === '/register';
-  const handlesOwnEntry = pathname === '/viewer' || pathname === '/feishu' || pathname.startsWith('/feishu/') || window.location.protocol === 'file:';
+  const handlesOwnEntry = pathname === '/viewer' || /^\/(?:mail|feishu)(?:\/|$)/.test(pathname) || window.location.protocol === 'file:';
   const needsEntry = !authRoute && !handlesOwnEntry && !user && !dismissed;
   const suspended = useExistingDialog(needsEntry);
   useEffect(() => { if (user || authRoute) setDismissed(true); }, [user, authRoute]);

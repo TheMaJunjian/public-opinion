@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import AuthEntryGate from './components/AuthEntryGate';
 import FeishuViewerAccess from './components/FeishuViewerAccess';
+import MailViewerAccess from './components/MailViewerAccess';
 import { InterfaceZoomContext } from './context/InterfaceZoomContext';
 import Navbar from './components/Navbar';
 import AboutViewer from './components/AboutViewer';
@@ -26,6 +27,8 @@ const HomePage = lazy(() => import('./pages/HomePage'));
 const MessageWorkbenchPage = lazy(() => import('./pages/MessageWorkbenchPage'));
 const ExportViewerModal = lazy(() => import('./components/ExportViewerModal'));
 const FeishuMeetingPage = lazy(() => import('./pages/FeishuMeetingPage'));
+const MailMeetingPage = lazy(() => import('./pages/MailMeetingPage'));
+const MailInboxPage = lazy(() => import('./pages/MailInboxPage'));
 const TutorialModal = lazy(() => import('./components/TutorialModal'));
 const WelfareModal = lazy(() => import('./components/WelfareModal'));
 const GuideOverlay = lazy(() => import('./components/GuideOverlay'));
@@ -164,7 +167,9 @@ function AppContent() {
                   <Route path="/messages" element={<OnlineWorkbenchRoute />} />
                   <Route path="/messages/:messageId" element={<OnlineWorkbenchRoute />} />
                   <Route path="/feishu/:legacyId?" element={<FeishuMeetingPage />} />
-                  <Route path="/viewer" element={<FeishuViewerAccess><WorkbenchStartup><MessageWorkbenchPage /></WorkbenchStartup></FeishuViewerAccess>} />
+                  <Route path="/mail/inbox" element={<MailInboxPage />} />
+                  <Route path="/mail/:id?" element={<MailMeetingPage />} />
+                  <Route path="/viewer" element={<MailViewerAccess><FeishuViewerAccess><WorkbenchStartup><MessageWorkbenchPage /></WorkbenchStartup></FeishuViewerAccess></MailViewerAccess>} />
                   <Route path="/topics/*" element={<UnavailableLinkPage legacyTopic />} />
                   <Route path="*" element={<UnavailableLinkPage />} />
                 </RetainedAppRoutes>

@@ -24,6 +24,7 @@ function archiveProvider(id: unknown) {
   if (id.startsWith('wps-document:')) return 'wps';
   if (id.startsWith('git-issue:')) return 'git';
   if (id.startsWith('feishu-table:')) return 'feishu';
+  if (id.startsWith('mail-meeting:')) return 'mail';
 }
 
 export function isCloudMeetingArchive(id: unknown): id is string {
@@ -57,7 +58,7 @@ export function matchesLegacyWpsArchive(meeting: ExportData['meeting'], legacy: 
 export function configuredWpsMeetingUrl(meeting: ExportData['meeting'], reference: { archiveId: string; viewCacheId?: string } | null) {
   if (!meeting) return;
   const id = reference?.archiveId;
-  if (id?.startsWith('git-issue:') || id?.startsWith('feishu-table:')) return;
+  if (id?.startsWith('git-issue:') || id?.startsWith('feishu-table:') || id?.startsWith('mail-meeting:')) return;
   if (id?.startsWith('wps-document:')) return decodeURIComponent(id.split(':')[1]);
   const legacy = legacyWpsMeeting();
   if (matchesLegacyWpsArchive(meeting, legacy, reference)) return legacy?.url;
@@ -152,7 +153,7 @@ export function clearCloudMeetingStorage(verifiedLegacyId?: string) {
     if (key === 'gonglun:wps-meeting:v1' || key.startsWith('gonglun:wps-meeting:v1:')) sessionStorage.removeItem(key);
   }
   for (const key of Object.keys(localStorage)) {
-    if (key.startsWith('gonglun:wps-identity:v1:')) localStorage.removeItem(key);
+    if (key.startsWith('gonglun:wps-identity:v1:') || key.startsWith('gonglun:git-room:')) localStorage.removeItem(key);
   }
   localStorage.removeItem('export-viewer-username');
 }

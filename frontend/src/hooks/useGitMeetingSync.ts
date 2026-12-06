@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ExportData } from '../api/client';
-import { exportMeetingDelta, importMeetingDelta, type MeetingEditConfirmation } from '../utils/meetingExchange';
+import { exportMeetingDelta, reconcileMeetingRecords, type MeetingEditConfirmation } from '../utils/meetingExchange';
 import { GitHubRequestError, type GitMeetingDelta } from '../utils/gitMeetingTransport';
 import { gitMeetingBinding, gitMeetingToken, subscribeGitCredentials } from '../utils/gitMeetingSession';
 import { publishCloudMeetingDelta } from '../utils/publishCloudMeetingDelta';
@@ -51,12 +51,16 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
     const { signal } = stop;
     let cursor: GitMeetingCommentCursor | undefined;
     const savedCursor = loadGitMeetingCheckpoint(latest.current.data).catch(() => undefined);
-    let reading = false, queued = false, timer: number | undefined;
+    let reading = false, queued = false, audit = true, lastAudit = 0, timer: number | undefined;
     function status(message: string, failed = false) {
       if (!signal.aborted) setReport(old => old?.message === message && old.failed === failed ? old : { message, failed });
     }
     const interval = token ? 10_000 : 150_000;
     let retry = interval, retryAfter = 0;
+    async function checkRoom() {
+      const room = await transport.open(signal);
+      if (room.id !== meeting!.id || room.baseHash !== meeting!.baseHash) throw new Error('无法识别这场讨论，Issue 中的讨论编号已改变。');
+    }
     async function pull() {
       if (signal.aborted || document.hidden) return;
       if (reading) { queued = true; return; }
@@ -68,12 +72,24 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
       reading = true;
       window.clearTimeout(timer);
       try {
-        const previous = cursor ?? await savedCursor;
-        const { delta, checkpoint, hasMore } = await transport.readSince(meeting!, previous, signal);
+        const started = latest.current.data;
+        const full = audit || Date.now() - lastAudit > 300_000;
+        audit = false;
+        const previous = full ? undefined : cursor ?? await savedCursor;
+        if (full) await checkRoom();
+        const firstPage = await transport.readSince(meeting!, previous, signal);
+        const { delta } = firstPage;
+        let { checkpoint, hasMore } = firstPage;
+        while (full && hasMore) {
+          const page = await transport.readSince(meeting!, checkpoint, signal);
+          delta.entries.push(...page.delta.entries);
+          if (page.delta.modified?.length) (delta.modified ??= []).push(...page.delta.modified);
+          checkpoint = page.checkpoint; hasMore = page.hasMore;
+        }
         signal.throwIfAborted();
-        if (delta.entries.length) {
+        if (full || delta.entries.length || delta.modified?.length) {
           const current = latest.current;
-          const merged = await importMeetingDelta(current.data, delta);
+          const merged = reconcileMeetingRecords(current.data, delta, full ? started : undefined);
           signal.throwIfAborted();
           if (merged.added) await current.onSave(merged.data, current.data);
           signal.throwIfAborted();
@@ -81,6 +97,7 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
         }
         signal.throwIfAborted();
         cursor = checkpoint;
+        if (full) lastAudit = Date.now();
         if (JSON.stringify(previous) !== JSON.stringify(cursor)) {
           await saveGitMeetingCheckpoint(reference!, cursor, signal).catch(() => undefined);
         }
@@ -106,9 +123,9 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
       requireWriteCredential(token);
       try {
         const receipt = await publishCloudMeetingDelta(delta, {
-          provider: 'GitHub',
+          provider: 'GitHub', prepare: batch => transport.prepare(batch),
           archiveKey: key, signal,
-          append: batch => transport.append(batch, signal),
+          append: async batch => { await checkRoom(); await transport.append(batch, signal); },
           readForRetry: async prior => {
             const ids = new Set(prior.entries.map(row => row.id));
             const local = await exportMeetingDelta(latest.current.data);
@@ -133,7 +150,7 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
       }
     };
     writers.set(key, write);
-    refresh.current = pull;
+    refresh.current = () => { audit = true; void pull(); };
     status('正在连接 GitHub 讨论…');
     const onVisibility = () => { if (document.hidden) window.clearTimeout(timer); else void pull(); };
     document.addEventListener('visibilitychange', onVisibility);

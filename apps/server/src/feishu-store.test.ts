@@ -195,7 +195,7 @@ it('initializes a selected blank table once across API instances, then reopens a
   const batch = delta(identity, textEntry(identity, '自动建好后发表的第一条'));
   await first('append', {...source, delta:batch}).expect(200);
   await second('open', source).expect(200);
-  expect((await second('read', source).expect(200)).body).toEqual({deltas:[batch], nextCursor:null});
+  expect((await second('read', source).expect(200)).body).toEqual({deltas:[batch], nextCursor:null, integrity:1});
   const before = structuredClone(cloud.records(source));
   cloud.state.readOnly = true;
   await second('open', selected).expect(200);
@@ -392,6 +392,28 @@ it('commits the text and its graph edge together and reopens both pages from the
   expect(await reopened.read(other)).toEqual({deltas:[], nextCursor:null});
 });
 
+it('isolates a broken cell and an unsigned row, and verifies each speech in an edited cell independently', async () => {
+  const cloud = provider(), db = new FeishuStore(config, cloud.send);
+  cloud.grant(source);
+  const identity = await db.open(source, actor);
+  const first = textEntry(identity, '原文'), next = textEntry(identity, '同一行的正常发言');
+  const unsigned = delta(identity, textEntry(identity, '手填的发言'));
+  cloud.add(source, { '公论类型': '会议增量', '公论编号': unsigned.entries[0].id, '公论内容': '{' });
+  cloud.add(source, { '公论类型': '会议增量', '公论编号': unsigned.entries[0].id, '公论内容': JSON.stringify(unsigned) });
+  await db.append(source, actor, delta(identity, first, next));
+  const row = cloud.records(source).at(-1)!, wire = JSON.parse(String(row.fields['公论内容']));
+  wire.entries[0].speaker = '手填署名'; wire.entries[0].text = '修改后的文字';
+  row.fields['公论内容'] = JSON.stringify(wire);
+  const batches = [];
+  let cursor: string | null = null;
+  do {
+    const page = await db.read(source, cursor);
+    batches.push(...page.deltas); cursor = page.nextCursor;
+  } while (cursor);
+  expect(batches.flatMap(d => d.entries)).toEqual([next]);
+  expect(batches.flatMap(d => d.modified ?? [])).toMatchObject([{ id: first.id, speaker: identity.speaker, currentText: '修改后的文字' }]);
+});
+
 it('coordinates independent API instances for concurrent distinct writers and overlapping batches', async () => {
   vi.stubEnv('FEISHU_APP_ID', config.appId); vi.stubEnv('FEISHU_APP_SECRET', config.appSecret);
   const cloud = provider();
@@ -470,5 +492,5 @@ it('requires session and CSRF, resumes a Douyin account, and replays concurrent 
   const reopened = request.agent(app), session2 = await login(reopened, false);
   expect(session2.user.id).toBe(session.user.id);
   const restored = await reopened.post(path + 'read').set('x-csrf-token', session2.csrf).send(source).expect(200);
-  expect(restored.body).toEqual({deltas:[batch], nextCursor:null});
+  expect(restored.body).toEqual({deltas:[batch], nextCursor:null, integrity:1});
 });

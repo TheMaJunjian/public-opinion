@@ -1,0 +1,114 @@
+import 'fake-indexeddb/auto';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, it } from 'vitest';
+import { emptyMeetingDelta, type MeetingEntry } from '@gonglun/core';
+import MessageBody from '../components/MessageBody';
+import {
+  emptyMeetingIdentity,
+  exportMeetingDelta,
+  reconcileMeetingRecords,
+  restoreMeetingDocument,
+} from '../utils/meetingExchange';
+import { signDeviceBatch, readDeviceBatch } from '../utils/meetingDevice';
+import { meetingNotice } from '../utils/meetingNotice';
+import { createLocalMessageFile } from '../utils/localMessageFile';
+import type { DemoMessage } from '../utils/modelBridge';
+import { LocalDiscussion } from '../utils/localDiscussion';
+
+afterEach(cleanup);
+const carrier = 'https://github.com/example/discussions/issues/1';
+async function fixture() {
+  const meeting = await emptyMeetingIdentity(crypto.randomUUID());
+  const start = { ...createLocalMessageFile(), meeting, meetingIntegrity: 1 as const };
+  const speech = (text: string) => ({
+    type: 'text' as const,
+    id: 'local:' + crypto.randomUUID(),
+    text,
+    at: '2026-12-01T08:00:00.000Z',
+    speaker: '甲',
+    speakerId: 'local:user:' + crypto.randomUUID(),
+  });
+  const first = speech('最初的文字'),
+    second = speech('独立的正常发言');
+  const edge: MeetingEntry = {
+    id: 'local:' + crypto.randomUUID(),
+    speakerId: first.speakerId,
+    speaker: first.speaker,
+    at: first.at,
+    type: 'reply',
+    source: second.id,
+    targets: [first.id],
+  };
+  const base = emptyMeetingDelta({ meetingId: meeting.id, baseHash: meeting.baseHash });
+  const wire = await signDeviceBatch({ ...base, entries: [first, second, edge] }, carrier);
+  return { start, wire, base };
+}
+it('shows a change at its authenticated ID, keeps its text out of the graph until expanded and out of outgoing speech', async () => {
+  const { start, wire } = await fixture();
+  const first = wire.entries[0];
+  const original = (await readDeviceBatch(wire, wire, carrier)).entries;
+  const old = reconcileMeetingRecords(start, { entries: original }).data;
+  const edited = structuredClone(wire);
+  Object.assign(edited.entries[0], { speaker: '手改署名', at: '损坏时间', text: '<b>手工替换</b>' });
+  const checked = await readDeviceBatch(edited, wire, carrier);
+  expect(checked.entries.map((e) => e.id)).toEqual(wire.entries.slice(1).map((e) => e.id));
+  const { data } = reconcileMeetingRecords(old, checked, old);
+  const row = data.messages.find((e) => e.id === first.id)!;
+  expect(row.author).toBe('甲');
+  expect(JSON.stringify(data)).not.toContain('最初的文字');
+  expect(new Set((await exportMeetingDelta(await restoreMeetingDocument(data))).entries)).toEqual(
+    new Set(wire.entries.slice(1)),
+  );
+  const message = { ...row, kind: 'normal' } as unknown as DemoMessage;
+  const { container } = render(<MessageBody message={message}>旧正文</MessageBody>);
+  expect(screen.queryByText('旧正文')).toBeNull();
+  const summary = screen.getByText('发言已被修改 · 查看');
+  expect(summary.closest('details')).not.toHaveAttribute('open');
+  fireEvent.click(summary);
+  expect(summary.closest('details')).toHaveAttribute('open');
+  expect(screen.getByText('当前文字未经确认')).toBeVisible();
+  expect(screen.getByText('<b>手工替换</b>')).toBeVisible();
+  expect(container.querySelector('b')).toBeNull();
+});
+it('isolates unverifiable records, keeps the verified reply, then resolves the reference when the source returns', async () => {
+  const { start, wire } = await fixture();
+  const broken = structuredClone(wire);
+  broken.receipts![0].signature = '00'.repeat(64);
+  const checked = await readDeviceBatch(broken, wire, carrier);
+  const { data } = reconcileMeetingRecords(start, checked);
+  const target = wire.entries[0].id;
+  expect(meetingNotice(data.messages.find((e) => e.id === target)!)).toEqual({ state: 'missing' });
+  expect(data.relations).toHaveLength(1);
+  expect(data.messages.map((e) => e.content)).toContain('独立的正常发言');
+  const local = new LocalDiscussion(data, '乙');
+  const text = await local.createMessage('root', { content: '再发一条' });
+  await expect(
+    local.createRelation('root', {
+      relationType: 'REPLY',
+      sourceMessageId: text.id,
+      targetRefs: [{ kind: 'message', messageId: target }],
+    }),
+  ).rejects.toThrow('无法验证');
+  const fresh = reconcileMeetingRecords(data, await readDeviceBatch(wire, wire, carrier), data).data;
+  expect(fresh.messages.find((e) => e.id === target)?.content).toBe('最初的文字');
+  for (const invalid of [
+    { ...wire, receipts: [] },
+    { ...wire, meetingId: crypto.randomUUID() },
+  ])
+    expect((await readDeviceBatch(invalid, wire, carrier)).entries).toEqual([]);
+  expect((await readDeviceBatch(wire, wire, carrier + '2')).entries).toEqual([]);
+});
+it('discards altered reply endpoints and supports the next independent post', async () => {
+  const { start, wire } = await fixture();
+  const edited = structuredClone(wire);
+  Object.assign(edited.entries[2], { source: 'local:' + crypto.randomUUID() });
+  const { data } = reconcileMeetingRecords(start, await readDeviceBatch(edited, wire, carrier));
+  expect(data.relations).toHaveLength(0);
+  expect(data.messages.filter((e) => meetingNotice(e))).toHaveLength(1);
+  const draft = new LocalDiscussion(data, '乙');
+  await draft.createMessage('root', { content: '可以继续讨论' });
+  await draft.commit(async (next) => {
+    const outgoing = await exportMeetingDelta(next);
+    expect(outgoing.entries.map((e) => e.type)).toEqual(['text', 'text', 'text']);
+  });
+});

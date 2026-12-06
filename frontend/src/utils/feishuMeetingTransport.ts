@@ -27,6 +27,7 @@ function checkedEntries(delta: FeishuMeetingDelta, meeting: Pick<Meeting, 'id' |
 /** A Feishu page token is valid only within a single scan. Join all pages before resolving replies. */
 export async function readFeishuMeetingDelta(source: FeishuMeetingSource, invite: string | undefined, meeting: Meeting, signal: AbortSignal) {
   const entries: FeishuMeetingDelta['entries'] = [];
+  const modified: NonNullable<FeishuMeetingDelta['modified']> = [];
   const seen = new Set<string>();
   let cursor: string | undefined;
   for (;;) {
@@ -34,13 +35,16 @@ export async function readFeishuMeetingDelta(source: FeishuMeetingSource, invite
     const page = await readFeishuMeeting(source, invite, cursor, signal);
     signal.throwIfAborted();
     if (!Array.isArray(page?.deltas)) throw new Error('飞书返回的会议页无效。');
-    for (const delta of page.deltas) for (const entry of checkedEntries(delta, meeting)) entries.push(entry);
+    for (const delta of page.deltas) {
+      entries.push(...checkedEntries(delta, meeting));
+      modified.push(...delta.modified ?? []);
+    }
     if (page.nextCursor === null) break;
     if (typeof page.nextCursor !== 'string' || !page.nextCursor || seen.has(page.nextCursor)) throw new Error('飞书返回的分页标记无效。');
     seen.add(page.nextCursor);
     cursor = page.nextCursor;
   }
-  return { format: 'gonglun-meeting-delta', version: 1, meetingId: meeting.id, baseHash: meeting.baseHash, entries };
+  return { format: 'gonglun-meeting-delta', version: 1, meetingId: meeting.id, baseHash: meeting.baseHash, entries, modified };
 }
 
 export async function appendConfirmedFeishuDelta(source: FeishuMeetingSource, invite: string | undefined,

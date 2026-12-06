@@ -5,33 +5,18 @@ import {
   type FeishuMeetingDelta, type FeishuMeetingPage,
 } from '@gonglun/core';
 import { DomainError } from './db.js';
+import { meetingUuid as uuid, meetingDeltaSchema as feishuDelta } from './meeting-delta.js';
 import type { FeishuInitializationJournal } from './feishu-initialization.js';
+import { checkArchiveIndex, meetingAuthority } from './meeting-integrity.js';
+import { emptyMeetingDelta } from '@gonglun/core';
 
-type Config = {appId: string; appSecret: string};
+type Config = {appId: string; appSecret: string; signingKey?: string};
 type Author = {id: string; name: string};
-const uuidPattern = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
-const uuid = z.string().regex(new RegExp('^' + uuidPattern + '$', 'i'));
-const entryId = z.string().regex(new RegExp('^local:' + uuidPattern + '$', 'i'));
 export const feishuSource = z.object({
   baseToken:z.string().max(100).regex(/^[a-zA-Z0-9]+$/),
   tableId:z.string().max(50).regex(/^tbl[a-zA-Z0-9]+$/),
   invite:z.union([uuid, z.literal('')]).optional(),
 }).strict();
-const common = {
-  id:entryId, speakerId:z.string().regex(new RegExp('^local:user:' + uuidPattern + '$', 'i')),
-  speaker:z.string().max(200).refine(value => !!value.trim()),
-  at:z.string().refine(value => Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value),
-};
-const feishuDelta = z.object({
-  format:z.literal('gonglun-meeting-delta'), version:z.literal(1), meetingId:uuid,
-  baseHash:z.string().regex(/^[a-f0-9]{64}$/),
-  entries:z.array(z.discriminatedUnion('type', [
-    z.object({...common, type:z.literal('text'), text:z.string().refine(value => !!value.trim())}).strict(),
-    z.object({...common, type:z.literal('reply'), source:entryId, targets:z.array(entryId).nonempty()}).strict(),
-  ])).nonempty(),
-}).strict().refine(({entries}) => new Set(entries.map(entry => entry.id)).size === entries.length
-  && entries.every(entry => entry.type !== 'reply' || (!entry.targets.includes(entry.source) && new Set(entry.targets).size === entry.targets.length)),
-  '发言或回复编号重复');
 const rowSchema = z.object({record_id:z.string().regex(/^rec[a-zA-Z0-9]+$/), fields:z.record(z.unknown())});
 const pageSchema = z.object({items:z.array(rowSchema).optional(), has_more:z.boolean(), page_token:z.string().nullish()});
 const field = {kind:'公论类型', id:'公论编号', data:'公论内容'} as const;
@@ -42,7 +27,7 @@ const providerField = z.object({field_name:z.string().min(1), type:z.number().in
 const fieldsPage = z.object({items:z.array(providerField), has_more:z.boolean(), page_token:z.string().nullish()});
 const invalidRow = () => new DomainError('飞书会议记录格式有误，请核对所选数据表中的会议增量。', 502);
 const upstreamFailure = () => new DomainError('飞书会议存储暂不可用，请稍后重试。', 502);
-const forbidden = () => new DomainError('这张表没有有效的加入授权，请核对讨论链接或向表主索取新的邀请。', 403, 'FEISHU_INVITE_REQUIRED');
+const forbidden = () => new DomainError('无法识别这场讨论或加入授权已失效，请核对讨论链接或向表主索取新的邀请。', 403, 'FEISHU_INVITE_REQUIRED');
 const accessRequired = () => new DomainError('请登录飞书打开这张数据表，确认表主已授权公论应用访问数据表、字段和记录。', 403, 'FEISHU_DOCUMENT_ACCESS_REQUIRED');
 const occupiedTable = () => new DomainError('这张飞书数据表已有内容，请选择一张空表来创建讨论。', 409);
 const grantDigest = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -56,7 +41,8 @@ function emptyCell(value: unknown) {
 
 export function feishuConfig(env: NodeJS.ProcessEnv): Config | undefined {
   const appId = env.FEISHU_APP_ID?.trim(), appSecret = env.FEISHU_APP_SECRET?.trim();
-  if (appId && appSecret) return {appId, appSecret};
+  const signingKey = env.FEISHU_MEETING_SIGNING_KEY?.trim();
+  if (appId && appSecret) return {appId, appSecret, ...(signingKey && { signingKey })};
 }
 
 function stableUuid(parts: string[]) {
@@ -88,16 +74,6 @@ function entryIndex(delta: FeishuMeetingDelta) {
   return delta.entries.map(entry => entry.id).join('\n');
 }
 
-function readDelta(row: z.infer<typeof rowSchema>, meeting: ReturnType<typeof identity>) {
-  if (textField(row, field.kind) !== deltaKind) throw invalidRow();
-  let data: unknown;
-  try { data = JSON.parse(textField(row, field.data)); } catch { throw invalidRow(); }
-  const parsed = feishuDelta.safeParse(data);
-  if (!parsed.success || parsed.data.meetingId !== meeting.meetingId || parsed.data.baseHash !== meeting.baseHash
-    || textField(row, field.id) !== entryIndex(parsed.data)) throw invalidRow();
-  return parsed.data;
-}
-
 const condition = (field_name: string, value: string, operator = 'is') => ({field_name, operator, value:[value]});
 type Condition = ReturnType<typeof condition>;
 
@@ -105,7 +81,20 @@ export class FeishuStore {
   private token?: {value: string; until: number};
   private refreshing?: Promise<string>;
 
-  constructor(private readonly config: Config, private readonly send: typeof fetch = fetch) {}
+  constructor(private readonly config: Config, private readonly send: typeof fetch = fetch,
+    private readonly registeredGrant?: (source: FeishuMeetingSource) => Promise<string | undefined>) {}
+
+  private async readDelta(row: z.infer<typeof rowSchema>, meeting: ReturnType<typeof identity>) {
+    try {
+      if (textField(row, field.kind) === deltaKind) {
+        const data: unknown = JSON.parse(textField(row, field.data));
+        const saved = await meetingAuthority('feishu', this.config.signingKey ?? this.config.appSecret).inspect(data, meeting);
+        const index = new Set((emptyCell(row.fields[field.id]) ? '' : textField(row, field.id)).split('\n'));
+        return checkArchiveIndex(saved, index);
+      }
+    } catch { /* Skip only this unreadable carrier row. */ }
+    return emptyMeetingDelta(meeting);
+  }
 
   private tableUrl(source: FeishuMeetingSource, resource: 'fields' | 'records') {
     return 'https://open.feishu.cn/open-apis/bitable/v1/apps/' + encodeURIComponent(source.baseToken)
@@ -167,7 +156,7 @@ export class FeishuStore {
     return {rows:parsed.data.items ?? [], nextCursor:parsed.data.has_more ? parsed.data.page_token! : null};
   }
 
-  private async authorize(source: FeishuMeetingSource, privateMeeting = false) {
+  private async authorize(source: FeishuMeetingSource, privateMeeting = false, journal?: FeishuInitializationJournal) {
     // The app token can see many unrelated documents. Only fetch the exact grant
     // markers, without selecting content fields, before touching meeting entries.
     const grants: string[] = [];
@@ -178,7 +167,12 @@ export class FeishuStore {
     if (source.invite) grants.push(grantDigest(source.invite.toLowerCase()));
     const {rows} = await this.search(source, [condition(field.kind, grantKind)], [field.kind, field.id], undefined,
       grants.map(value => condition(field.id, value)));
-    if (!rows.some(row => textField(row, field.kind) === grantKind && grants.includes(textField(row, field.id)))) throw forbidden();
+    const pinned = journal ? journal.grant : await this.registeredGrant?.(source);
+    if (!rows.some(row => {
+      const grant = textField(row, field.id);
+      return textField(row, field.kind) === grantKind && grants.includes(grant)
+        && (!pinned || pinned === grantDigest(FEISHU_MEETING_PUBLIC_GRANT) || grantDigest(grant) === pinned);
+    })) throw forbidden();
   }
 
   async open(source: FeishuMeetingSource, author: Author): Promise<FeishuMeetingIdentity> {
@@ -232,14 +226,14 @@ export class FeishuStore {
   async openOrInitialize(source: FeishuMeetingSource, author: Author, journal: FeishuInitializationJournal, privateMeeting = false) {
     const participant = {...identity(source), ...speaker(author)};
     if (journal.phase === 'completed') {
-      await this.authorize(source, privateMeeting);
+      await this.authorize(source, privateMeeting, journal);
       return participant;
     }
     // A previously configured app may have record access without the new field
     // scopes. Honor an existing invitation, but never bootstrap with that scope.
     const fields = await this.listFields(source).catch(async error => {
       if (!(error instanceof DomainError) || error.code !== 'FEISHU_DOCUMENT_ACCESS_REQUIRED') throw error;
-      try { await this.authorize(source, privateMeeting); }
+      try { await this.authorize(source, privateMeeting, journal); }
       catch (cause) {
         if (cause instanceof DomainError && cause.code === 'FEISHU_INVITE_REQUIRED') throw error;
         throw cause;
@@ -250,7 +244,7 @@ export class FeishuStore {
     if (!fields.size) throw upstreamFailure();
     if (reservedFields.every(name => fields.get(name) === 1)) {
       try {
-        await this.authorize(source, privateMeeting);
+        await this.authorize(source, privateMeeting, journal);
         await journal.complete();
         return participant;
       } catch (error) {
@@ -293,7 +287,7 @@ export class FeishuStore {
     }
     if (!pendingId) throw forbidden();
     await this.call(new URL(this.tableUrl(source, 'records') + '/' + pendingId), {fields:{[field.kind]:grantKind, [field.id]:grant}}, 'PUT');
-    await this.authorize(source, privateMeeting);
+    await this.authorize(source, privateMeeting, journal);
     await journal.complete();
     return participant;
   }
@@ -302,7 +296,8 @@ export class FeishuStore {
     await this.authorize(source);
     const {rows, nextCursor} = await this.search(source, [condition(field.kind, deltaKind)], Object.values(field), cursor);
     const meeting = identity(source);
-    return {deltas:rows.map(row => readDelta(row, meeting)), nextCursor};
+    const deltas = await Promise.all(rows.map(row => this.readDelta(row, meeting)));
+    return {deltas:deltas.filter(d => d.entries.length || d.modified?.length), nextCursor};
   }
 
   /** Check conflicts and external text references even when another participant submitted them. */
@@ -321,7 +316,9 @@ export class FeishuStore {
       do {
         const page = await this.search(source, [condition(field.kind, deltaKind)], Object.values(field), cursor, contains);
         for (const row of page.rows) {
-          for (const prior of readDelta(row, meeting).entries) {
+          const saved = await this.readDelta(row, meeting);
+          if (saved.modified?.some(e => incoming.has(e.id))) throw new DomainError('此编号的发言已被修改。', 409);
+          for (const prior of saved.entries) {
             if (incoming.has(prior.id)) throw new DomainError('已有同一编号的会议发言，请重新读取会议。', 409);
             if (prior.type === 'text') textIds.add(prior.id);
           }
@@ -343,10 +340,10 @@ export class FeishuStore {
       throw new DomainError('会议编号或起始内容与当前飞书数据表不符。', 409);
     if (delta.entries.some(entry => entry.speakerId !== participant.speakerId || entry.speaker !== participant.speaker))
       throw new DomainError('当前公论账号与发言署名不符，请重新打开会议。', 409);
-    const content = JSON.stringify(delta);
-    if (content.length > FEISHU_MEETING_CELL_LIMIT) throw new DomainError('单次发言和回复超过飞书会议记录的长度上限。', 413);
     return serialize(async () => {
       await this.authorize(source);
+      const content = JSON.stringify(await meetingAuthority('feishu', this.config.signingKey ?? this.config.appSecret).seal(delta));
+      if (content.length > FEISHU_MEETING_CELL_LIMIT) throw new DomainError('单次发言和回复超过飞书会议记录的长度上限。', 413);
       return this.save(source, delta, content);
     });
   }
@@ -354,9 +351,10 @@ export class FeishuStore {
   private async save(source: FeishuMeetingSource, delta: FeishuMeetingDelta, content: string) {
     const meeting = identity(source);
     const firstId = delta.entries[0].id;
-    const verify = (row: z.infer<typeof rowSchema>) => {
-      const saved = readDelta(row, meeting);
-      if (JSON.stringify(saved) !== content) throw new DomainError('同一会议发言编号已用于其他内容。', 409);
+    const verify = async (row: z.infer<typeof rowSchema>) => {
+      const saved = await this.readDelta(row, meeting);
+      if (saved.modified?.length || JSON.stringify(saved.entries) !== JSON.stringify(delta.entries) || textField(row, field.id) !== entryIndex(delta))
+        throw new DomainError('同一会议发言编号已用于其他内容。', 409);
       return saved;
     };
     const findPrior = async () => {

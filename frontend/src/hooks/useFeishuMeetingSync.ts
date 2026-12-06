@@ -4,7 +4,7 @@ import { getExportCacheReference } from '../utils/exportViewerCache';
 import { FEISHU_ACCESS_CHANGED, FEISHU_ACCESS_DENIED, feishuAccountArchiveId, feishuSourceFromArchiveId, getFeishuInvite } from '../utils/feishuMeetingSource';
 import { appendConfirmedFeishuDelta, readFeishuMeetingDelta, type FeishuMeetingDelta } from '../utils/feishuMeetingTransport';
 import { hasPendingGitDeltas, settlePendingGitDeltas } from '../utils/gitMeetingRetry';
-import { exportMeetingDelta, importMeetingDelta, type MeetingEditConfirmation } from '../utils/meetingExchange';
+import { exportMeetingDelta, reconcileMeetingRecords, type MeetingEditConfirmation } from '../utils/meetingExchange';
 import { publishCloudMeetingDelta } from '../utils/publishCloudMeetingDelta';
 import { isFeishuSetupRequired } from '../utils/feishuSetup';
 
@@ -74,10 +74,11 @@ export function useFeishuMeetingSync(data: ExportData, onSave: Save, accountName
       reading = true;
       try {
         checkAccess();
+        const started = latest.current.data;
         const delta = await readFeishuMeetingDelta(table, invite, base, signal);
         checkAccess();
         const current = latest.current;
-        const merged = await importMeetingDelta(current.data, delta);
+        const merged = reconcileMeetingRecords(current.data, delta, started);
         checkAccess();
         if (merged.added) await current.onSave(merged.data, current.data);
         checkAccess();

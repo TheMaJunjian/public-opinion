@@ -1,4 +1,6 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
+import 'fake-indexeddb/auto';
+import { signDeviceBatch } from '../utils/meetingDevice';
 import { createGitMeetingCommentRoom, GitMeetingComments, gitMeetingCommentDocument, gitMeetingCommentSource, gitMeetingIssueUrl } from '../utils/gitMeetingComments';
 import { emptyMeetingIdentity, importMeetingDelta } from '../utils/meetingExchange';
 import { type GitMeetingDelta } from '../utils/gitMeetingTransport';
@@ -15,14 +17,20 @@ const date = '2026-11-27T01:00:00.000Z';
 const meta = { meetingId, title: '测试讨论', createdAt: date };
 const issue = { number: 7, author_association: 'OWNER', body: issueMarker + JSON.stringify(meta) };
 const basic = { speakerId: 'local:user:7242c665-9cab-405f-9958-46418537fe9e', speaker: '成员', at: date };
-const first = { ...basic, type: 'text' as const, id: 'local:5532a0d8-f60b-4d39-a9b5-be1f569c8750', text: '一楼' };
-const second = { ...basic, type: 'text' as const, id: 'local:9371bcae-02bf-4560-87f3-3960879f66fc', text: '雷电回复' };
-const reply = { ...basic, type: 'reply' as const, id: 'local:99298933-b9f7-4279-98df-1270ad9232d3', source: second.id, targets: [first.id] };
+let first = { ...basic, type: 'text' as const, id: 'local:5532a0d8-f60b-4d39-a9b5-be1f569c8750', text: '一楼' };
+let second = { ...basic, type: 'text' as const, id: 'local:9371bcae-02bf-4560-87f3-3960879f66fc', text: '雷电回复' };
+let reply = { ...basic, type: 'reply' as const, id: 'local:99298933-b9f7-4279-98df-1270ad9232d3', source: second.id, targets: [first.id] };
+let signed: GitMeetingDelta;
+beforeAll(async () => {
+  signed = await signDeviceBatch(await batch([first, second, reply]), issueUrl);
+  [first, second, reply] = signed.entries as [typeof first, typeof second, typeof reply];
+});
 const json = (body: unknown, status = 200, headers?: HeadersInit) => new Response(JSON.stringify(body), { status, headers });
 
 async function batch(entries: GitMeetingDelta['entries']): Promise<GitMeetingDelta> {
   const { baseHash } = await emptyMeetingIdentity(meetingId);
-  return { format: 'gonglun-meeting-delta', version: 1, meetingId, baseHash, entries };
+  return { format: 'gonglun-meeting-delta', version: 1, meetingId, baseHash, entries,
+    ...(signed && { receipts: signed.receipts!.filter(r => entries.some(e => e.id === r.id)) }) };
 }
 
 function network() {
@@ -38,7 +46,14 @@ const connection = (nodes: unknown[], endCursor: string | null, hasNextPage = fa
   json({ data: { repository: { issue: { comments: { nodes, pageInfo: { endCursor, hasNextPage } } } } } });
 const restItem = (id: number, body: string, at = date) =>
   ({ id, body, created_at: at, updated_at: at, author_association: 'MEMBER' });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
+
+it('recognizes a replaced Issue header from the shared invitation on a new device', async () => {
+  const shared = gitMeetingCommentSource(gitMeetingIssueUrl(source, meetingId));
+  expect(shared.expectedMeetingId).toBe(meetingId);
+  network().mockResolvedValueOnce(json({ ...issue, body: issueMarker + JSON.stringify({ ...meta, meetingId: crypto.randomUUID() }) }));
+  await expect(new GitMeetingComments(shared, '').open(signal)).rejects.toThrow('无法识别这场讨论');
+});
 
 it('creates a fresh room with only the Issue request and reconstructs the same discussion from its shared URL', async () => {
   const mock = network().mockImplementationOnce(async (_, init) => {
@@ -146,9 +161,10 @@ it('ignores hand-written, malformed, edited, outsider and wrong-room comments wi
   const good = graphNode(bodyFor(delta));
   network().mockResolvedValueOnce(connection([graphNode('普通评论'), graphNode(commentMarker + '{'),
     graphNode(bodyFor({ ...delta, meetingId: 'other' })), graphNode(bodyFor({ ...delta, entries: [{ ...first, text: '' }] })),
-    { ...good, authorAssociation: 'NONE' }, { ...good, lastEditedAt: date }, good], 'end'));
+    graphNode(bodyFor({ ...delta, receipts: undefined })), { ...good, authorAssociation: 'NONE' }, { ...good, lastEditedAt: date }, good], 'end'));
   const read = await new GitMeetingComments(source, 'read').readSince({ id: meetingId, baseHash: delta.baseHash }, {}, signal);
   expect(read.delta.entries).toEqual([first]);
+  expect(read.delta.modified).toMatchObject([{ id: first.id, currentText: '' }]);
 });
 
 it('never uses a different room’s cursor and can recover an invalidated cursor once', async () => {
@@ -166,11 +182,11 @@ it('preserves a rate-limit retry time, rejects partial pages and reports changed
   const meeting = await emptyMeetingIdentity(meetingId);
   network().mockResolvedValueOnce(json({ errors: [{ type: 'RATE_LIMITED' }], data: {} }))
     .mockResolvedValueOnce(connection([], null, true))
-    .mockResolvedValueOnce(connection([graphNode(bodyFor(await batch([first, { ...first, text: '冲突' }])))], 'end'));
+    .mockResolvedValueOnce(connection([graphNode(bodyFor(await batch([{ ...first, text: '冲突' }])))], 'end'));
   const api = new GitMeetingComments(source, 'token');
   await expect(api.readSince(meeting, undefined, signal)).rejects.toMatchObject({ status: 403, retryAt: expect.any(Number) });
   await expect(api.readSince(meeting, undefined, signal)).rejects.toThrow('新的评论游标');
-  await expect(api.readSince(meeting, undefined, signal)).rejects.toThrow('不同内容');
+  expect((await api.readSince(meeting, undefined, signal)).delta.modified).toMatchObject([{ id: first.id, currentText: '冲突' }]);
 });
 
 it('uses paginated anonymous REST with a one-second overlap and disambiguates simultaneous comments by ID', async () => {

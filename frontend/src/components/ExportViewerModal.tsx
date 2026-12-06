@@ -241,6 +241,14 @@ export default function ExportViewerModal({ open, onClose }: Props) {
             <GitMeetingChooser onOpen={openMeeting} disabled={opening || processing} />
           </section>
           <button type="button" className="viewer-source-action" onClick={() => requestCloudMeetingLogout()}>退出云端讨论并清除本机登录状态</button>
+          <section className="viewer-source" aria-labelledby="viewer-mail-heading">
+            <h3 id="viewer-mail-heading">邮箱存储</h3>
+            <p>用邮箱保存发言，并在自己的公论收取邀请、回复和历史记录。</p>
+            <button type="button" style={dialogStyles.button} disabled={opening || processing}
+              onClick={() => { onClose(); navigate('/mail'); }}>创建邮箱讨论</button>
+            <button type="button" style={dialogStyles.button} disabled={opening || processing}
+              onClick={() => { onClose(); navigate('/mail/inbox'); }}>我的邮箱邀请</button>
+          </section>
           <section className="viewer-source" aria-labelledby="viewer-folder-heading">
             <h3 id="viewer-folder-heading">共享文件夹</h3>
             <p>选择大家都能读写的文件夹，在其中创建或加入会议。</p>

@@ -5,23 +5,24 @@ import { parseEntry, type exportMeetingDelta, type MeetingEditConfirmation } fro
 type MeetingDelta = Awaited<ReturnType<typeof exportMeetingDelta>>;
 
 export async function publishCloudMeetingDelta(requested: MeetingDelta, options: {
-  provider: 'WPS' | 'GitHub' | '飞书';
+  provider: 'WPS' | 'GitHub' | '飞书' | '邮箱';
   archiveKey: string;
   signal: AbortSignal;
   append: (delta: MeetingDelta) => Promise<void>;
-  readForRetry: (prior: MeetingDelta) => Promise<MeetingDelta['entries']>;
+  prepare?: (delta: MeetingDelta) => Promise<MeetingDelta>;
+  readForRetry?: (prior: MeetingDelta) => Promise<MeetingDelta['entries']>;
 }): Promise<MeetingEditConfirmation> {
   const key = await gitMeetingPendingKey(options.archiveKey, requested);
   options.signal.throwIfAborted();
   const prior = loadPendingGitDelta(key, requested);
-  const delta = prior ?? requested;
-  const receipt = { original: prior, saved: () => forgetPendingGitDelta(key, delta) };
-  if (prior) {
+  const delta = options.prepare ? await options.prepare(prior ?? requested) : prior ?? requested;
+  const receipt = { original: options.prepare ? { ...requested, entries: delta.entries } : prior, saved: () => forgetPendingGitDelta(key, delta) };
+  if (prior && options.readForRetry) {
     // A lost acknowledgement can hide a successful write. Match immutable IDs
     // and content before deciding whether to append the original batch again.
-    const seen = new Map((await options.readForRetry(prior)).map(row => [row.id, row]));
+    const seen = new Map((await options.readForRetry(delta)).map(row => [row.id, row]));
     let missing = false;
-    for (const entry of prior.entries) {
+    for (const entry of delta.entries) {
       const old = seen.get(entry.id);
       if (!old) missing = true;
       else if (JSON.stringify(parseEntry(old)) !== JSON.stringify(parseEntry(entry))) {

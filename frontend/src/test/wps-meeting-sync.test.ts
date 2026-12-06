@@ -1,4 +1,6 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import 'fake-indexeddb/auto';
+import { signDeviceBatch } from '../utils/meetingDevice';
 import { useCallback, useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ExportData } from '../api/client';
@@ -78,7 +80,7 @@ function sharedTable(initial: Delta[] = []) {
   Object.defineProperty(range, 'Count', { get: countRows });
   const view = { Id: 'discussion-view', RecordRange: range, Records: { Item: (i: number) => ({ Id: rows[i - 1].id }) } };
   getSdk.mockReturnValue({ config: () => ({ ready: async () => {}, destroy: () => {}, Application: { ActiveView: view } }) });
-  return { writes, countRows, readBack };
+  return { writes, countRows, readBack, rows };
 }
 
 function mountParticipant(initial: ExportData) {
@@ -93,31 +95,33 @@ function mountParticipant(initial: ExportData) {
 it('merges remote WPS records once and sends a local reply without republishing its parent', async () => {
   const start = await openRoom();
   const original = await speak(start, '甲', '先看这段材料');
-  const remote = await exportMeetingDelta(original.data);
+  const remote = await signDeviceBatch(await exportMeetingDelta(original.data), 'wps:discussion-view');
+  const parentId = remote.entries[0].id;
   const table = sharedTable([remote, remote]);
   const participant = mountParticipant(start);
 
-  await waitFor(() => expect(participant.result.current.data.messages.map(m => m.id)).toEqual([original.id]));
+  await waitFor(() => expect(participant.result.current.data.messages.map(m => m.id)).toEqual([parentId]));
   expect(table.writes).toHaveLength(0);
   const before = participant.result.current.data;
-  const reply = await act(async () => speak(before, '乙', '看过了，这是我的回复', original.id, async next => {
+  const reply = await act(async () => speak(before, '乙', '看过了，这是我的回复', parentId, async next => {
     await confirmWpsMeetingEdit(next, before);
     await participant.result.current.save(next);
   }));
   await waitFor(() => expect(table.writes.length).toBeGreaterThan(0));
   const exported = await exportMeetingDelta(reply.data);
-  const newEntries = exported.entries.filter(entry => entry.id !== original.id);
+  const newEntries = exported.entries.filter(entry => entry.id !== parentId);
   expect(newEntries).toHaveLength(2);
-  expect(table.writes.flatMap(delta => delta.entries)).toEqual(expect.arrayContaining(newEntries));
+  expect(table.writes[0].receipts!.map(r => r.nonce)).toEqual(newEntries.map(e => e.id));
+  const replyId = table.writes[0].entries[0].id;
   expect(table.writes.flatMap(delta => delta.entries)).toHaveLength(2);
 
   participant.unmount();
   const other = mountParticipant(start);
   await waitFor(() => expect(other.result.current.data.relations).toEqual([
-    expect.objectContaining({ relationType: 'REPLY', sourceMessageId: reply.id,
-      targetRefs: [expect.objectContaining({ messageId: original.id })] }),
+    expect.objectContaining({ relationType: 'REPLY', sourceMessageId: replyId,
+      targetRefs: [expect.objectContaining({ messageId: parentId })] }),
   ]));
-  expect(other.result.current.data.messages.find(m => m.id === reply.id)).toMatchObject({ author: '乙', content: '看过了，这是我的回复' });
+  expect(other.result.current.data.messages.find(m => m.id === replyId)).toMatchObject({ author: '乙', content: '看过了，这是我的回复' });
   const writes = table.writes.length;
   const reads = table.countRows.mock.calls.length;
   act(() => { window.dispatchEvent(new Event('focus')); });
@@ -141,12 +145,31 @@ it('keeps independently authored concurrent writes and does not publish unrelate
   participant.unmount();
   const fresh = mountParticipant(start);
   act(() => { window.dispatchEvent(new Event('online')); });
-  const bothIds = [left.id, right.id].sort();
+  expect(table.writes.flatMap(d => d.receipts!.map(r => r.nonce)).sort()).toEqual([left.id, right.id].sort());
+  const bothIds = table.writes.flatMap(d => d.entries.map(e => e.id)).sort();
   await waitFor(() => {
     expect(fresh.result.current.data.messages.map(m => m.id).sort()).toEqual(bothIds);
   });
   expect(table.writes.flatMap(delta => delta.entries).map(entry => entry.id).sort()).toEqual(bothIds);
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it('rechecks a previously read row on demand and preserves signed neighbors in the same cell', async () => {
+  const start = await openRoom();
+  const first = await speak(start, '甲', '被修改前');
+  const both = await speak(first.data, '乙', '其他正常发言');
+  const signed = await signDeviceBatch(await exportMeetingDelta(both.data), 'wps:discussion-view');
+  const table = sharedTable([signed]), participant = mountParticipant(start);
+  await waitFor(() => expect(participant.result.current.data.messages).toHaveLength(2));
+  const edited = structuredClone(signed);
+  Object.assign(edited.entries[0], { text: '改后的内容' });
+  table.rows[0].value = JSON.stringify(edited);
+  act(() => participant.result.current.status?.syncNow());
+  await waitFor(() => expect(participant.result.current.data.messages.map(r => r.content)).toContain('发言已被修改'));
+  expect(participant.result.current.data.messages.map(r => r.content)).toContain('其他正常发言');
+  table.rows[0].value = '{';
+  act(() => participant.result.current.status?.syncNow());
+  await waitFor(() => expect(participant.result.current.status?.message).toContain('无法识别这场讨论'));
 });
 
 it('keeps a rejected WPS write out of the local discussion', async () => {

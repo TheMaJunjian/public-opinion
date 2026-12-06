@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { ExportData } from '../api/client';
 import { getExportCacheReference } from '../utils/exportViewerCache';
-import { exportMeetingDelta, importMeetingDelta, type MeetingEditConfirmation } from '../utils/meetingExchange';
+import { exportMeetingDelta, reconcileMeetingRecords, type MeetingEditConfirmation } from '../utils/meetingExchange';
 import { publishCloudMeetingDelta } from '../utils/publishCloudMeetingDelta';
 import { openWpsMeetingTransport, type WpsMeetingCheckpoint, type WpsMeetingDelta, type WpsMeetingTransport } from '../utils/wpsMeetingTransport';
 
@@ -40,10 +40,11 @@ function loadProgress(key: string, data: ExportData): Progress | undefined {
   } catch { /* A missing or invalid local checkpoint can always be replayed. */ }
 }
 
-export function useWpsMeetingSync(data: ExportData, onSave: Save): Status | null {
+export function useWpsMeetingSync(data: ExportData, onSave: Save) {
   const url = configuredWpsMeetingUrl(data.meeting, getExportCacheReference(data));
   const meetingId = data.meeting?.id, baseHash = data.meeting?.baseHash;
   const latest = useRef({ data, onSave });
+  const syncNow = useRef<() => void>(() => {});
   const [report, setReport] = useState<Status | null>(null);
   useLayoutEffect(() => {
     latest.current = { data, onSave };
@@ -65,7 +66,7 @@ export function useWpsMeetingSync(data: ExportData, onSave: Save): Status | null
     let checkpoint = saved?.checkpoint;
     let opening: Promise<WpsMeetingTransport> | undefined;
     let transport: WpsMeetingTransport | undefined;
-    let reading = false, queued = false;
+    let reading = false, queued = false, lastAudit = 0, auditRequested = true;
     let timer: number | undefined;
     let serial = Promise.resolve();
     function withTransport<T>(work: (connection: WpsMeetingTransport) => Promise<T>): Promise<T> {
@@ -94,27 +95,37 @@ export function useWpsMeetingSync(data: ExportData, onSave: Save): Status | null
       reading = true;
       let delay = 2000;
       try {
+        const started = latest.current.data;
+        let full = auditRequested || !lastAudit || Date.now() - lastAudit > 60_000;
+        auditRequested = false;
         const result = await withTransport(async connection => {
           const entries: WpsMeetingDelta['entries'] = [];
-          let cursor = checkpoint;
+          const modified: NonNullable<WpsMeetingDelta['modified']> = [];
+          let occupied = false, recognized = false;
+          let cursor = full ? undefined : checkpoint;
           for (;;) {
             const page = await connection.readSince(cursor, signal);
-            if (page.reset) entries.length = 0;
-            for (const batch of page.batches) for (const entry of batch.delta.entries) entries.push(entry);
-            if (!page.hasMore) return { entries, progress: page.checkpoint };
+            if (page.reset) { full = true; entries.length = 0; modified.length = 0; occupied = false; recognized = false; }
+            occupied ||= page.occupied; recognized ||= page.recognized;
+            for (const { delta } of page.batches) { entries.push(...delta.entries); modified.push(...delta.modified ?? []); }
+            if (!page.hasMore) {
+              if (full && !recognized && (occupied || started.meetingIntegrity && started.messages.length))
+                throw new Error('无法识别这场讨论，请核对 WPS 表格中的讨论记录。');
+              return { entries, modified, progress: page.checkpoint };
+            }
             cursor = page.checkpoint;
           }
         });
         signal.throwIfAborted();
-        if (result.entries.length) {
+        if (full || result.entries.length || result.modified.length) {
           const source = latest.current;
-          const incoming = { format: 'gonglun-meeting-delta', version: 1, meetingId, baseHash, entries: result.entries };
-          const merged = await importMeetingDelta(source.data, incoming);
+          const merged = reconcileMeetingRecords(source.data, result, full ? started : undefined);
           signal.throwIfAborted();
           if (merged.added) await source.onSave(merged.data, source.data);
           signal.throwIfAborted();
           for (const entry of result.entries) ids.add(entry.id);
         }
+        if (full) lastAudit = Date.now();
         if (result.entries.length || JSON.stringify(checkpoint) !== JSON.stringify(result.progress)) {
           checkpoint = result.progress;
           try { sessionStorage.setItem(progressKey, JSON.stringify({ checkpoint, ids: [...ids] })); }
@@ -138,7 +149,7 @@ export function useWpsMeetingSync(data: ExportData, onSave: Save): Status | null
           if (!navigator.onLine) throw new Error('当前设备已离线，请联网后重新发送。');
           connection.assertWritable();
           const result = await publishCloudMeetingDelta(delta, {
-            provider: 'WPS', archiveKey: key, signal,
+            provider: 'WPS', archiveKey: key, signal, prepare: batch => connection.prepare(batch),
             readForRetry: prior => connection.readForRetry(prior, signal),
             append: batch => connection.append(batch, signal),
           });
@@ -153,12 +164,14 @@ export function useWpsMeetingSync(data: ExportData, onSave: Save): Status | null
       }
     };
     activeWriters.set(key, write);
+    syncNow.current = () => { auditRequested = true; void pull(); };
     setReport(connecting);
     window.addEventListener('focus', pull);
     window.addEventListener('online', pull);
     void pull();
     return () => {
       if (activeWriters.get(key) === write) activeWriters.delete(key);
+      syncNow.current = () => {};
       controller.abort();
       window.clearTimeout(timer);
       window.removeEventListener('focus', pull);
@@ -167,5 +180,5 @@ export function useWpsMeetingSync(data: ExportData, onSave: Save): Status | null
       mount.remove();
     };
   }, [url, meetingId, baseHash]);
-  return url === undefined ? null : report ?? connecting;
+  return url === undefined ? null : { ...(report ?? connecting), syncNow: () => syncNow.current() };
 }

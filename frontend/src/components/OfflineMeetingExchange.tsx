@@ -7,6 +7,8 @@ import { supportsDirectoryPicker } from '../utils/directoryPicker';
 import { useMeetingDirectorySync } from '../hooks/useMeetingDirectorySync';
 import { useWpsMeetingSync } from '../hooks/useWpsMeetingSync';
 import { useFeishuMeetingSync } from '../hooks/useFeishuMeetingSync';
+import { useMailMeetingSync } from '../hooks/useMailMeetingSync';
+import MailMeetingExchange from './MailMeetingExchange';
 import { feishuJoinLink } from '../utils/feishuMeetingSource';
 import { feishuDocumentHost } from '../utils/feishuDocumentAccess';
 import { useGitMeetingSync } from '../hooks/useGitMeetingSync';
@@ -18,11 +20,11 @@ import { dialogStyles } from './dialogStyles';
 import PromptModal from './PromptModal';
 import FeishuSetupDialog from './FeishuSetupDialog';
 
-function GitMeetingAccess({ git }: { git: NonNullable<ReturnType<typeof useGitMeetingSync>> }) {
+function GitMeetingAccess({ git, meetingId }: { git: NonNullable<ReturnType<typeof useGitMeetingSync>>; meetingId?: string }) {
   const [token, setToken] = useState('');
   const [notice, setNotice] = useState('');
   const { repository } = git.source;
-  const issueUrl = gitMeetingIssueUrl(git.source);
+  const issueUrl = gitMeetingIssueUrl(git.source, meetingId);
   const [access, setAccess] = useState<GitHubAccess>('public');
   const [connecting, setConnecting] = useState(false);
   const [authError, setAuthError] = useState('');
@@ -105,8 +107,9 @@ export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey
   const git = useGitMeetingSync(data, onSave);
   const wps = useWpsMeetingSync(data, onSave);
   const feishu = useFeishuMeetingSync(data, onSave, accountName);
-  const sync = useMeetingDirectorySync(data, onSave, viewerInstanceKey, !git && !wps && !feishu);
-  const report = feishu?.report ?? git?.report ?? wps ?? sync.report;
+  const mail = useMailMeetingSync(data,onSave);
+  const sync = useMeetingDirectorySync(data, onSave, viewerInstanceKey, !git && !wps && !feishu && !mail);
+  const report = mail?.report ?? feishu?.report ?? git?.report ?? wps ?? sync.report;
   const feishuLink = feishu && feishuJoinLink(feishu.source, feishu.invite, feishuDocumentHost(feishu.source));
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
   const [error, setError] = useState(''), [notice, setNotice] = useState('');
@@ -128,9 +131,9 @@ export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey
   };
   return <>
     <button ref={trigger} type="button" className="workbench-toolbar-action" style={dialogStyles.button}
-      aria-haspopup="dialog" aria-expanded={open} aria-label="会议交换" title={feishu?.report.message ?? git?.report?.message ?? wps?.message ?? (sync.directory ? `${sync.directory.name} · ${sync.report?.message ?? '等待同步'}` : undefined)}
-      onClick={() => { setNotice(''); setError(''); setOpen(true); }}>会议交换{(feishu || git || wps || sync.directory) && (report?.failed ? ' · 待同步' : ' · 自动')}</button>
-    <PromptModal open={open} title={feishu ? '飞书云文档同步' : git ? 'Git 仓库同步' : wps ? 'WPS 云文档同步' : '离线会议交换'} closeOnly confirmButtonRef={closeButton} onConfirm={close}
+      aria-haspopup="dialog" aria-expanded={open} aria-label="会议交换" title={mail?.report.message ?? feishu?.report.message ?? git?.report?.message ?? wps?.message ?? (sync.directory ? `${sync.directory.name} · ${sync.report?.message ?? '等待同步'}` : undefined)}
+      onClick={() => { setNotice(''); setError(''); setOpen(true); }}>{mail?.identity.owner ? '会议交换 · 邀请成员' : '会议交换'}{(mail || feishu || git || wps || sync.directory) && (report?.failed ? ' · 待同步' : mail?.report.waiting ? ' · 等待归档回信' : ' · 自动')}</button>
+    <PromptModal open={open} title={mail ? '邮箱讨论' : feishu ? '飞书云文档同步' : git ? 'Git 仓库同步' : wps ? 'WPS 云文档同步' : '离线会议交换'} closeOnly confirmButtonRef={closeButton} onConfirm={close}
       dialogProps={{ onKeyDown: event => {
         event.stopPropagation();
         if (event.key === 'Escape') { event.preventDefault(); close(); }
@@ -143,7 +146,14 @@ export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey
         }
       } }}
       message={<div style={{ display: 'grid', gap: 10, whiteSpace: 'normal' }}>
-        {feishu && feishuLink ? <>
+        {(mail || feishu || git || wps) && <small>请在公论内发言。需要改正时，回复原发言即可。</small>}
+        {mail ? <>
+          <small role={mail.report.failed ? 'alert' : 'status'}>{mail.report.message}</small>
+          {!!mail.report.delivery?.posts?.length && <ul>{mail.report.delivery.posts.map(post=><li key={post.id}>
+            {post.text} · {post.state==='failed' ? post.error : post.state==='sent' ? '等待归档端确认' : '待发送'}
+          </li>)}</ul>}
+          <MailMeetingExchange identity={mail.identity} syncNow={mail.syncNow} />
+        </> : feishu && feishuLink ? <>
           <p style={{ margin: 0 }}>发言和回复保存到飞书数据表 {feishu.source.tableId}，使用当前登录的公论账号署名。</p>
           <small role={feishu.report.failed ? 'alert' : 'status'}>{feishu.report.message}</small>
           <button type="button" style={dialogStyles.button} onClick={feishu.syncNow}>立即同步</button>
@@ -153,10 +163,11 @@ export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey
             await navigator.clipboard.writeText(feishuLink);
             return '已复制飞书讨论链接。';
           })}>复制讨论链接</button>
-        </> : git ? <GitMeetingAccess key={gitMeetingIssueUrl(git.source)} git={git} /> : <>
-        <p style={{ margin: 0 }}>{wps ? '发言和回复会同步到当前 WPS 云表。' : '会议文件交换本地文字和整条发言之间的回复。'}发言人使用自填署名，未经账号签名验证。收到文件的人可以阅读并转发其中的发言。</p>
+        </> : git ? <GitMeetingAccess key={gitMeetingIssueUrl(git.source)} git={git} meetingId={data.meeting?.id} /> : <>
+        <p style={{ margin: 0 }}>{wps ? '公论自动签名，发言和回复会同步到当前 WPS 云表。' : '会议文件交换本地文字和整条发言之间的回复。发言人使用自填署名。收到文件的人可以阅读并转发其中的发言。'}</p>
         {data.meeting ? <>
           <small>会议编号 {data.meeting.id}</small>
+          {wps && <button type="button" style={dialogStyles.button} onClick={wps.syncNow}>立即同步</button>}
           {!wps && (sync.directory ? <>
             <strong>自动同步 · {sync.directory.name}</strong>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>

@@ -172,7 +172,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
       // Feishu archive and account before any of its cached messages are displayed.
       if (routeCacheReference === undefined) {
         const reference = getExportCacheReference(source);
-        if (reference?.archiveId.startsWith('feishu-table:')) {
+        if (reference && /^(feishu-table|mail-meeting):/.test(reference.archiveId)) {
           if (!cancelled) navigateRef.current('/viewer', { replace: true, state: { viewerCacheRef: reference } });
           return;
         }
@@ -354,7 +354,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
   }, [preloadedData, loadedExport, viewerUser?.username, records.replace]);
 
   const meetingWrites = useRef(Promise.resolve());
-  const persistMeetingExport = useCallback((next: ExportData, expected: ExportData, localEdit = false) => {
+  const persistMeetingExport = useCallback((next: ExportData, expected: ExportData, localEdit = false, onArchivedText?: (id: string, text: string) => void) => {
     const viewer = activeViewer.current;
     const assertActive = () => {
       if (!viewer || viewer !== activeViewer.current || locationRef.current.key !== location.key)
@@ -371,7 +371,11 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
         await persistMeetingRevision(next, expected, active, localEdit, async (merged, baseline) => {
           assertActive();
           if (localEdit && !confirmedBy) {
-            if (getExportCacheReference(expected)?.archiveId.startsWith('feishu-table:')) {
+            if (getExportCacheReference(expected)?.archiveId.startsWith('mail-meeting:')) {
+              const { confirmMailMeetingEdit } = await import('../../hooks/useMailMeetingSync');
+              receipt = await confirmMailMeetingEdit(next, expected);
+              if (receipt) confirmedBy = '邮箱';
+            } else if (getExportCacheReference(expected)?.archiveId.startsWith('feishu-table:')) {
               const { confirmFeishuMeetingEdit } = await import('../../hooks/useFeishuMeetingSync');
               receipt = await confirmFeishuMeetingEdit(next, expected);
               if (receipt) confirmedBy = '飞书';
@@ -387,15 +391,25 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
             }
             assertActive();
           }
+          if (receipt && receipt.queued) {
+            // The durable mail outbox owns the draft until the archive returns it in history.
+            receipt.saved();
+            return;
+          }
           if (receipt && receipt.original) {
             const { importMeetingDelta } = await import('../../utils/meetingExchange');
             const original = await importMeetingDelta(baseline, receipt.original);
-            const speaker = confirmedBy === '飞书' ? receipt.original.entries[0].speaker : undefined;
+            const speaker = confirmedBy === '飞书' || confirmedBy === '邮箱' ? receipt.original.entries[0].speaker : undefined;
             merged = { ...original.data, view: speaker && merged.view ? { ...merged.view, username: speaker } : merged.view,
               viewerUsername: speaker ?? merged.viewerUsername };
           }
           await persistPreloadedExport(merged, undefined, baseline, assertActive);
-          if (receipt) receipt.saved();
+          if (receipt) {
+            receipt.saved();
+            if (onArchivedText) for (const entry of receipt.original?.entries ?? []) {
+              if (entry.type === 'text') onArchivedText(entry.id, entry.text);
+            }
+          }
         });
       } catch (error) {
         if (confirmedBy) throw new Error(`${confirmedBy} 已收到发言，本机未完成保存。请重新打开会议查看。`, { cause: error });
@@ -420,7 +434,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
             const names = [...new Set([...(preloadedData.users ?? []).map(user => user.username), ...preloadedData.messages.map(message => message.author)])]
               .filter(Boolean).sort((a, b) => a.localeCompare(b, 'zh-CN'));
             const savedUsername = localStorage.getItem(VIEWER_USERNAME_KEY);
-            const username = getExportCacheReference(preloadedData)?.archiveId.startsWith('feishu-table:') ? preloadedData.viewerUsername
+            const username = /^(feishu-table|mail-meeting):/.test(getExportCacheReference(preloadedData)?.archiveId ?? '') ? preloadedData.viewerUsername
               : preloadedData.view ? preloadedData.view.username
               : preloadedData.viewerUsername !== undefined ? preloadedData.viewerUsername
               : preloadedData.meeting ? null

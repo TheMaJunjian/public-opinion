@@ -20,7 +20,8 @@ export default function CloudMeetingLogout({ closeViewers }: { closeViewers: (re
   latestLocation.current = location;
   const inViewer = location.pathname === '/viewer';
   const cloudViewer = useCloudViewer(location.state);
-  const feishuEntry = useMatch('/feishu/*') !== null;
+  const mailEntry = useMatch('/mail/*') !== null;
+  const cloudEntry = useMatch('/feishu/*') !== null || mailEntry;
   const active = inViewer && cloudViewer;
   useLayoutEffect(() => {
     if (active) rememberLegacyInlineViewer(location.state, location.state?.viewerInstanceKey ?? location.key);
@@ -28,13 +29,13 @@ export default function CloudMeetingLogout({ closeViewers }: { closeViewers: (re
 
   const leaveViews = useCallback(() => {
     if (active) closeLegacyInlineViewer(location.state, location.state?.viewerInstanceKey ?? location.key);
-    const leaveCloudRoute = active || feishuEntry;
+    const leaveCloudRoute = active || cloudEntry;
     flushSync(() => {
       closeViewers(leaveCloudRoute);
       if (leaveCloudRoute) navigate('/', { replace: true, state: null });
     });
     clearPendingWpsDocument();
-  }, [active, feishuEntry, closeViewers, navigate, location.state, location.key]);
+  }, [active, cloudEntry, closeViewers, navigate, location.state, location.key]);
 
   const finishLegacyCleanup = useCallback((verifiedId?: string) => {
     // A logout can arrive while the old viewer is still loading its cache,
@@ -52,7 +53,7 @@ export default function CloudMeetingLogout({ closeViewers }: { closeViewers: (re
       if (busy.current) return;
       setIncludeGonglun(Boolean((event as CustomEvent).detail?.includeGonglun));
       const provider = cloudViewerProvider(inViewer ? location.state : undefined);
-      setWpsAccountAction(provider === 'wps' && !feishuEntry ? 'visit' : null);
+      setWpsAccountAction(provider === 'wps' && !cloudEntry ? 'visit' : null);
       setStage('confirm');
     };
     const receive = async () => {
@@ -84,7 +85,7 @@ export default function CloudMeetingLogout({ closeViewers }: { closeViewers: (re
       window.removeEventListener('storage', storage);
       window.removeEventListener('pageshow', receive);
     };
-  }, [inViewer, feishuEntry, location.state, leaveViews, finishLegacyCleanup]);
+  }, [inViewer, cloudEntry, location.state, leaveViews, finishLegacyCleanup]);
 
   async function signOut() {
     if (busy.current) return;
@@ -105,7 +106,9 @@ export default function CloudMeetingLogout({ closeViewers }: { closeViewers: (re
         Promise.resolve().then(() => localStorage.setItem(CLOUD_LOGOUT_KEY, stamp)),
         forgetLegacyWpsArchive(legacy).then(finishLegacyCleanup),
         forgetCloudMeetingArchives(),
+        import('../utils/meetingDevice').then(module => module.clearMeetingDevice()),
         signOutGitHubHostedAuth(),
+        import('../utils/mailMeeting').then(module => module.logoutMail()),
         includeGonglun && user ? logout() : Promise.resolve(),
       ]);
       const failed = results.find(result => result.status === 'rejected');

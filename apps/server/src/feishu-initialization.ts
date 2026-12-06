@@ -3,6 +3,12 @@ import type { FeishuMeetingSource } from '@gonglun/core';
 import type { Store } from './db.js';
 
 type Phase = 'preparing' | 'granting' | 'completed';
+const sourceHash = (source: FeishuMeetingSource) =>
+  createHash('sha256').update(JSON.stringify([source.baseToken, source.tableId])).digest('hex');
+export async function registeredFeishuGrant(store: Store, source: FeishuMeetingSource): Promise<string | undefined> {
+  const row = await store.db.prepare('SELECT grant_hash FROM feishu_meeting_initializations WHERE source_hash=$1').get(sourceHash(source));
+  return row?.grant_hash ?? undefined;
+}
 export interface FeishuInitializationJournal {
   readonly phase: 'new' | Phase;
   readonly grant?: string;
@@ -17,7 +23,7 @@ export interface FeishuInitializationJournal {
 export function withFeishuInitialization<T>(store: Store, source: FeishuMeetingSource,
   run: (journal: FeishuInitializationJournal) => Promise<T>) {
   const key = JSON.stringify([source.baseToken, source.tableId]);
-  const hash = createHash('sha256').update(key).digest('hex');
+  const hash = sourceHash(source);
   return store.db.withSessionLock('gonglun-feishu', key, async client => {
     const result = await client.query<{phase: Phase; grant_hash: string | null}>(
       'SELECT phase,grant_hash FROM feishu_meeting_initializations WHERE source_hash=$1', [hash]);

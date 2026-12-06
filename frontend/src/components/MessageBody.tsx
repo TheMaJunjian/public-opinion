@@ -1,6 +1,7 @@
 import {createContext,useContext,useEffect,useState,type ReactNode,type SyntheticEvent} from 'react';
 import type {ReviewContext} from '@gonglun/core';
 import type {DemoMessage} from '../utils/modelBridge';
+import { meetingNotice } from '../utils/meetingNotice';
 import {CoveredBodyContext,LocalReviewRecordsContext,MessageViewerContext,ModerationContext} from './ModerationContext';
 import './MessageBody.css';
 
@@ -26,6 +27,14 @@ export default function MessageBody({message,children}:{message:DemoMessage;chil
   },[covered,onCovered,message.id]);
   // Older canvases may still hand the renderer the signed vote's embedded text.
   if(!covered&&['review','review-appeal'].includes(message.relationType??''))return null;
+  const notice = !covered && meetingNotice(message);
+  if (notice && notice.state === 'missing') return <span>引用的发言无法验证</span>;
+  if (notice && notice.state === 'modified') return <details data-gesture-disabled="true" {...coverEvents} onClick={stopCardEvent}>
+    <summary>发言已被修改 · 查看</summary>
+    {notice.record.currentText !== undefined ? <><small>当前文字未经确认</small>
+      <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{notice.record.currentText}</div></>
+      : <small>当前记录没有可显示的文字。</small>}
+  </details>;
   const cover=<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
     <path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.8 5.3A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.1 3.7M6.1 6.1A20 20 0 0 0 2 12s4 7 10 7a12 12 0 0 0 5.9-1.9"/>
   </svg>;

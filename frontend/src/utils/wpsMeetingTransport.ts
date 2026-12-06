@@ -1,4 +1,5 @@
 import { MAX_MEETING_BYTES, type exportMeetingDelta } from './meetingExchange';
+import { readDeviceBatch, signDeviceBatch } from './meetingDevice';
 
 export type WpsMeetingDelta = Awaited<ReturnType<typeof exportMeetingDelta>>;
 type MaybePromise<T> = T | PromiseLike<T>;
@@ -29,6 +30,8 @@ export type WpsMeetingCheckpoint = {
   source: string; cursor: number; anchor: string | null; pendingRows: PendingRow[];
 };
 export type WpsMeetingRead = {
+  occupied: boolean;
+  recognized: boolean;
   batches: { row: number; delta: WpsMeetingDelta }[];
   checkpoint: WpsMeetingCheckpoint;
   reset: boolean;
@@ -94,12 +97,16 @@ function validCheckpoint(checkpoint: WpsMeetingCheckpoint, source: string, count
 
 export class WpsMeetingTransport {
   private closed = false;
+  private knownRecords = false;
   private queue: Promise<void> = Promise.resolve();
   // An uncertain write may already own a row. A retry may use only its original range.
   private readonly unfinished = new Map<string, WpsRange>();
 
   constructor(private readonly instance: WpsInstance, private readonly view: WpsView, private readonly source: string,
-    private readonly meetingId: string, private readonly baseHash: string, private readonly readonlyLink: boolean) {}
+    private readonly meetingId: string, private readonly baseHash: string, private readonly readonlyLink: boolean,
+    private readonly carrier = source) {}
+
+  prepare(delta: WpsMeetingDelta) { return signDeviceBatch(delta, this.carrier); }
 
   private active(signal?: AbortSignal) {
     signal?.throwIfAborted();
@@ -132,6 +139,7 @@ export class WpsMeetingTransport {
     // checkpoint by stable WPS ID, without rereading text from a completed row on idle rounds.
     const anchor = cursor === last ? saved?.anchor ?? null : await this.rowId(cursor, signal);
     const batches: WpsMeetingRead['batches'] = [];
+    let occupied = false, recognized = false;
     for (let offset = 0; offset < indexes.length; offset += rowsPerPage) {
       this.active(signal);
       const page = indexes.slice(offset, offset + rowsPerPage);
@@ -142,9 +150,15 @@ export class WpsMeetingTransport {
           const attempts = (pending.get(row)?.attempts ?? 0) + 1;
           pending.set(row, { row, attempts, retryAt: now + retryDelay(attempts) });
         } else {
+          occupied = true;
           pending.delete(row);
           const delta = typeof value === 'string' && parseDelta(value, this.meetingId, this.baseHash);
-          if (delta) batches.push({ row, delta });
+          if (delta) {
+            recognized = true;
+            this.knownRecords = true;
+            const checked = await readDeviceBatch(delta, { meetingId: this.meetingId, baseHash: this.baseHash }, this.carrier);
+            if (checked.entries.length || checked.modified?.length) batches.push({ row, delta: checked });
+          }
         }
       }
     }
@@ -155,12 +169,12 @@ export class WpsMeetingTransport {
       throw new Error('并发写入改变了 WPS 末行位置，请从上次进度重试。');
     }
     this.active(signal);
-    return { batches, checkpoint: { source: this.source, cursor, anchor, pendingRows: [...pending.values()] },
+    return { batches, occupied, recognized, checkpoint: { source: this.source, cursor, anchor, pendingRows: [...pending.values()] },
       reset, hasMore: count > cursor };
   }
 
   append(delta: WpsMeetingDelta, signal?: AbortSignal): Promise<void> {
-    const write = this.queue.then(() => this.write(delta, signal));
+    const write = this.queue.then(async () => this.write(await this.prepare(delta), signal));
     this.queue = write.catch(() => {});
     return write;
   }
@@ -198,6 +212,17 @@ export class WpsMeetingTransport {
     if (this.readonlyLink) throw new Error('该 WPS 链接为只读。');
   }
 
+  private async checkRoom(count: number, signal?: AbortSignal) {
+    let occupied = false;
+    for (let start = 1; start <= count; start += rowsPerPage) {
+      const rows = Array.from({ length: Math.min(rowsPerPage, count - start + 1) }, (_, i) => start + i);
+      const cells = selectColumn(await sdkResult(this.view.RecordRange(rows, [1]).Value, signal), rows.length);
+      if (cells.some(c => typeof c === 'string' && parseDelta(c, this.meetingId, this.baseHash))) return;
+      occupied ||= cells.some(c => c !== '' && c !== null && c !== undefined);
+    }
+    if (occupied || this.knownRecords) throw new Error('无法识别这场讨论，请核对 WPS 表格中的讨论记录。');
+  }
+
   private async write(delta: WpsMeetingDelta, signal?: AbortSignal) {
     this.active(signal);
     this.assertWritable();
@@ -215,6 +240,7 @@ export class WpsMeetingTransport {
       }
     } else {
       const count = checkedCount(await sdkResult(this.view.RecordRange.Count, signal));
+      await this.checkRoom(count, signal);
       this.active(signal);
       range = await sdkResult(this.view.RecordRange.Add(null, count || null, 1), signal);
       this.unfinished.set(text, range);
@@ -324,5 +350,5 @@ export async function openWpsMeetingTransport(options: OpenOptions): Promise<Wps
   const { meetingId, baseHash } = options;
   const { instance, view, viewId, url } = await openWpsMeetingView(options);
   const source = JSON.stringify([url.hostname, url.pathname, url.searchParams.get('sheet'), viewId, meetingId, baseHash]);
-  return new WpsMeetingTransport(instance, view, source, meetingId, baseHash, url.searchParams.has('readonly'));
+  return new WpsMeetingTransport(instance, view, source, meetingId, baseHash, url.searchParams.has('readonly'), 'wps:' + viewId);
 }

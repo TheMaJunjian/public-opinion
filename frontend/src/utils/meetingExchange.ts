@@ -1,12 +1,11 @@
-import { bindRoles, type Part } from '@gonglun/core';
+import { bindRoles, entryValue, type MeetingDelta, type MeetingEntry, type Part } from '@gonglun/core';
 import type { ExportData } from '../api/client';
 import { isNativeLocalMessage } from './nativeZhihuView';
+import { meetingNotice, type MeetingNotice } from './meetingNotice';
 
-type Common = { id: string; speakerId: string; speaker: string; at: string };
-type Entry = Common & ({ type: 'text'; text: string } | { type: 'reply'; source: string; targets: string[] });
+type Entry = MeetingEntry;
 type Row = ExportData['messages'][number];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const localId = (value: unknown, prefix: string) => typeof value === 'string' && value.startsWith(prefix) && uuid.test(value.slice(prefix.length));
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const keysAre = (row: Record<string, unknown>, keys: string[]) => Object.keys(row).every(key => keys.includes(key));
 const notShared = '会议文件只支持本地文字和针对整条发言的回复。请用新建的本地消息文件准备会议。';
@@ -14,20 +13,9 @@ const invalid = '会议增量格式或发言记录无效，未导入。';
 export const MAX_MEETING_BYTES = 32 * 1024 * 1024;
 
 export function parseEntry(input: unknown): Entry {
-  if (!isObject(input) || !localId(input.id, 'local:') || !localId(input.speakerId, 'local:user:')
-    || typeof input.speaker !== 'string' || !input.speaker.trim() || input.speaker.length > 200
-    || typeof input.at !== 'string' || !Number.isFinite(Date.parse(input.at)) || new Date(input.at).toISOString() !== input.at) throw new Error(invalid);
-  const common = { id: input.id as string, speakerId: input.speakerId as string, speaker: input.speaker, at: input.at };
-  const keys = ['id', 'speakerId', 'speaker', 'at', 'type'];
-  if (input.type === 'text' && keysAre(input, [...keys, 'text']) && typeof input.text === 'string' && input.text.trim()) {
-    return { ...common, type: 'text', text: input.text };
-  }
-  if (input.type === 'reply' && keysAre(input, [...keys, 'source', 'targets']) && localId(input.source, 'local:')
-    && Array.isArray(input.targets) && input.targets.length && input.targets.every(id => localId(id, 'local:'))
-    && new Set(input.targets).size === input.targets.length && !input.targets.includes(input.source)) {
-    return { ...common, type: 'reply', source: input.source as string, targets: [...input.targets] as string[] };
-  }
-  throw new Error(invalid);
+  const entry = entryValue(input);
+  if (!entry) throw new Error(invalid);
+  return entry;
 }
 
 function publicRow(row: object) {
@@ -42,7 +30,7 @@ function extractEntries(data: ExportData): Entry[] {
   const relations = new Map(data.relations.map(row => [row.id, row]));
   if (relations.size !== data.relations.length) throw new Error(invalid);
   for (const row of data.relations) publicRow(row);
-  const entries = data.messages.map(row => {
+  const entries = data.messages.filter(row => !(data.meetingIntegrity && meetingNotice(row))).map(row => {
     publicRow(row);
     if (!isNativeLocalMessage(row) || row.revision !== 1) throw new Error(notShared);
     const common = { id: row.id, speakerId: row.authorId, speaker: row.author, at: row.createdAt };
@@ -73,18 +61,18 @@ function extractEntries(data: ExportData): Entry[] {
     return parseEntry({ ...common, type: 'reply', source: whole(link.roles.source[0]), targets: link.roles.target.map(whole) });
   });
   if (relations.size) throw new Error(invalid);
-  validateCollection(entries);
+  validateCollection(entries, !!data.meetingIntegrity);
   return entries;
 }
 
-function validateCollection(entries: Entry[]) {
+function validateCollection(entries: Entry[], allowMissing = false) {
   const rows = new Map(entries.map(e => [e.id, e]));
   if (rows.size !== entries.length) throw new Error('会议发言编号重复。');
   const authors = new Map<string, string>();
   for (const e of entries) {
-    if (authors.has(e.speakerId) && authors.get(e.speakerId) !== e.speaker) throw new Error('同一发言人编号对应不同署名。');
+    if (!allowMissing && authors.has(e.speakerId) && authors.get(e.speakerId) !== e.speaker) throw new Error('同一发言人编号对应不同署名。');
     authors.set(e.speakerId, e.speaker);
-    if (e.type === 'reply' && [e.source, ...e.targets].some(id => rows.get(id)?.type !== 'text')) {
+    if (e.type === 'reply' && [e.source, ...e.targets].some(id => !(allowMissing && !rows.has(id)) && rows.get(id)?.type !== 'text')) {
       throw new Error('缺少回复引用的文字发言。请先导入含原发言的增量，再重新导入此文件。');
     }
   }
@@ -156,6 +144,10 @@ export async function createMeetingStart(source: ExportData): Promise<ExportData
 /** The viewer and the exchange must use the same replies, including when a manual file contains stale display fields. */
 export async function restoreMeetingDocument(data: ExportData, options: { startOnly?: boolean } = {}): Promise<ExportData> {
   const { m, base, entries } = await checkMeeting(data);
+  if (data.meetingIntegrity && !options.startOnly) {
+    const empty = { ...data, ...records(base), users: data.users };
+    return reconcileMeetingRecords(empty, { entries, modified: modifiedNotices(data) }).data;
+  }
   if (options.startOnly && entries.length !== base.length) throw new Error('所选文件含会后记录，请使用最初生成的会议起始文件。');
   const baseIds = new Set(m.baseIds);
   const ordered = entries.length === base.length ? base : [...base, ...entries.filter(entry => !baseIds.has(entry.id))];
@@ -166,13 +158,14 @@ export async function restoreMeetingDocument(data: ExportData, options: { startO
     meeting: { version: 1, id: m.id, baseHash: m.baseHash, baseIds: base.map(entry => entry.id) } };
 }
 
-export async function exportMeetingDelta(data: ExportData) {
+export async function exportMeetingDelta(data: ExportData): Promise<MeetingDelta> {
   const { m, entries } = await checkMeeting(data), ids = new Set(m.baseIds);
   return { format: 'gonglun-meeting-delta', version: 1, meetingId: m.id, baseHash: m.baseHash,
     entries: entries.filter(e => !ids.has(e.id)) };
 }
 
 export type MeetingEditConfirmation = {
+  queued?: boolean;
   original?: Awaited<ReturnType<typeof exportMeetingDelta>>;
   saved: () => void;
 };
@@ -188,6 +181,13 @@ export async function importMeetingDelta(data: ExportData, input: unknown) {
   if (!isObject(input) || input.format !== 'gonglun-meeting-delta' || input.version !== 1
     || !keysAre(input, ['format','version','meetingId','baseHash','entries']) || !Array.isArray(input.entries)) throw new Error(invalid);
   if (input.meetingId !== m.id || input.baseHash !== m.baseHash) throw new Error('会议编号或起始内容不匹配。');
+  if (data.meetingIntegrity) {
+    const parsed = input.entries.map(parseEntry);
+    const known = new Map(entries.map(e => [e.id, e]));
+    const conflicts = parsed.filter(e => known.has(e.id) && JSON.stringify(known.get(e.id)) !== JSON.stringify(e));
+    if (conflicts.length) throw new MeetingEntryConflict(conflicts.map(e => e.id));
+    return reconcileMeetingRecords(data, { entries: parsed });
+  }
   const byId = new Map(entries.map(e => [e.id, e])), before = byId.size;
   const incoming = new Map<string, Entry>();
   for (const item of input.entries) {
@@ -221,4 +221,77 @@ export async function importMeetingDelta(data: ExportData, input: unknown) {
     messages: normalized.messages.map(row => ({ ...(localMessages.get(row.id) ?? row), sequence: row.sequence })),
     relations: normalized.relations.map(row => ({ ...(localRelations.get(row.id) ?? row), sequence: (row as { sequence?: number }).sequence })),
   } };
+}
+
+function modifiedNotices(data: ExportData) {
+  return data.messages.flatMap(row => {
+    const n = meetingNotice(row);
+    return n?.state === 'modified' ? [n.record] : [];
+  });
+}
+
+/** Only carrier readers call this with verified records. Warnings are display parts and can never become outgoing speech. */
+export function reconcileMeetingRecords(data: ExportData, batch: Pick<MeetingDelta, 'entries' | 'modified'>,
+  snapshotOf?: ExportData) {
+  const baseIds = new Set(data.meeting!.baseIds);
+  const before = new Map(data.messages.map(row => [row.id, row]));
+  const scanned = snapshotOf && new Set(snapshotOf.messages.map(row => row.id));
+  const keep = (id: string) => baseIds.has(id) || (!!data.meetingIntegrity && !scanned?.has(id));
+  const original = extractEntries(data.meetingIntegrity ? data : { ...data, messages: data.messages.filter(r => baseIds.has(r.id)),
+    relations: data.relations.filter(r => baseIds.has(r.id)) });
+  const valid = new Map(original.filter(e => keep(e.id)).map(e => [e.id, e]));
+  const modified = new Map(modifiedNotices(data).filter(e => keep(e.id)).map(e => [e.id, e]));
+  const confirmed = new Set<string>();
+  for (const raw of batch.entries) {
+    const e = entryValue(raw);
+    if (e && !baseIds.has(e.id)) { valid.set(e.id, e); modified.delete(e.id); confirmed.add(e.id); }
+  }
+  for (const e of batch.modified ?? []) {
+    if (!baseIds.has(e.id) && !confirmed.has(e.id)) { valid.delete(e.id); modified.set(e.id, e); }
+  }
+  const missing = new Map<string, string>();
+  for (const e of valid.values()) {
+    if (e.type !== 'reply') continue;
+    const refs = [e.source, ...e.targets];
+    if (refs.some(id => valid.get(id)?.type === 'reply')) { valid.delete(e.id); continue; }
+    for (const id of refs) if (!valid.has(id) && !modified.has(id)) missing.set(id, e.at);
+  }
+  const notices = new Map<string, MeetingNotice>();
+  const display: MeetingEntry[] = [...valid.values()];
+  for (const e of modified.values()) {
+    notices.set(e.id, { state: 'modified', record: e });
+    display.push({ ...e, type: 'text', text: '发言已被修改' });
+  }
+  for (const [id, at] of missing) {
+    notices.set(id, { state: 'missing' });
+    display.push({ id, at, speaker: '公论', speakerId: 'local:user:00000000-0000-4000-a000-000000000000',
+      type: 'text', text: '引用的发言无法验证' });
+  }
+  display.sort((a,b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
+  const normalized = records(display);
+  for (const row of normalized.messages) {
+    const notice = notices.get(row.id);
+    if (notice) row.parts!.push({ type: 'data', id: 'meeting-integrity', value: notice });
+  }
+  const users = new Map(data.users?.map(u => [u.id, u]));
+  for (const u of normalized.users) if (!users.has(u.id)) users.set(u.id, u);
+  // Compare the projected content, including transitions which leave the row count unchanged.
+  const changed = !data.meetingIntegrity || before.size !== normalized.messages.length || normalized.messages.some(row => {
+    const old = before.get(row.id);
+    return !old || old.sequence !== row.sequence || old.authorId !== row.authorId || old.author !== row.author ||
+      old.createdAt !== row.createdAt || JSON.stringify(old.parts) !== JSON.stringify(row.parts);
+  });
+  return { added: changed ? Math.max(1, normalized.messages.length - before.size) : 0,
+    data: changed ? { ...data, ...normalized, users: [...users.values()], meetingIntegrity: 1 as const } : data };
+}
+
+export function rebaseMeetingProjection(baseline: ExportData, expected: ExportData, next: ExportData) {
+  const changed = new Set([...expected.messages, ...next.messages].map(r => r.id));
+  const prior = new Map(expected.messages.map(r => [r.id, r]));
+  for (const r of next.messages) if (JSON.stringify(prior.get(r.id)?.parts) === JSON.stringify(r.parts)) changed.delete(r.id);
+  const active = new Map(baseline.messages.map(r => [r.id, r]));
+  for (const id of changed) if (JSON.stringify(active.get(id)?.parts) !== JSON.stringify(prior.get(id)?.parts)) changed.delete(id);
+  return reconcileMeetingRecords(baseline, { entries: extractEntries(next).filter(e => changed.has(e.id)),
+    modified: modifiedNotices(next).filter(e => changed.has(e.id)) },
+    { ...expected, messages: expected.messages.filter(r => changed.has(r.id)) });
 }

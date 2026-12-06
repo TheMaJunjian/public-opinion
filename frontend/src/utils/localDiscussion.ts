@@ -2,6 +2,7 @@ import { bindRoles, replaceReference, resolveReference, reviewContextPart, revie
   type MembershipAction, type Part, type Reference } from '@gonglun/core';
 import type { ExportData, createMessage, createRelation } from '../api/client';
 import type { Message, Relation, User } from '../types';
+import { meetingNotice } from './meetingNotice';
 
 const containers = new Set(['CLASSIFY', 'SUMMARY', 'MERGE', 'ARRANGE']);
 const object = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -27,6 +28,7 @@ export class LocalDiscussion {
       users: [...source.users ?? []], stakes: source.stakes, tagCounts: structuredClone(source.tagCounts ?? {}),
       attentionUsers: structuredClone(source.attentionUsers ?? {}), viewerUsername: name,
       ...(source.meeting ? { meeting: source.meeting } : {}),
+      ...(source.meetingIntegrity && { meetingIntegrity: source.meetingIntegrity }),
       ...(source.view ? { view: { ...source.view, username: name } } : {}) };
     if (!this.data.users!.some(user => user.id === this.user.id)) this.data.users!.push(this.user);
     const sequence = new Map(source.messages.map(message => [message.id, message.sequence ?? 0]));
@@ -58,9 +60,12 @@ export class LocalDiscussion {
     return value;
   }
   private reference(ref: Reference) {
+    const target = this.data.messages.find(row => row.id === ref.messageId);
+    if (this.data.meetingIntegrity && target && meetingNotice(target))
+      throw new Error('这条发言无法验证，请选择已确认的发言进行回复。');
     const value = resolveReference(ref, (id, revision) => {
-      const row = this.message(id);
-      return revision === undefined || revision === row.revision ? row as unknown as CoreMessage : undefined;
+      const row = id === ref.messageId ? target : this.message(id);
+      return row && (revision === undefined || revision === row.revision) ? row as unknown as CoreMessage : undefined;
     });
     if (value === undefined) throw new Error('引用的消息、版本或片段已不存在，请重新选择');
     return structuredClone(ref);

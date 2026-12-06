@@ -9,6 +9,9 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import yaml from 'js-yaml';
+import 'fake-indexeddb/auto';
+import { tsImport } from 'tsx/esm/api';
+const { signDeviceBatch } = await tsImport('../frontend/src/utils/meetingDevice.ts', import.meta.url);
 
 const execute = promisify(execFile);
 const workflow = yaml.load(readFileSync(new URL('../frontend/public/gonglun-archive.yml', import.meta.url), 'utf8'));
@@ -19,10 +22,14 @@ const speaker = { speaker: '成员', speakerId: 'local:user:' + randomUUID(), at
 const post = text => ({ id: 'local:' + randomUUID(), ...speaker, type: 'text', text });
 const reply = (source, target) => ({ id: 'local:' + randomUUID(), ...speaker, type: 'reply', source: source.id, targets: [target.id] });
 const file = n => 'gonglun/discussion-' + n + '.jsonl';
-function comment({ meetingId }, entries, extra = {}) {
+const issued = new Map();
+async function comment({ meetingId, issue }, entries, extra = {}) {
   const baseHash = createHash('sha256').update(JSON.stringify([meetingId, []])).digest('hex');
+  const delta = { format: 'gonglun-meeting-delta', version: 1, meetingId, baseHash, entries };
+  const wire = issue && entries.every(e => e.id) ? await signDeviceBatch(delta, 'https://github.com/group/rooms/issues/' + issue) : delta;
+  for (const [i, receipt] of (wire.receipts ?? []).entries()) issued.set(receipt.nonce, wire.entries[i]);
   return { authorAssociation: 'MEMBER', lastEditedAt: null, body: '<!-- gonglun-git-entries-v1 -->\n' +
-    JSON.stringify({ format: 'gonglun-meeting-delta', version: 1, meetingId, baseHash, entries }), ...extra };
+    JSON.stringify(wire), ...extra };
 }
 
 async function fixture(t, files = {}) {
@@ -72,7 +79,7 @@ async function fixture(t, files = {}) {
   t.after(() => new Promise(resolve => server.close(resolve)));
   const api = 'http://127.0.0.1:' + server.address().port;
   function discussion(number) {
-    const issue = { metadata: room(), comments: [], association: 'OWNER' };
+    const issue = { metadata: { ...room(), issue: number }, comments: [], association: 'OWNER' };
     issues.set(number, issue);
     return issue;
   }
@@ -90,7 +97,7 @@ async function fixture(t, files = {}) {
 test('only relevant trusted issue events schedule work; manual runs can repair one selected issue', () => {
   assert.deepEqual(workflow.permissions, { issues: 'read', contents: 'write' });
   assert.deepEqual(workflow.on.issues.types, ['opened']);
-  assert.deepEqual(workflow.on.issue_comment.types, ['created']);
+  assert.deepEqual(workflow.on.issue_comment.types, ['created', 'edited', 'deleted']);
   assert.deepEqual(Object.keys(workflow.on.workflow_dispatch.inputs), ['issue']);
   for (const field of ['pull_request', 'issue.author_association', 'comment.author_association',
     'gonglun-git-entries-v1', 'gonglun-git-discussion-v1']) assert.ok(workflow.jobs.archive.if.includes(field));
@@ -98,7 +105,7 @@ test('only relevant trusted issue events schedule work; manual runs can repair o
   assert.doesNotMatch(script, /\$\{\{/);
 });
 
-test('creates the one-file archive, catches up multiple pages after an outage, resumes from its cursor and replays idempotently', async t => {
+test('rebuilds a signed archive across pages and drops edited records on replay', async t => {
   const { discussion, run, archive, git, queries } = await fixture(t);
   const issue = discussion(3);
   const { metadata, comments } = issue;
@@ -106,41 +113,42 @@ test('creates the one-file archive, catches up multiple pages after an outage, r
   await run(3, 'issues');
   assert.deepEqual(archive(3), [{ format: 'gonglun-git-meeting', version: 1, id: metadata.meetingId, title: metadata.title,
     createdAt, githubIssue: 3, commentCursor: null }]);
-  const submitted = comment(metadata, [first]);
+  const submitted = await comment(metadata, [first]);
   submitted.body = submitted.body.replace('\n', '\r\n');
-  comments.push(submitted, comment(metadata, [post('ignore outsider')], { authorAssociation: 'CONTRIBUTOR' }),
-    comment(metadata, [post('ignore edit')], { lastEditedAt: createdAt }), comment(room(), [post('unrelated meeting')]),
-    comment(metadata, [{}]), comment(metadata, [second, link, first]));
+  const edited = await comment(metadata, [post('original edit')], { lastEditedAt: createdAt });
+  edited.body = edited.body.replace('original edit', 'manual edit');
+  comments.push(submitted, await comment(metadata, [post('ignore outsider')], { authorAssociation: 'CONTRIBUTOR' }),
+    edited, await comment(room(), [post('unrelated meeting')]), await comment(metadata, [{}]), await comment(metadata, [second, link, first]));
   await run(3);
-  assert.deepEqual(archive(3).slice(1), [first, second, link]);
+  assert.deepEqual(archive(3).slice(1), [first, second, link].map(e => issued.get(e.id)));
   assert.equal(archive(3)[0].commentCursor, '6');
   assert.deepEqual(queries.slice(-3).map(q => q.after), [null, '2', '4']);
   const last = post('下一条');
-  comments.push(comment(metadata, [last]));
+  comments.push(await comment(metadata, [last]));
   await run(3);
   assert.equal(queries.at(-1).after, '6');
-  assert.deepEqual(archive(3).slice(1), [first, second, link, last]);
+  assert.deepEqual(archive(3).slice(1), [first, second, link, last].map(e => issued.get(e.id)));
   const head = git(['rev-parse', 'main']);
   await run(3, 'workflow_dispatch');
   assert.equal(git(['rev-parse', 'main']), head);
   assert.equal(git(['cat-file', 'blob', 'main:README.md']), 'Keep this file');
-  issue.invalidCursor = '7';
   const fresh = post('恢复后');
-  comments.push(comment(metadata, [fresh]));
+  comments[5].body = comments[5].body.replace(second.text, '手改后的正文');
+  comments.push(await comment(metadata, [fresh]));
   await run(3);
-  assert.deepEqual(archive(3).slice(1), [first, second, link, last, fresh]);
+  assert.deepEqual(archive(3).slice(1), [first, link, last, fresh].map(e => issued.get(e.id)));
 });
 
 test('overlapping archives from two rooms preserve both on the shared default branch', async t => {
   const { discussion, run, archive, remote } = await fixture(t);
   const a = discussion(4), b = discussion(5);
   const left = post('A'), right = post('B');
-  a.comments.push(comment(a.metadata, [left]));
-  b.comments.push(comment(b.metadata, [right]));
+  a.comments.push(await comment(a.metadata, [left]));
+  b.comments.push(await comment(b.metadata, [right]));
   writeFileSync(join(remote, 'hooks', 'pre-receive'), '#!/bin/sh\nsleep 1\n', { mode: 0o755 });
   await Promise.all([run(4), run(5)]);
-  assert.deepEqual(archive(4).slice(1), [left]);
-  assert.deepEqual(archive(5).slice(1), [right]);
+  assert.deepEqual(archive(4).slice(1), [issued.get(left.id)]);
+  assert.deepEqual(archive(5).slice(1), [issued.get(right.id)]);
 });
 
 test('refuses conflicting payloads and protects unrelated regular files, symlinks and refs', async t => {
@@ -149,16 +157,17 @@ test('refuses conflicting payloads and protects unrelated regular files, symlink
     [file(8)]: ['100644', JSON.stringify(damaged) + '\n\n'] });
   const first = post('first');
   const issue = discussion(4);
-  issue.comments.push(comment(issue.metadata, [first]));
+  issue.comments.push(await comment(issue.metadata, [first]));
+  await run(4);
+  issue.comments[0].body = issue.comments[0].body.replace('first', 'private modified message');
   await run(4);
   const head = git(['rev-parse', 'main']);
-  issue.comments.push(comment(issue.metadata, [{ ...first, text: 'private modified message' }]));
   discussion(5);
   discussion(6);
   discussion(7).association = 'NONE';
   discussion(8);
-  await assert.rejects(run(8), /empty record/);
-  const requests = [run(4), run(5), run(6), run(7), run(4, 'workflow_dispatch', 'refs/heads/other')];
+  await assert.rejects(run(8), /another discussion/);
+  const requests = [run(5), run(6), run(7), run(4, 'workflow_dispatch', 'refs/heads/other')];
   await Promise.all(requests.map(request => assert.rejects(request, error => {
     assert.doesNotMatch(error.stderr, /private/);
     return error.code === 1;

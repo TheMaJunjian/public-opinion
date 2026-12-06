@@ -1,8 +1,10 @@
 import type { ExportData } from '../api/client';
-import { emptyMeetingIdentity, MAX_MEETING_BYTES, parseEntry } from './meetingExchange';
+import { emptyMeetingIdentity, MAX_MEETING_BYTES } from './meetingExchange';
+import { readDeviceBatch, signDeviceBatch } from './meetingDevice';
+import type { ModifiedMeetingEntry } from '@gonglun/core';
 import { GitHubRequestError, githubRepositoryUrl, type GitMeetingDelta } from './gitMeetingTransport';
 
-export type GitMeetingCommentSource = { repository: string; issue: number };
+export type GitMeetingCommentSource = { repository: string; issue: number; expectedMeetingId?: string };
 export type GitMeetingCommentRoom = { id: string; baseHash: string; title: string; createdAt: string; path: string };
 type Meeting = Pick<GitMeetingCommentRoom, 'id' | 'baseHash'>;
 type Scope = { source: string; meetingId: string };
@@ -46,12 +48,15 @@ export function gitMeetingCommentSource(issueUrl: string): GitMeetingCommentSour
   if (url.origin !== 'https://github.com' || url.username || url.password || !match || !isNumber(Number(match[3]))) {
     throw new Error('请使用形如 https://github.com/组织名/仓库名/issues/1 的讨论链接。');
   }
-  return { repository: githubRepositoryUrl(match[1] + '/' + match[2]), issue: Number(match[3]) };
+  const expectedMeetingId = url.hash.startsWith('#gonglun-') ? url.hash.slice(9) : undefined;
+  if (expectedMeetingId !== undefined && !uuid.test(expectedMeetingId)) throw new Error('无法识别这场讨论，邀请中的讨论编号无效。');
+  return { repository: githubRepositoryUrl(match[1] + '/' + match[2]), issue: Number(match[3]),
+    ...(expectedMeetingId && { expectedMeetingId }) };
 }
 
-export function gitMeetingIssueUrl(source: GitMeetingCommentSource) {
+export function gitMeetingIssueUrl(source: GitMeetingCommentSource, invitationId?: string) {
   if (!isNumber(source.issue)) throw new Error('GitHub 讨论编号无效。');
-  return githubRepositoryUrl(source.repository) + '/issues/' + source.issue;
+  return githubRepositoryUrl(source.repository) + '/issues/' + source.issue + (invitationId ? '#gonglun-' + invitationId : '');
 }
 
 function apiUrl(repository: string) {
@@ -89,7 +94,7 @@ async function parseRoom(issue: Record<string, unknown>, number: number): Promis
   const data = markedJson(issue.body, issueMarker);
   if (!isObject(data) || typeof data.meetingId !== 'string' || !uuid.test(data.meetingId) || typeof data.title !== 'string' ||
       !data.title.trim() || data.title.length > 200 || !validDate(data.createdAt) || new Date(data.createdAt).toISOString() !== data.createdAt) {
-    throw new Error('此 Issue 缺少公论讨论信息，请检查链接。');
+    throw new Error('无法识别这场讨论，请检查 GitHub Issue 中的讨论信息。');
   }
   const { id, baseHash } = await emptyMeetingIdentity(data.meetingId);
   return { id, baseHash, title: data.title, createdAt: data.createdAt, path: 'gonglun/discussion-' + number + '.jsonl' };
@@ -130,14 +135,6 @@ export function gitMeetingCommentDocument(room: GitMeetingCommentRoom): ExportDa
     meeting: { version: 1, id: room.id, baseIds: [], baseHash: room.baseHash }, messages: [], relations: [], users: [] };
 }
 
-function commentEntries(meeting: Meeting, body: unknown) {
-  const data = markedJson(body, commentMarker);
-  if (!isObject(data) || data.format !== 'gonglun-meeting-delta' || data.version !== 1 || data.meetingId !== meeting.id ||
-    data.baseHash !== meeting.baseHash || !Array.isArray(data.entries) || !data.entries.length ||
-    Object.keys(data).some(key => !['format', 'version', 'meetingId', 'baseHash', 'entries'].includes(key))) return [];
-  try { return data.entries.map(parseEntry); } catch { return []; }
-}
-
 function restoreCursor(value: unknown, scope: Scope): Saved | undefined {
   if (!isObject(value) || value.source !== scope.source || value.meetingId !== scope.meetingId) return;
   if (value.mode !== 'rest' && value.mode !== 'graphql') return;
@@ -152,8 +149,8 @@ function restoreCursor(value: unknown, scope: Scope): Saved | undefined {
   return saved;
 }
 
-// REST's since matches updated_at. For append-only comments created_at is a
-// safe cutoff even mid-backfill, as editing an old comment cannot advance it.
+// REST includes edited comments by updated_at. Replay the boundary second and
+// retain every seen ID there so simultaneous updates do not hide new records.
 function markSeen(mark: Watermark, at: string, id: number) {
   if (mark.time === null || at > mark.time) {
     mark.time = at;
@@ -171,7 +168,7 @@ export class GitMeetingComments {
   private readonly issueApi: string;
   private readonly token: string;
   constructor(source: GitMeetingCommentSource, token: string) {
-    this.source = gitMeetingCommentSource(gitMeetingIssueUrl(source));
+    this.source = gitMeetingCommentSource(gitMeetingIssueUrl(source, source.expectedMeetingId));
     this.issueApi = apiUrl(this.source.repository) + '/issues/' + this.source.issue;
     this.token = token.trim();
   }
@@ -179,13 +176,23 @@ export class GitMeetingComments {
   async open(signal: AbortSignal) {
     const issue = await (await request(this.issueApi, this.token, signal)).json();
     if (!isObject(issue)) throw new Error('GitHub 返回的讨论无效。');
-    return parseRoom(issue, this.source.issue);
+    const room = await parseRoom(issue, this.source.issue);
+    if (this.source.expectedMeetingId && this.source.expectedMeetingId !== room.id)
+      throw new Error('无法识别这场讨论，Issue 中的编号与邀请不一致。');
+    const key = 'gonglun:git-room:' + gitMeetingIssueUrl(this.source);
+    const pinned = localStorage.getItem(key);
+    const identity = JSON.stringify([room.id, room.title, room.createdAt]);
+    if (pinned && pinned !== room.id && pinned !== identity) throw new Error('无法识别这场讨论，Issue 中的讨论信息已改变。');
+    localStorage.setItem(key, identity);
+    return room;
   }
+
+  prepare(delta: GitMeetingDelta) { return signDeviceBatch(delta, gitMeetingIssueUrl(this.source)); }
 
   async append(delta: GitMeetingDelta, signal: AbortSignal) {
     if (!this.token) throw new Error('请先连接有 Issues 写权限的 GitHub 账号。');
     if (!delta.entries.length) throw new Error('本次没有需要发送的发言。');
-    const body = commentMarker + JSON.stringify({ ...delta, entries: delta.entries.map(parseEntry) });
+    const body = commentMarker + JSON.stringify(await this.prepare(delta));
     if (Array.from(body).length > 65536) throw new Error('此条 GitHub 评论超过 65,536 个字符，请缩短正文或分开发送。');
     const response = await request(this.issueApi + '/comments', this.token, signal, { body });
     const item = await response.json();
@@ -201,23 +208,21 @@ export class GitMeetingComments {
   async readSince(meeting: Meeting, stored: unknown, signal: AbortSignal) {
     const scope = { source: gitMeetingIssueUrl(this.source), meetingId: meeting.id };
     const previous = restoreCursor(stored, scope);
-    const rows = new Map<string, GitMeetingDelta['entries'][number]>();
+    const rows = new Map<string, GitMeetingDelta['entries'][number]>(), modified = new Map<string, ModifiedMeetingEntry>();
     let bytes = 0;
-    function collect(body: unknown) {
-      for (const entry of commentEntries(meeting, body)) {
-        const old = rows.get(entry.id);
-        const line = JSON.stringify(entry);
-        if (old && JSON.stringify(old) !== line) throw new Error('同一 GitHub 发言编号对应不同内容，请检查讨论。');
-        if (old) continue;
-        bytes += utf8.encode(line).length + 1;
-        if (bytes > MAX_MEETING_BYTES) throw new Error('此次新增讨论超过 32 MiB。');
-        rows.set(entry.id, entry);
-      }
+    async function collect(body: unknown) {
+      const raw = markedJson(body, commentMarker);
+      if (!raw) return;
+      bytes += utf8.encode(String(body)).length;
+      if (bytes > MAX_MEETING_BYTES) throw new Error('此次新增讨论超过 32 MiB。');
+      const checked = await readDeviceBatch(raw, { meetingId: meeting.id, baseHash: meeting.baseHash }, scope.source);
+      for (const e of checked.entries) rows.set(e.id, e);
+      for (const e of checked.modified ?? []) modified.set(e.id, e);
     }
     const page = this.token ? await this.readGraphQL(scope, previous, collect, signal) :
       await this.readRest(scope, previous, collect, signal);
     const delta: GitMeetingDelta = { format: 'gonglun-meeting-delta', version: 1, meetingId: meeting.id,
-      baseHash: meeting.baseHash, entries: [...rows.values()] };
+      baseHash: meeting.baseHash, entries: [...rows.values()], ...(modified.size && { modified: [...modified.values()] }) };
     return { delta, ...page };
   }
 
@@ -281,7 +286,7 @@ export class GitMeetingComments {
       }
       for (const node of comments.nodes) {
         if (validDate(node?.createdAt)) markSeen(mark, new Date(node.createdAt).toISOString(), Number(node.fullDatabaseId));
-        if (node?.lastEditedAt === null && associations.has(node.authorAssociation)) collect(node.body);
+        if (associations.has(node?.authorAssociation)) await collect(node.body);
       }
       if (hasNextPage || comments.nodes.length > 0) after = endCursor;
       // Upgrade an older cursor even if the room is quiet. Pin both representations
@@ -307,11 +312,11 @@ export class GitMeetingComments {
     const items = await response.json();
     if (!Array.isArray(items)) throw new Error('GitHub 返回的评论列表无效。');
     for (const item of items) {
-      if (!isObject(item) || !isNumber(item.id) || !validDate(item.created_at)) throw new Error('GitHub 返回的评论游标无效。');
-      const at = new Date(item.created_at).toISOString();
+      if (!isObject(item) || !isNumber(item.id) || !validDate(item.created_at)) continue;
+      const at = new Date(validDate(item.updated_at) ? item.updated_at : item.created_at).toISOString();
       if (!next && previous && covered(previous, at, item.id)) continue;
       markSeen(mark, at, item.id);
-      if (item.created_at === item.updated_at && associations.has(String(item.author_association))) collect(item.body);
+      if (associations.has(String(item.author_association))) await collect(item.body);
     }
     // Use only the existence of a next page; keep subsequent HTTP requests on the selected repository.
     const hasMore = /(?:^|,)\s*<[^>]+>;\s*rel="next"/.test(response.headers.get('Link') ?? '');

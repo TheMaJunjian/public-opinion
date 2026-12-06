@@ -54,4 +54,6 @@ export const DATABASE_MIGRATIONS = [
   'douyin-website-login',
   'feishu-meeting-initializations',
   'feishu-initialization-grant-hash',
+  'mail-meeting-archives',
+  'mail-meeting-exchange',
 ] as const;

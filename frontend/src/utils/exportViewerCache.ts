@@ -8,6 +8,7 @@ import { attachPagedArchive, hydratePagedArchive, inheritPagedArchive, pageNativ
 import { isCloudMeetingArchive, matchesLegacyWps, type LegacyLogoutTarget } from './cloudMeetingAccount';
 import { gitMeetingIssueUrl, type GitMeetingCommentSource, type GitMeetingCommentCursor } from './gitMeetingComments';
 import { feishuAccountArchiveId, type FeishuMeetingSource } from './feishuMeetingSource';
+import { mailArchiveId, type MailMeetingSource } from './mailMeeting';
 
 const LAST_EXPORT_KEY = 'lastExportData';
 const DATABASE_NAME = 'gonglun-export-viewer';
@@ -216,7 +217,7 @@ function deleteCloudArchive(store: IDBObjectStore, id: string, fallbackViewId?: 
     }
   };
   store.delete(nativeVersionKey(id));
-  if (id.startsWith('git-issue:')) store.delete(gitCheckpointKey(id));
+  if (id.startsWith('git-issue:') || id.startsWith('mail-meeting:')) store.delete(gitCheckpointKey(id));
   store.delete(previewKey(id));
   store.delete(id);
 }
@@ -240,7 +241,7 @@ export async function loadGitMeetingCheckpoint(data: ExportData): Promise<unknow
   return cursor;
 }
 
-export async function saveGitMeetingCheckpoint(owner: ExportCacheReference, checkpoint: GitMeetingCommentCursor, signal: AbortSignal) {
+export async function saveGitMeetingCheckpoint(owner: ExportCacheReference, checkpoint: GitMeetingCommentCursor | string, signal: AbortSignal) {
   await withArchiveStore('readwrite', store => {
     const version = store.get(nativeVersionKey(owner.archiveId));
     version.onsuccess = () => {
@@ -376,12 +377,14 @@ export async function saveLastExport(data: ExportData, options: { immutable?: bo
 
 /** Rejoining a shared meeting must restore locally saved, unpublished speech.
  * Concurrent first-time joins create a single revision for the existing edit CAS. */
-export async function openFolderMeetingExport(start: ExportData, source?: string | GitMeetingCommentSource | FeishuMeetingSource, signal?: AbortSignal): Promise<ExportData> {
+export async function openFolderMeetingExport(start: ExportData, source?: string | GitMeetingCommentSource | FeishuMeetingSource | MailMeetingSource, signal?: AbortSignal): Promise<ExportData> {
   if (!start.meeting) throw new Error('请选择会议起始文件。');
   const { id, baseHash } = start.meeting;
+  if (source) start = { ...start, meetingIntegrity: 1 };
   let archiveId = `folder-meeting:${id}:${baseHash}`;
   if (typeof source === 'string') archiveId = `wps-document:${encodeURIComponent(source)}:${id}:${baseHash}`;
   else if (source && 'repository' in source) archiveId = `git-issue:${encodeURIComponent(gitMeetingIssueUrl(source))}:${id}:${baseHash}`;
+  else if (source?.kind === 'mail') archiveId = mailArchiveId(source);
   else if (source) {
     const speaker = start.users?.find(user => user.username === start.viewerUsername);
     if (!speaker) throw new Error('未能确认飞书讨论的发言账号，请重新加入。');
@@ -397,7 +400,7 @@ export async function openFolderMeetingExport(start: ExportData, source?: string
         mismatched = true;
         return;
       }
-      if (!cached) {
+      if (!cached || source && !cached.data.meetingIntegrity) {
         store.put(first, archiveId);
         store.put(nativeRevision(start, first.revision, first.viewCacheId), nativeVersionKey(archiveId));
         store.put(archivePreview(first), previewKey(archiveId));
@@ -408,7 +411,7 @@ export async function openFolderMeetingExport(start: ExportData, source?: string
   }, signal);
   signal?.throwIfAborted();
   if (mismatched) throw new Error('本机会议记录与共享会议不匹配，请检查阅览缓存。');
-  const entry = existing ?? first;
+  const entry = existing && (!source || existing.data.meetingIntegrity) ? existing : first;
   rememberInTab(entry, true);
   return entry.data;
 }
@@ -537,6 +540,11 @@ async function readStoredEntry(archiveId: string, cachePreview = false, paged = 
   });
   const finish = async (value: CachedArchive | undefined): Promise<CachedArchive | undefined> => {
     if (!value) return value;
+    if (isCloudMeetingArchive(archiveId) && value.data.meeting && !value.data.meetingIntegrity) {
+      const base = new Set(value.data.meeting.baseIds);
+      return { ...value, data: { ...value.data, meetingIntegrity: 1, messages: value.data.messages.filter(r => base.has(r.id)),
+        relations: value.data.relations.filter(r => base.has(r.id)) } };
+    }
     if (paged && !value.pages && isNativeZhihuView(value.data) && value.data.messages.length > 10_000) {
       const data = await pageNativeZhihuData(value.data), source = pagedArchiveSource(data)!;
       const migrated = { ...value, data, pages: source.descriptor };

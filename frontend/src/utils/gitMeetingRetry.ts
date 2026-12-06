@@ -10,7 +10,7 @@ const invalid = '待确认的云端发言记录无效。';
 function validatedDelta(value: unknown): GitMeetingDelta {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(invalid);
   const row = value as Record<string, unknown>;
-  if (Object.keys(row).some(key => !['format', 'version', 'meetingId', 'baseHash', 'entries'].includes(key))
+  if (Object.keys(row).some(key => !['format', 'version', 'meetingId', 'baseHash', 'entries', 'receipts'].includes(key))
     || row.format !== 'gonglun-meeting-delta' || row.version !== 1
     || typeof row.meetingId !== 'string' || !uuid.test(row.meetingId)
     || typeof row.baseHash !== 'string' || !/^[0-9a-f]{64}$/.test(row.baseHash)
@@ -24,7 +24,8 @@ function validatedDelta(value: unknown): GitMeetingDelta {
     authors.set(entry.speakerId, entry.speaker);
     if (entry.type === 'reply' && [entry.source, ...entry.targets].some(id => byId.get(id)?.type === 'reply')) throw new Error(invalid);
   }
-  return { format: row.format, version: row.version, meetingId: row.meetingId, baseHash: row.baseHash, entries };
+  return { format: row.format, version: row.version, meetingId: row.meetingId, baseHash: row.baseHash, entries,
+    ...(Array.isArray(row.receipts) && { receipts: row.receipts }) };
 }
 
 function signature(delta: GitMeetingDelta): string {
@@ -92,7 +93,7 @@ export async function settlePendingGitDeltas(archiveKey: string, delta: GitMeeti
     const raw = storedValue(key);
     const pending = storedDelta(key, raw);
     if (!pending || pending.meetingId !== delta.meetingId || pending.baseHash !== delta.baseHash) continue;
-    if (!savedRows) savedRows = new Map(validatedDelta(delta).entries.map(entry => [entry.id, entry]));
+    if (!savedRows) savedRows = new Map(delta.entries.map(parseEntry).map(entry => [entry.id, entry]));
     const rows = savedRows;
     if (!pending.entries.every(entry => JSON.stringify(rows.get(entry.id)) === JSON.stringify(entry))) continue;
     // A later intentional send can reuse the semantic key while SHA-256 runs.

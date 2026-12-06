@@ -1,3 +1,6 @@
+import type { MeetingDelta } from './meeting-exchange.js';
+export type { MeetingIdentity as FeishuMeetingIdentity, MeetingEntry as FeishuMeetingEntry, MeetingDelta as FeishuMeetingDelta } from './meeting-exchange.js';
+
 /** A specific data table, shared by its organizer as a meeting. */
 export interface FeishuMeetingSource {
   baseToken: string;
@@ -5,28 +8,8 @@ export interface FeishuMeetingSource {
   invite?: string;
 }
 
-export interface FeishuMeetingIdentity {
-  meetingId: string;
-  baseHash: string;
-  speakerId: string;
-  speaker: string;
-}
-
-export type FeishuMeetingEntry = { id: string; speakerId: string; speaker: string; at: string } & (
-  { type: 'text'; text: string } | { type: 'reply'; source: string; targets: string[] }
-);
-
-/** Uses the same exchange format as Git and WPS meeting archives. */
-export interface FeishuMeetingDelta {
-  format: string;
-  version: number;
-  meetingId: string;
-  baseHash: string;
-  entries: FeishuMeetingEntry[];
-}
-
 export interface FeishuMeetingPage {
-  deltas: FeishuMeetingDelta[];
+  deltas: MeetingDelta[];
   nextCursor: string | null;
 }
 

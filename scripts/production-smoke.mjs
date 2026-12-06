@@ -14,7 +14,7 @@ import { decodeWorkbenchSnapshot } from '../packages/core/src/snapshot-transport
 
 // Own Compose project and volumes; never reads deployment credentials.
 for (const key of ['DOUYIN_CLIENT_KEY', 'DOUYIN_CLIENT_SECRET', 'DOUYIN_REDIRECT_URI',
-  'FEISHU_APP_ID', 'FEISHU_APP_SECRET']) {
+  'FEISHU_APP_ID', 'FEISHU_APP_SECRET', 'MAIL_MEETING_KEY', 'MAIL_MEETING_SERVERS']) {
   delete process.env[key];
 }
 const directory = mkdtempSync(join(tmpdir(), 'gonglun-release-'));

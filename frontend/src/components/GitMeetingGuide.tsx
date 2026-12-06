@@ -44,7 +44,7 @@ export default function GitMeetingGuide({ hosted }: { hosted: boolean }) {
           : '需要发言或读取私有讨论时，填写自己的令牌。公开讨论可以留空直接阅读。'}</li>
     </ol>
     <p>同一仓库可以开多场讨论，每场有独立的 Issue 链接。公论将发言和回复直接存为该 Issue 的评论。
-      请在公论里发言并保留 GitHub 上的原始记录。手动编辑或删除 Issue 正文、发言评论，可能使新加入者与已有成员看到不同的历史。</p>
+      请保留 Issue 中的讨论信息。公论会自动签名发言，正文被手改后，消息图会在原位置显示提示。</p>
     {hosted ? <details><summary>改用个人访问令牌</summary><PersonalTokenSteps /></details> : <PersonalTokenSteps />}
     <details>
       <summary>为讨论生成 JSONL 归档文件</summary>

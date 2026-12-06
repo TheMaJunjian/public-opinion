@@ -104,7 +104,8 @@ interface WorkbenchPanelProps {
   viewerUsername?: string;
   localMeetingTitle?: string;
   onViewerUsernameChange?: (username: string) => void;
-  viewerAccountBound?: boolean;
+  viewerAccountBound?: boolean | 'mail';
+  mailInvitation?: ReactNode;
   onExitViewer?: () => void;
 
   // Draft
@@ -443,10 +444,10 @@ export default function WorkbenchPanel(props: WorkbenchPanelProps) {
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <span style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{p.localMeetingTitle ?? (p.localEditing ? '本地讨论记录' : p.localReplyEditor ? '知乎文档阅览' : '公论文档阅览')}</span>
           {!p.localReplyEditor && !p.hideViewerUser && <label style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--ink-cbd5e1)", fontSize: 12 }}>
-            {p.viewerAccountBound ? '公论账号' : p.localEditing ? '本地发言人' : '当前用户'}
+            {p.viewerAccountBound === 'mail' ? '入会显示名' : p.viewerAccountBound ? '公论账号' : p.localEditing ? '本地发言人' : '当前用户'}
             <input
               list={p.viewerAccountBound ? undefined : 'viewer-user-options'}
-              readOnly={p.viewerAccountBound}
+              readOnly={!!p.viewerAccountBound}
               placeholder={p.localEditing ? "输入或选择发言人" : "输入用户名"}
               value={p.viewerUsername ?? ""}
               onChange={event => p.onViewerUsernameChange?.(event.target.value)}
@@ -459,7 +460,7 @@ export default function WorkbenchPanel(props: WorkbenchPanelProps) {
         </div>
         <button className="workbench-action" onClick={p.onExitViewer} style={{ width: "100%", boxSizing: "border-box", padding: "5px 12px", borderRadius: 4, border: "1px solid var(--line-f59e0b)", background: "var(--surface-2a1a00)", color: "var(--ink-f59e0b)", fontSize: 12, cursor: "pointer" }}>退出阅览</button>
         {p.localEditing && <p style={{ margin: 0, fontSize: 12 }}>{p.localMeetingTitle
-          ? '填写发言人署名后可撰写发言和回复。在“会议交换”中查看同步状态。'
+          ? p.viewerAccountBound === 'mail' ? '发言和回复将保存到讨论的归档邮箱。' : '填写发言人署名后可撰写发言和回复。在“会议交换”中查看同步状态。'
           : '可输入新发言人或选择已有参与者。编辑只保存在本机，下载阅览文件可保存或分享讨论记录。'}</p>}
       </div>}
       {renderComparisonHeader()}
@@ -677,6 +678,7 @@ export default function WorkbenchPanel(props: WorkbenchPanelProps) {
             hint: p.localMeetingTitle ? '以当前署名发言。同步状态见“会议交换”。' : '以当前发言人记录到本机，无需登录。',
             feedback: (p.sendError || p.sendValidationLabel) ? <div role="alert">{p.sendError || p.sendValidationLabel}</div> : undefined,
           } : undefined)}
+          {p.mailInvitation}
           </div>
         </ComposerSection>
       </>}

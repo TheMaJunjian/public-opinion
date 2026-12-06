@@ -21,7 +21,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 it('shows WPS sync and export without importing local-only records into a cloud discussion', async () => {
   const seed = await createMeetingStart(createLocalMessageFile());
   vi.stubGlobal('showDirectoryPicker', vi.fn());
-  const wps = vi.spyOn(wpsSync, 'useWpsMeetingSync').mockReturnValue({ message: 'WPS 会议已连接', failed: false });
+  const wps = vi.spyOn(wpsSync, 'useWpsMeetingSync').mockReturnValue({ message: 'WPS 会议已连接', failed: false, syncNow: vi.fn() });
   try {
     render(<OfflineMeetingExchange data={seed} onSave={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: '会议交换' }));

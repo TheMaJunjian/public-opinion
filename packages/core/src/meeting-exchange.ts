@@ -1,4 +1,5 @@
 /** Append-only records shared by the Git, cloud document and email transports. */
+import type { Part } from './types.js';
 export interface MeetingIdentity {
   meetingId: string;
   baseHash: string;
@@ -7,6 +8,7 @@ export interface MeetingIdentity {
 }
 export type MeetingEntry = { id: string; speakerId: string; speaker: string; at: string } & (
   { type: 'text'; text: string } | { type: 'reply'; source: string; targets: string[] }
+  | { type: 'native'; relationType: string | null; parts: Part[] }
 );
 export interface MeetingDelta {
   format: string;
@@ -25,4 +27,5 @@ export type MeetingReceipt = MeetingHeader & {
   signature: string;
   device?: string;
   nonce?: string;
+  githubUserId?: number;
 };

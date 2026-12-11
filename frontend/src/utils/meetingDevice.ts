@@ -4,14 +4,14 @@ import {
   entryDigest,
   entryValue,
   hexBytes,
-  inspectMeetingBatch,
+  readDeviceBatch,
   meetingHeader,
+  mapMeetingPartReferences,
   receiptPayload,
-  verifyDeviceReceipt,
   type MeetingDelta,
   type MeetingReceipt,
-  type MeetingScope,
 } from '@gonglun/core';
+export { readDeviceBatch };
 
 const deviceDatabase = 'gonglun-meeting-device';
 
@@ -54,15 +54,12 @@ async function loadDevice() {
     };
   });
 }
-export const readDeviceBatch = (raw: unknown, m: MeetingScope, carrier: string) =>
-  inspectMeetingBatch(raw, m, (r) => verifyDeviceReceipt(carrier, m, r));
-
-export async function signDeviceBatch(delta: MeetingDelta, carrier: string): Promise<MeetingDelta> {
+export async function signDeviceBatch(delta: MeetingDelta, carrier: string, githubUserId?: number): Promise<MeetingDelta> {
   if (delta.receipts) {
-    const checked = await readDeviceBatch(delta, delta, carrier);
+    const checked = await readDeviceBatch(delta, delta, carrier, githubUserId);
     if (
       checked.modified?.length ||
-      JSON.stringify(checked.entries) !== JSON.stringify(delta.entries.map(entryValue))
+      JSON.stringify(checked.entries) !== JSON.stringify(delta.entries.map(e => entryValue(e, githubUserId !== undefined)))
     )
       throw new Error('待发送发言的签名无效。');
     return delta;
@@ -72,21 +69,23 @@ export async function signDeviceBatch(delta: MeetingDelta, carrier: string): Pro
   const ids = new Map<string, string>();
   const reference = (id: string) => ids.get(id) ?? id;
   const signed = new Map<string, { entry: MeetingDelta['entries'][number]; receipt: MeetingReceipt }>();
-  for (const raw of [...delta.entries].sort(
-    (a, b) => Number(a.type === 'reply') - Number(b.type === 'reply'),
-  )) {
+  // The native editor appends dependencies before the relations that refer to them.
+  const entries = githubUserId !== undefined ? delta.entries :
+    [...delta.entries].sort((a, b) => Number(a.type === 'reply') - Number(b.type === 'reply'));
+  for (const raw of entries) {
     const entry = entryValue({
       ...raw,
+      ...(raw.type === 'native' && { parts: mapMeetingPartReferences(raw.parts, reference) }),
       ...(raw.type === 'reply' && {
         source: reference(raw.source),
         targets: raw.targets.map(reference),
       }),
-    });
+    }, githubUserId !== undefined);
     if (!entry || signed.has(raw.id)) throw new Error('待发送的发言格式无效。');
     const digest = await entryDigest(entry);
-    Object.assign(entry, await deviceIds(carrier, delta, publicKey, entry.speaker, raw.id, digest));
+    Object.assign(entry, await deviceIds(carrier, delta, publicKey, entry.speaker, raw.id, digest, githubUserId));
     ids.set(raw.id, entry.id);
-    const receipt = { ...meetingHeader(entry), device: publicKey, nonce: raw.id, digest };
+    const receipt = { ...meetingHeader(entry), device: publicKey, nonce: raw.id, digest, ...(githubUserId !== undefined && { githubUserId }) };
     const bytes = new TextEncoder().encode(receiptPayload(carrier, delta, receipt));
     signed.set(raw.id, {
       entry,

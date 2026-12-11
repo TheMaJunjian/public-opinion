@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import type { ViteDevServer } from 'vite'
 import { offlineViewerPlugin } from './offlineViewerPlugin'
 import { publicDocsPlugin } from './publicDocsPlugin'
+import { gitPointsWorkflowPlugin } from './gitPointsWorkflow'
 
 const buildId = randomUUID()
 
@@ -40,7 +41,7 @@ export default defineConfig({
     },
   },
   define: { __APP_BUILD_ID__: JSON.stringify(buildId) },
-  plugins: [react(), publicDocsPlugin(), offlineViewerPlugin(buildId), {
+  plugins: [react(), publicDocsPlugin(), gitPointsWorkflowPlugin(), offlineViewerPlugin(buildId), {
     name: 'public-text-encoding',
     configureServer: addPublicTextEncoding,
     configurePreviewServer: addPublicTextEncoding,

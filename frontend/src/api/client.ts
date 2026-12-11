@@ -632,7 +632,7 @@ export function getMessageTagCounts(scopeMessageId: string) {
 
 export interface ExportData {
   meetingIntegrity?: 1;
-  meeting?: { version: 1; id: string; baseIds: string[]; baseHash: string };
+  meeting?: { version: 1; id: string; baseIds: string[]; baseHash: string; nativeRelations?: true };
   format?: 'gonglun-2' | 'gonglun-view-3';
   journal?: import('@gonglun/core').JournalManifest;
   formatVersion: number;

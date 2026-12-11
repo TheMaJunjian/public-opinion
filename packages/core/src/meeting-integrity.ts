@@ -5,6 +5,8 @@ import type {
   MeetingReceipt,
   ModifiedMeetingEntry,
 } from './meeting-exchange.js';
+import { isMeetingParts } from './meeting-parts.js';
+export { mapMeetingPartReferences } from './meeting-parts.js';
 
 const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 const entryId = new RegExp('^local:' + uuid + '$', 'i');
@@ -18,7 +20,7 @@ export const fromHex = (s: string) => Uint8Array.from(s.match(/../g) ?? [], (n) 
 export const meetingHash = async (s: string) => hexBytes(await crypto.subtle.digest('SHA-256', encode(s)));
 export function entryDigest(e: MeetingEntry) {
   return meetingHash(
-    JSON.stringify([e.speaker, e.at, e.type, ...(e.type === 'text' ? [e.text] : [e.source, e.targets])]),
+    JSON.stringify([e.speaker, e.at, e.type, ...(e.type === 'text' ? [e.text] : e.type === 'native' ? [e.relationType, e.parts] : [e.source, e.targets])]),
   );
 }
 export type MeetingScope = Pick<MeetingDelta, 'meetingId' | 'baseHash'>;
@@ -42,12 +44,16 @@ function validHeader(v: Record<string, unknown>) {
     typeof v.at === 'string' &&
     Number.isFinite(Date.parse(v.at)) &&
     new Date(v.at).toISOString() === v.at &&
-    (v.type === 'text' || v.type === 'reply')
+    (v.type === 'text' || v.type === 'reply' || v.type === 'native')
   );
 }
-export function entryValue(v: unknown): MeetingEntry | undefined {
+export function entryValue(v: unknown, native = false): MeetingEntry | undefined {
   if (!object(v) || !validHeader(v)) return;
   const h = meetingHeader(v as MeetingHeader);
+  if (native && v.type === 'native' && Object.keys(v).length === 7
+    && (v.relationType === null || typeof v.relationType === 'string' && /^[A-Z][A-Z_]{0,40}$/.test(v.relationType))
+    && isMeetingParts(v.parts) && (v.relationType === null || v.parts.some(p => p.type === 'relation' && p.id === 'relation')))
+    return { ...h, type: 'native', relationType: v.relationType, parts: v.parts };
   if (v.type === 'text' && Object.keys(v).length === 6 && typeof v.text === 'string' && v.text.trim())
     return { ...h, type: 'text', text: v.text };
   if (
@@ -78,6 +84,7 @@ export function receiptPayload(carrier: string, m: MeetingScope, r: Omit<Meeting
     r.digest,
     r.device ?? null,
     r.nonce ?? null,
+    ...(r.githubUserId !== undefined ? [r.githubUserId] : []),
   ]);
 }
 export async function fingerprintId(parts: string[]) {
@@ -94,6 +101,8 @@ export async function fingerprintId(parts: string[]) {
     h.slice(20, 32)
   );
 }
+export const githubSpeakerId = async (id: number) => 'local:user:' + await fingerprintId(['github-user', String(id)]);
+
 export async function deviceIds(
   carrier: string,
   m: MeetingScope,
@@ -101,16 +110,21 @@ export async function deviceIds(
   speaker: string,
   nonce: string,
   digest: string,
+  githubUserId?: number,
 ) {
   const scope = [carrier, m.meetingId, m.baseHash, device];
+  if (githubUserId !== undefined) scope.push(String(githubUserId));
   return {
     id: 'local:' + (await fingerprintId(['entry', ...scope, nonce, digest])),
-    speakerId: 'local:user:' + (await fingerprintId(['speaker', ...scope, speaker])),
+    speakerId: githubUserId !== undefined ? await githubSpeakerId(githubUserId) : 'local:user:' + (await fingerprintId(['speaker', ...scope, speaker])),
   };
 }
 export const deviceSignatureAlgorithm = { name: 'ECDSA', hash: 'SHA-256' };
-export async function verifyDeviceReceipt(carrier: string, m: MeetingScope, r: MeetingReceipt) {
+export async function verifyDeviceReceipt(carrier: string, m: MeetingScope, r: MeetingReceipt, githubUserId?: number) {
   if (
+    (r.type === 'native' && r.githubUserId === undefined) ||
+    r.githubUserId !== githubUserId ||
+    (r.githubUserId !== undefined && (!Number.isSafeInteger(r.githubUserId) || r.githubUserId <= 0)) ||
     !r.device ||
     !/^04[0-9a-f]{128}$/.test(r.device) ||
     !r.nonce ||
@@ -118,7 +132,7 @@ export async function verifyDeviceReceipt(carrier: string, m: MeetingScope, r: M
     !/^[0-9a-f]{128}$/.test(r.signature)
   )
     return false;
-  const ids = await deviceIds(carrier, m, r.device, r.speaker, r.nonce, r.digest);
+  const ids = await deviceIds(carrier, m, r.device, r.speaker, r.nonce, r.digest, r.githubUserId);
   if (ids.id !== r.id || ids.speakerId !== r.speakerId) return false;
   const key = await crypto.subtle.importKey(
     'raw',
@@ -144,10 +158,15 @@ export function emptyMeetingDelta(m: MeetingScope): MeetingDelta {
     entries: [],
   };
 }
+export function readDeviceBatch(raw: unknown, scope: MeetingScope, carrier: string, githubUserId?: number) {
+  return inspectMeetingBatch(raw, scope, receipt => verifyDeviceReceipt(carrier, scope, receipt, githubUserId), githubUserId !== undefined);
+}
+
 export async function inspectMeetingBatch(
   raw: unknown,
   m: MeetingScope,
   verify: (r: MeetingReceipt) => Promise<boolean> | boolean,
+  native = false,
 ) {
   const result = emptyMeetingDelta(m);
   if (
@@ -172,6 +191,7 @@ export async function inspectMeetingBatch(
     if (
       !object(candidate) ||
       !validHeader(candidate) ||
+      (!native && candidate.type === 'native') ||
       typeof candidate.digest !== 'string' ||
       !/^[0-9a-f]{64}$/.test(candidate.digest) ||
       typeof candidate.signature !== 'string'
@@ -189,7 +209,7 @@ export async function inspectMeetingBatch(
     const matches = byId.get(r.id) ?? [];
     let accepted = false;
     for (const candidate of matches) {
-      const entry = entryValue(candidate);
+      const entry = entryValue(candidate, native);
       if (
         entry &&
         JSON.stringify(meetingHeader(entry)) === JSON.stringify(meetingHeader(r)) &&

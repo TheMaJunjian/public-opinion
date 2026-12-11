@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { ExportData } from '../api/client';
 import { clearPendingGitDeltas } from './gitMeetingRetry';
+import { clearGitPointsSession } from './gitRepositoryPoints';
 import { clearFeishuInvites } from './feishuMeetingSource';
 import { clearFeishuDocumentHosts } from './feishuDocumentAccess';
 import { clearPendingFeishuDocumentOpen } from './feishuInvitation';
@@ -142,6 +143,7 @@ export function clearCloudMeetingStorage(verifiedLegacyId?: string) {
   clearPendingFeishuDocumentOpen();
   clearFeishuInvites();
   clearPendingGitDeltas();
+  clearGitPointsSession();
   let inlineLegacy = false;
   const legacy = legacyWpsMeeting();
   if (legacy) {

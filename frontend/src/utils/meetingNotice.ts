@@ -1,4 +1,19 @@
-import type { ModifiedMeetingEntry, Part } from '@gonglun/core';
+import type { MeetingEntry, ModifiedMeetingEntry, Part } from '@gonglun/core';
+
+/** Metadata read from GitHub, kept in the display-only local-origin part. */
+export type GitCommentOrigin = { url: string; edited?: true; redacted?: true; localProof?: true };
+export type GitCommentObservation = { origin: GitCommentOrigin; entries: MeetingEntry[]; modified: ModifiedMeetingEntry[] };
+
+export function gitCommentOrigin(row: { parts?: Part[] }): GitCommentOrigin | undefined {
+  const part = row.parts?.find(p => p.id === 'local-origin');
+  if (part?.type !== 'data' || !part.value || typeof part.value !== 'object' || Array.isArray(part.value)
+      || part.value.format !== 'gonglun-local-message') return;
+  const origin = part.value.gitComment;
+  if (!origin || typeof origin !== 'object' || Array.isArray(origin) || typeof origin.url !== 'string' ||
+      !/^https:\/\/github\.com\/[\w-]+\/(?!\.{1,2}\/)[\w.-]+\/issues\/[1-9]\d*#issuecomment-[1-9]\d*$/.test(origin.url)) return;
+  return { url: origin.url, ...(origin.localProof === true && { localProof: true }),
+    ...(origin.edited === true && { edited: true, ...(origin.redacted === true && { redacted: true }) }) };
+}
 
 export type MeetingNotice = { state: 'modified'; record: ModifiedMeetingEntry } | { state: 'missing' };
 export function meetingNotice(row: { parts?: Part[] }): MeetingNotice | undefined {
@@ -16,7 +31,7 @@ export function meetingNotice(row: { parts?: Part[] }): MeetingNotice | undefine
     typeof r.speaker === 'string' &&
     typeof r.speakerId === 'string' &&
     typeof r.at === 'string' &&
-    (r.type === 'text' || r.type === 'reply') &&
+    (r.type === 'text' || r.type === 'reply' || r.type === 'native') &&
     (r.currentText === undefined || typeof r.currentText === 'string')
   )
     return { state: 'modified', record: r as ModifiedMeetingEntry };

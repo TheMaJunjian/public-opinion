@@ -1,5 +1,6 @@
 import type { GitMeetingDelta } from './gitMeetingTransport';
 import { parseEntry } from './meetingExchange';
+import { mapMeetingPartReferences, type Part } from '@gonglun/core';
 
 const prefix = 'gonglun:git-pending:';
 const keyPattern = /^gonglun:git-pending:[0-9a-f]{64}$/;
@@ -33,9 +34,21 @@ function signature(delta: GitMeetingDelta): string {
   // A repeated send can allocate fresh UUIDs for both a message and its reply
   // relation. References outside this batch still identify an exact message.
   const reference = (id: string) => positions.get(id) ?? id;
-  const entries = delta.entries.map(entry => entry.type === 'text'
-    ? ['text', entry.speaker, entry.text]
-    : ['reply', entry.speaker, reference(entry.source), entry.targets.map(reference)]);
+  function nativeParts(parts: Part[]) {
+    return mapMeetingPartReferences(parts, id => positions.has(id) ? '#' + positions.get(id) : id).map(part => {
+      if (part.type !== 'data' || part.id !== 'membership-history' || !part.value || typeof part.value !== 'object'
+        || Array.isArray(part.value)) return part;
+      const history = part.value.membershipHistory;
+      if (!history || typeof history !== 'object' || Array.isArray(history)) return part;
+      // An unrelated incoming message can change the new JOIN's local sequence between attempts.
+      return { ...part, value: { ...part.value, membershipHistory: { ...history, order: 0 } } };
+    });
+  }
+  const entries = delta.entries.map(entry => {
+    if (entry.type === 'text') return ['text', entry.speaker, entry.text];
+    if (entry.type === 'native') return ['native', entry.speakerId, entry.speaker, entry.relationType, nativeParts(entry.parts)];
+    return ['reply', entry.speaker, reference(entry.source), entry.targets.map(reference)];
+  });
   return JSON.stringify([delta.meetingId, delta.baseHash, entries]);
 }
 

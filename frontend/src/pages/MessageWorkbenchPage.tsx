@@ -802,6 +802,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   stakeAmountRef.current = typeof stakeAmount === 'number' ? stakeAmount : 0;
   relStakeRef.current = typeof relStakeAmount === 'number' ? relStakeAmount : 0;
   const [onlineAvailablePoints, setAvailablePoints] = useState(100);
+  const [gitFee, setGitFee] = useState<import('../components/OfflineMeetingExchange').GitFeeQuote>();
   const availablePoints = localMessageData ? Number.MAX_SAFE_INTEGER : onlineAvailablePoints; // Phase 2: balance cap
   const [sendError, setSendErrorState] = useState<string | null>(null);
   const setSendError = useCallback<React.Dispatch<React.SetStateAction<string | null>>>(error => {
@@ -817,6 +818,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     : meetingReference?.archiveId.startsWith('mail-meeting:') ? 'mail'
     : feishuSourceFromArchiveId(meetingReference?.archiveId) ? 'feishu'
     : configuredWpsMeetingUrl(localMessageData.meeting, meetingReference) ? 'wps' : 'local';
+  const replyOnlyMeeting = !!localMessageData?.meeting && sendDestination !== 'github';
   const sendingProgress = useWorkbenchSendingProgress(sendInFlight, sendDestination);
   const sendInFlightRef = useRef(false);
   const sentMessageTargetsRef = useRef<string[]>([]);
@@ -852,12 +854,16 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   useEffect(() => {
     const sentMessageTarget = sentMessageTargets[0];
     if (sendInFlight || loading || !sentMessageTarget || activeSentMessageRef.current) return;
-    const target = messages.find(message => message.id === sentMessageTarget);
-    if (!target) return;
     const advance = () => {
       activeSentMessageRef.current = null;
       setSentMessageTargets(queue => queue[0] === sentMessageTarget ? queue.slice(1) : queue);
     };
+    const target = messages.find(message => message.id === sentMessageTarget);
+    if (!target) {
+      // A GitHub save has already published its complete local projection. Filters can hide a confirmed row.
+      if (sendDestination === 'github') advance();
+      return;
+    }
     // Membership records update the structure without moving the user's view.
     if (target.kind === 'join' || target.relationType?.toLowerCase() === 'join') { advance(); return; }
     // Reading annotations update the target's marker and active filters in place.
@@ -910,12 +916,13 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
           }
           // Placement JOINs can arrive in a later snapshot. Keep this target
           // queued until that render rather than silently dropping the message.
+          if (sendDestination === 'github') { advance(); return; }
           activeSentMessageRef.current = null;
           if (messagesRef.current !== messages) setSentMessageTargets(queue => [...queue]);
         }
       },
     });
-  }, [sendInFlight, loading, sentMessageTargets, messages, viewMode, classifyKey, traceKey]);
+  }, [sendInFlight, loading, sentMessageTargets, messages, viewMode, classifyKey, traceKey, sendDestination]);
 
   useEffect(() => () => {
     activeSentMessageRef.current = null;
@@ -1757,6 +1764,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   // Check auth before sending: redirect to login if not logged in
   function requireAuth(): boolean {
     if (sendDestination === 'feishu') { if (user?.username) return true; setSendError('请先登录公论后再向飞书会议发言。'); return false; }
+    if (sendDestination === 'github' && !viewerUser) { setSendError('请在“会议交换”中连接 GitHub 账号后发言。'); return false; }
     if (localMessageData) { if (viewerUser?.username.trim()) return true; setSendError('请先输入本地发言人'); return false; }
     if (isViewerRoute || preloadedData) return false;
     return runRequireAuth({ user, logout, navigate });
@@ -2786,6 +2794,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   const hasTextContent = !joinOnlyAction && newMessageContent.trim().length > 0;
   const singleButtonEnabled = !annotationOppositionError && deriveSingleButtonEnabled({ local: !!localMessageData, relationType, newMessageContent, hasTextContent, stakeAmount, joinOnlyAction, relStakeAmount, effectiveMinStake, totalConsumption, availablePoints, draftUnits, targetUnits, hasInvalidCorrectTarget, hasInvalidContainerSource, hasInvalidJoinTarget, hasCrossLinkValidationError, hasOrphanContainerLabel, hasClassifyCycle, hasInvalidDelegationFormat, hasInvalidProposalFormat, hasCorrectionRelationTarget, isClassifyType, sourceUnits, relations, hasTargetsAvailable, isSummaryType, isMergeType, secondaryRelationType, effectiveTargetUnits, isGovernanceOrOpsType, msgMap, isTagWithInlineBadge, subType, subTypeCustomLabel, isTagWithQuickAnnotate, isAgreeDisagreeType, isArrangeType, isNotifyType, hasAttentionNotifyTarget });
   const canSubmitDraft = singleButtonEnabled && !sendInFlight && sentMessageTargets.length === 0
+    && (sendDestination !== 'github' || !!viewerUser)
     && !comparisonReviewed && (!isPreloaded || !!localMessageData) && !isPreviewMode;
 
   // Dynamic label describing what the send button will do
@@ -3297,9 +3306,14 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
 
   async function runLocalBatch(work: () => Promise<void>, onCommitted: (count: number) => void) {
     if (!localMessageData || localDraftRef.current) throw new Error('本地文件正在保存，请稍候');
-    const draft = new LocalDiscussion(localMessageData, (sendDestination === 'feishu' ? user : viewerUser)?.username ?? '');
+    const speaker = sendDestination === 'github' ? viewerUser : (sendDestination === 'feishu' ? user : viewerUser)?.username;
+    const draft = new LocalDiscussion(localMessageData, speaker ?? '');
     localDraftRef.current = draft;
-    try { await work(); onCommitted(await draft.commit(saveLocalDiscussion)); }
+    try {
+      if (sendDestination === 'github') await captureTransient(work);
+      else await work();
+      onCommitted(await draft.commit(saveLocalDiscussion));
+    }
     finally { localDraftRef.current = null; }
   }
   async function localWrite<T>(work: (draft: LocalDiscussion) => Promise<T>): Promise<T> {
@@ -3315,7 +3329,11 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
       cleanFilters: cleanFilters.map(rule => ({ ...rule })), classificationId: currentClassifyRelMsgId,
       discussion: copyDiscussionView(discussion.value),
     } };
-    if (localMessageData?.meeting) await persistMeetingExport(data, localMessageData, true, captureMailPost.current);
+    if (localMessageData?.meeting) await persistMeetingExport(data, localMessageData, true, {
+      onArchivedText: captureMailPost.current,
+      onQueued: () => { sentMessageTargetsRef.current = []; },
+      onAssignedIds: ids => { sentMessageTargetsRef.current = sentMessageTargetsRef.current.map(id => ids.get(id) ?? id); },
+    });
     else await persistPreloadedExport(data);
   }
 
@@ -3797,7 +3815,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
             top={0} springWidth={relationSpringWidth} rightOffset={relationControlsRightOffset} viewer={isPreloaded && !localMessageData}
             localMode={localRelationMode}
             knownIds={knownMessageIds} onJump={confirmMessageIdNavigation}
-            composer={{ meeting: !!localMessageData?.meeting, relationType, secondaryRelationType, newMessageContent, subType, setRelationType, setSecondaryRelationType, setNewMessageContent, lastTagSecondaryRef, lastDelegationSecondaryRef, savedTextOnTypeSwitchRef, subTypeCustomBufferRef, guideTargetIdRef }} /></DeferredWorkbench>
+            composer={{ meeting: replyOnlyMeeting, relationType, secondaryRelationType, newMessageContent, subType, setRelationType, setSecondaryRelationType, setNewMessageContent, lastTagSecondaryRef, lastDelegationSecondaryRef, savedTextOnTypeSwitchRef, subTypeCustomBufferRef, guideTargetIdRef }} /></DeferredWorkbench>
 
           {/* 两侧内容必须自然展开，不得给内容层添加 height/maxHeight 等高度上限。
               滚动由独立悬浮视口承接，并跟随手机缩放后的实际可见范围，不能用 vh/dvh 截短内容。
@@ -3826,6 +3844,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                 meetingExchange={localMessageData && <React.Suspense fallback={null}><OfflineMeetingExchange
                   key={typeof viewerDocument === 'string' ? viewerDocument : undefined} data={localMessageData}
                   accountName={user?.username}
+                  onGitFee={setGitFee}
                   viewerInstanceKey={location.state?.viewerInstanceKey}
                   onSave={(next, expected = localMessageData) => persistMeetingExport(next, expected)} /></React.Suspense>}
                 exportData={loadedExport ?? preloadedData} exportUsername={displayUser?.username ?? null}
@@ -4027,7 +4046,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
 
 
             <DeferredWorkbench label="发言操作" blocksDrawing><WorkbenchPanel
-              relationChoices={<RelationChoices placement="desk" localMode={localRelationMode} composer={{ meeting: !!localMessageData?.meeting, relationType, secondaryRelationType, newMessageContent, subType, setRelationType, setSecondaryRelationType, setNewMessageContent, lastTagSecondaryRef, lastDelegationSecondaryRef, savedTextOnTypeSwitchRef, subTypeCustomBufferRef, guideTargetIdRef }} />}
+              relationChoices={<RelationChoices placement="desk" localMode={localRelationMode} composer={{ meeting: replyOnlyMeeting, relationType, secondaryRelationType, newMessageContent, subType, setRelationType, setSecondaryRelationType, setNewMessageContent, lastTagSecondaryRef, lastDelegationSecondaryRef, savedTextOnTypeSwitchRef, subTypeCustomBufferRef, guideTargetIdRef }} />}
               rightPanelRef={rightPanelRef}
               leftPanelRef={leftPanelRef}
               TOTAL_FLEX={TOTAL_FLEX}
@@ -4063,13 +4082,14 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                 onSave={saveLocalEditingView} /></DeferredWorkbench> : undefined}
               viewerUsers={viewerUsers}
               viewerUsername={sendDestination === 'feishu' ? user?.username : viewerUser?.username}
-              viewerAccountBound={sendDestination === 'mail' ? 'mail' : sendDestination === 'feishu'}
+              viewerAccountBound={sendDestination === 'github' ? 'github' : sendDestination === 'mail' ? 'mail' : sendDestination === 'feishu'}
               mailInvitation={mailIdentity?.owner && <React.Suspense fallback={null}>
                 <MailComposerInvite identity={mailIdentity} enabled={canSubmitDraft && !!newMessageContent.trim()
                   && (relationType !== null || !(draftUnits.length || sourceUnits.length || targetUnits.length))}
                   publish={publishForMailInvitation} />
               </React.Suspense>}
               localMeetingTitle={localMessageData?.meeting ? localMessageData.scope.title : undefined}
+              gitFee={sendDestination === 'github' && gitFee?.meetingId === localMessageData?.meeting?.id ? gitFee : undefined}
               onViewerUsernameChange={username => {
                 const normalized = username.trim();
                 if (normalized) {
@@ -4117,7 +4137,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
               relationType={relationType}
               secondaryRelationType={secondaryRelationType}
               setSecondaryRelationType={setSecondaryRelationType}
-              hasSecondaryRelationSelector={!localMessageData?.meeting && hasSecondaryRelationSelector}
+              hasSecondaryRelationSelector={!replyOnlyMeeting && hasSecondaryRelationSelector}
               tagSecondaryOptions={tagSecondaryOptions}
               correctSecondaryOptions={correctSecondaryOptions}
               correctionWidth={composer.correctionWidth}

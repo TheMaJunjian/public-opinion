@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import type { ExportData } from '../api/client';
 import { createMeetingStart, exportMeetingDelta, importMeetingDelta, MAX_MEETING_BYTES } from '../utils/meetingExchange';
 import { downloadExport } from '../utils/saveExport';
@@ -12,13 +13,22 @@ import MailMeetingExchange from './MailMeetingExchange';
 import { feishuJoinLink } from '../utils/feishuMeetingSource';
 import { feishuDocumentHost } from '../utils/feishuDocumentAccess';
 import { useGitMeetingSync } from '../hooks/useGitMeetingSync';
-import { setGitMeetingToken, type GitHubAccess } from '../utils/gitMeetingSession';
+import { gitMeetingToken, setGitMeetingToken, type GitHubAccess } from '../utils/gitMeetingSession';
+import { authenticatedGitHubAccount } from '../utils/gitMeetingTransport';
 import { useGitHubAuthorization } from '../hooks/useGitHubAuthorization';
 import { GitHubAccessField, GitTokenField } from './GitHubAccessFields';
-import { gitMeetingIssueUrl } from '../utils/gitMeetingComments';
+import { GitIssueCreationUnconfirmed, gitMeetingIssueUrl, type GitMeetingCommentSource } from '../utils/gitMeetingComments';
+import { createGitIssueDocument, openGitIssueDocument } from '../utils/gitMeetingIssueDocument';
+import { prepareMeetingViewer } from '../utils/prepareMeetingViewer';
+import { createExportViewerState } from '../utils/exportViewerSession';
+import GitRepositoryIssues from './GitRepositoryIssues';
+import GitPointsWallet from './GitPointsWallet';
+import { GitPointsSetup } from './GitMeetingGuide';
 import { dialogStyles } from './dialogStyles';
 import PromptModal from './PromptModal';
 import FeishuSetupDialog from './FeishuSetupDialog';
+
+type GitIssueAction = 'authorize' | 'open' | 'create';
 
 function GitMeetingAccess({ git, meetingId }: { git: NonNullable<ReturnType<typeof useGitMeetingSync>>; meetingId?: string }) {
   const [token, setToken] = useState('');
@@ -26,32 +36,74 @@ function GitMeetingAccess({ git, meetingId }: { git: NonNullable<ReturnType<type
   const { repository } = git.source;
   const issueUrl = gitMeetingIssueUrl(git.source, meetingId);
   const [access, setAccess] = useState<GitHubAccess>('public');
-  const [connecting, setConnecting] = useState(false);
+  const [action, setAction] = useState<GitIssueAction | null>(null);
+  const busy = action !== null;
   const [authError, setAuthError] = useState('');
+  const [browsing, setBrowsing] = useState(false);
+  const [issueTitle, setIssueTitle] = useState<string | null>(null);
+  const [createdIssue, setCreatedIssue] = useState<GitMeetingCommentSource>();
+  const navigate = useNavigate();
+  const credential = gitMeetingToken(repository);
   const operation = useRef<AbortController | null>(null);
   const auth = useGitHubAuthorization(true, access);
   useLayoutEffect(() => () => operation.current?.abort(), []);
-  async function connect() {
+  async function run(nextAction: GitIssueAction, work: (signal: AbortSignal) => Promise<void>) {
     if (operation.current) return;
     const controller = new AbortController();
     operation.current = controller;
-    setConnecting(true); setAuthError('');
+    setAction(nextAction); setAuthError('');
     try {
-      const granted = await auth.connect(controller.signal, git.authenticated);
-      controller.signal.throwIfAborted();
-      setGitMeetingToken(repository, granted);
+      await work(controller.signal);
     } catch (error) {
-      if (!controller.signal.aborted) setAuthError(error instanceof Error ? error.message : 'GitHub 授权失败。');
+      if (!controller.signal.aborted) setAuthError(error instanceof Error ? error.message : 'GitHub 操作失败。');
     } finally {
       operation.current = null;
-      if (!controller.signal.aborted) setConnecting(false);
+      if (!controller.signal.aborted) setAction(null);
     }
   }
+  function connect(personalToken?: string) {
+    return run('authorize', async signal => {
+      const granted = personalToken ?? await auth.connect(signal, git.authenticated);
+      const account = await authenticatedGitHubAccount(granted, signal);
+      signal.throwIfAborted();
+      setGitMeetingToken(repository, granted, account);
+      setToken('');
+    });
+  }
+  async function enterIssue(start: ExportData, source: GitMeetingCommentSource, signal: AbortSignal) {
+    const { data, navigation } = await prepareMeetingViewer(start, source, signal);
+    signal.throwIfAborted();
+    window.dispatchEvent(new Event('prepare-export-viewer'));
+    navigate('/viewer', { state: createExportViewerState(data, navigation) });
+  }
+  function switchIssue(source: GitMeetingCommentSource) {
+    return run('open', async signal => enterIssue(await openGitIssueDocument(source, credential, signal), source, signal));
+  }
+  function createIssue() {
+    if (!credential || !issueTitle?.trim()) return;
+    return run('create', async signal => {
+      try {
+        const { start, source } = await createGitIssueDocument(repository, issueTitle.trim(), credential, signal);
+        signal.throwIfAborted();
+        const invitation = { ...source, expectedMeetingId: start.meeting?.id };
+        setCreatedIssue(invitation);
+        setIssueTitle(null);
+        await enterIssue(start, invitation, signal);
+      } catch (error) {
+        // Remount the repository list when GitHub may already have created the Issue.
+        if (!signal.aborted && error instanceof GitIssueCreationUnconfirmed) setIssueTitle(null);
+        throw error;
+      }
+    });
+  }
   return <>
-    <strong>GitHub 讨论</strong>
+    <strong>GitHub 讨论 · Issue #{git.source.issue}</strong>
     <a href={issueUrl} target="_blank" rel="noreferrer" style={{ overflowWrap: 'anywhere' }}>{issueUrl}</a>
+    {git.points ? <GitPointsWallet key={repository + ':' + (git.points.user?.id ?? '')} view={git.points} refresh={git.refreshPoints} /> : <GitPointsSetup />}
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
       <button type="button" style={dialogStyles.button} onClick={git.syncNow}>立即同步</button>
+      <button type="button" style={dialogStyles.button} aria-expanded={browsing}
+        onClick={() => setBrowsing(!browsing)}>查看仓库其他 Issues</button>
       <button type="button" style={dialogStyles.button} onClick={async () => {
         try {
           await navigator.clipboard.writeText(issueUrl);
@@ -59,25 +111,43 @@ function GitMeetingAccess({ git, meetingId }: { git: NonNullable<ReturnType<type
         } catch { setNotice('请复制上方讨论链接给参与者。'); }
       }}>复制加入信息</button>
     </div>
+    {browsing && (issueTitle === null ? <GitRepositoryIssues repository={repository} token={credential} current={git.source.issue}
+      disabled={busy} onOpen={source => void switchIssue(source)} onNewIssue={() => {
+        setCreatedIssue(undefined); setAuthError(''); setIssueTitle('');
+      }} /> : <form aria-label="新建讨论 Issue" className="git-meeting-form" onSubmit={event => { event.preventDefault(); void createIssue(); }}>
+      <strong>在 {new URL(repository).pathname.slice(1)} 创建讨论</strong>
+      <label className="git-meeting-label">新 Issue 标题
+        <input autoFocus required maxLength={200} value={issueTitle} disabled={busy} style={dialogStyles.input}
+          onChange={event => setIssueTitle(event.target.value)} />
+      </label>
+      {!credential && <small>请先在下方连接有 Issues 写权限的 GitHub 账号。</small>}
+      <div className="git-issue-actions">
+        <button type="submit" style={dialogStyles.primaryButton} disabled={busy || !credential || !issueTitle.trim()}>
+          {action === 'create' ? '正在创建 Issue…' : '创建并进入讨论'}</button>
+        <button type="button" style={dialogStyles.button} disabled={busy} onClick={() => setIssueTitle(null)}>返回 Issues</button>
+      </div>
+    </form>)}
+    {browsing && createdIssue && !busy && <button type="button" style={dialogStyles.button}
+      onClick={() => void switchIssue(createdIssue)}>进入已创建的 Issue #{createdIssue.issue}</button>}
     {notice && <small role="status">{notice}</small>}
     {git.report && <small role={git.report.failed ? 'alert' : 'status'}>{git.report.message}</small>}
     {auth.enabled && <>
-      <GitHubAccessField access={access} onChange={setAccess} disabled={connecting} />
-      <button type="button" style={dialogStyles.button} disabled={connecting || !auth.ready} onClick={() => void connect()}>
-        {connecting ? '正在授权…' : git.authenticated ? '重新授权 GitHub' : '连接 GitHub 以发言'}
+      <GitHubAccessField access={access} onChange={setAccess} disabled={busy} />
+      <button type="button" style={dialogStyles.button} disabled={busy || !auth.ready} onClick={() => void connect()}>
+        {action === 'authorize' ? '正在授权…' : git.authenticated ? '重新授权 GitHub' : '连接 GitHub 以发言'}
       </button>
       {auth.error && <span role="alert">{auth.error} <button type="button" onClick={auth.retry}>重试加载授权</button></span>}
-      {authError && <span role="alert">{authError}</span>}
     </>}
+    {authError && <span role="alert">{authError}</span>}
     <details>
       <summary>{auth.enabled ? '使用个人访问令牌' : git.authenticated ? '管理当前页面的 GitHub 令牌' : '连接 GitHub 令牌以发言'}</summary>
       <form className="git-meeting-form" onSubmit={event => {
         event.preventDefault();
-        if (token.trim()) { setGitMeetingToken(repository, token.trim()); setToken(''); }
+        if (token.trim()) void connect(token.trim());
       }}>
-        <GitTokenField token={token} onChange={setToken} />
-        <button type="submit" style={dialogStyles.button} disabled={!token.trim()}>连接令牌</button>
-        {git.authenticated && <button type="button" style={dialogStyles.button}
+        <GitTokenField token={token} onChange={setToken} disabled={busy} />
+        <button type="submit" style={dialogStyles.button} disabled={!token.trim() || busy}>连接令牌</button>
+        {git.authenticated && <button type="button" style={dialogStyles.button} disabled={busy}
           onClick={() => { setGitMeetingToken(repository, ''); setToken(''); }}>清除此仓库的令牌</button>}
       </form>
     </details>
@@ -101,10 +171,16 @@ function ActiveMeetingSetup({ retry }: { retry: () => Promise<void> | undefined 
   </>;
 }
 
-export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey, accountName }: {
+export type GitFeeQuote = { meetingId: string; fee: number; available?: number };
+export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey, accountName, onGitFee }: {
   data: ExportData; onSave(data: ExportData, expected?: ExportData): Promise<void>; viewerInstanceKey?: string; accountName?: string;
+  onGitFee?(quote?: GitFeeQuote): void;
 }) {
   const git = useGitMeetingSync(data, onSave);
+  const fee = git?.points?.policy.fee, available = git?.points?.balance?.available, meetingId = data.meeting?.id;
+  useLayoutEffect(() => {
+    onGitFee?.(fee && meetingId ? { meetingId, fee, available } : undefined);
+  }, [fee, available, meetingId, onGitFee]);
   const wps = useWpsMeetingSync(data, onSave);
   const feishu = useFeishuMeetingSync(data, onSave, accountName);
   const mail = useMailMeetingSync(data,onSave);
@@ -133,6 +209,14 @@ export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey
     <button ref={trigger} type="button" className="workbench-toolbar-action" style={dialogStyles.button}
       aria-haspopup="dialog" aria-expanded={open} aria-label="会议交换" title={mail?.report.message ?? feishu?.report.message ?? git?.report?.message ?? wps?.message ?? (sync.directory ? `${sync.directory.name} · ${sync.report?.message ?? '等待同步'}` : undefined)}
       onClick={() => { setNotice(''); setError(''); setOpen(true); }}>{mail?.identity.owner ? '会议交换 · 邀请成员' : '会议交换'}{(mail || feishu || git || wps || sync.directory) && (report?.failed ? ' · 待同步' : mail?.report.waiting ? ' · 等待归档回信' : ' · 自动')}</button>
+    {git?.points && !open && <small role="status">仓库贡献点 · 每条 {git.points.policy.fee} 点
+      {git.points.balance && ' · 可用 ' + git.points.balance.available + ' 点'}
+      {!!git.points.recovered?.size && ' · 已从本机凭据恢复 ' + git.points.recovered.size + ' 条记录'}
+      {git.points.backupUnavailable && ' · 本机恢复凭据未存全'}
+      {git.points.pending > 0 && ' · ' + git.points.pending + ' 笔待核对'}
+      {git.points.latest && !git.points.latest.accepted && ' · 最近请求未入账：' + git.points.latest.reason}</small>}
+    {git?.report && !open && (git.report.failed || git.report.message.startsWith('正在')) &&
+      <small role={git.report.failed ? 'alert' : 'status'}>{git.report.message}</small>}
     <PromptModal open={open} title={mail ? '邮箱讨论' : feishu ? '飞书云文档同步' : git ? 'Git 仓库同步' : wps ? 'WPS 云文档同步' : '离线会议交换'} closeOnly confirmButtonRef={closeButton} onConfirm={close}
       dialogProps={{ onKeyDown: event => {
         event.stopPropagation();
@@ -146,7 +230,7 @@ export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey
         }
       } }}
       message={<div style={{ display: 'grid', gap: 10, whiteSpace: 'normal' }}>
-        {(mail || feishu || git || wps) && <small>请在公论内发言。需要改正时，回复原发言即可。</small>}
+        {(mail || feishu || wps) && <small>请在公论内发言。需要改正时，回复原发言即可。</small>}
         {mail ? <>
           <small role={mail.report.failed ? 'alert' : 'status'}>{mail.report.message}</small>
           {!!mail.report.delivery?.posts?.length && <ul>{mail.report.delivery.posts.map(post=><li key={post.id}>

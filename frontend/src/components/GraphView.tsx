@@ -53,6 +53,7 @@ import { getMessageProminence, getMessageTypeLabel, getOrganizationTitle, hasMet
 import { activateMessageFromKeyboard } from '../utils/messageKeyboard';
 import MessageTextPart from './MessageTextPart';
 import MessageBody from './MessageBody';
+import GitCommentHistory from './GitCommentHistory';
 import { ReadingTextLinksContext } from './ReadingTextLinksContext';
 import { renderReadingTextLinks } from './ReadingTextLinks';
 import { describeUnit } from '../utils/selectionLabel';
@@ -1476,6 +1477,7 @@ function GraphViewCanvas(props: GraphViewProps) {
                     </MessageElement>
                   )}
                   <MessageTypeDetails message={msg} />
+                  <GitCommentHistory message={msg} />
                   <HomeFilterBadge label={homeRoleLabel(msg.id)} reason={props.homeReasonByMessageId?.get(msg.id)}/>
                   <MessageCardSelfStake message={msg} />
                 </div>

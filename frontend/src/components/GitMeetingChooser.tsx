@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ExportData } from '../api/client';
-import { githubRepositoryUrl, GitHubRequestError } from '../utils/gitMeetingTransport';
+import { authenticatedGitHubAccount, githubRepositoryUrl, GitHubRequestError, type GitHubAccount } from '../utils/gitMeetingTransport';
 import { GitIssueCreationUnconfirmed, gitMeetingCommentSource, gitMeetingIssueUrl, type GitMeetingCommentSource } from '../utils/gitMeetingComments';
 import { createGitIssueDocument, openGitIssueDocument } from '../utils/gitMeetingIssueDocument';
 import { clearGitMeetingTokens, gitMeetingToken, setGitMeetingToken, type GitHubAccess } from '../utils/gitMeetingSession';
@@ -9,6 +9,14 @@ import { useGitHubAuthorization } from '../hooks/useGitHubAuthorization';
 import { dialogStyles } from './dialogStyles';
 import GitMeetingGuide from './GitMeetingGuide';
 import { GitHubAccessField, GitTokenField } from './GitHubAccessFields';
+import GitRepositoryIssues from './GitRepositoryIssues';
+
+function repositoryInput(value: string) {
+  try { return githubRepositoryUrl(value); } catch { /* Also accept the Issues tab URL. */ }
+  if (/\/issues\/?$/.test(value.trim())) {
+    try { return githubRepositoryUrl(value.trim().replace(/\/issues\/?$/, '')); } catch { /* Validate on submit. */ }
+  }
+}
 
 type Props = {
   disabled: boolean;
@@ -31,6 +39,8 @@ export default function GitMeetingChooser({ disabled, onOpen }: Props) {
   const [working, setWorking] = useState(false);
   const [createdUrl, setCreatedUrl] = useState('');
   const [reviewIssues, setReviewIssues] = useState('');
+  const [browse, setBrowse] = useState<{ repository: string; token: string; user?: GitHubAccount }>();
+  const listRepository = !creating && repositoryInput(invitation);
   const access = creating && newRepository ? visibility : existingAccess;
   const auth = useGitHubAuthorization(expanded && !manual, access);
   const hosted = auth.enabled && !manual;
@@ -38,7 +48,7 @@ export default function GitMeetingChooser({ disabled, onOpen }: Props) {
   const operation = useRef<AbortController | null>(null);
   useEffect(() => () => operation.current?.abort(), []);
 
-  async function submit(anonymous: boolean) {
+  async function submit(anonymous: boolean, selected?: GitMeetingCommentSource) {
     if (disabled || operation.current) return;
     const controller = new AbortController();
     operation.current = controller;
@@ -46,10 +56,15 @@ export default function GitMeetingChooser({ disabled, onOpen }: Props) {
     setWorking(true);
     setError('');
     try {
-      const existing = creating ? undefined : gitMeetingCommentSource(invitation);
-      let url = existing?.repository ?? (createRepo ? '' : githubRepositoryUrl(repository));
-      const credential = anonymous ? '' : hosted ? await auth.connect(signal) : token.trim() || gitMeetingToken(url);
+      const existing = selected ?? (creating || listRepository ? undefined : gitMeetingCommentSource(invitation));
+      let url = existing?.repository ?? (listRepository || (createRepo ? '' : githubRepositoryUrl(repository)));
+      const credential = selected && browse ? browse.token : anonymous ? '' : hosted ? await auth.connect(signal) : token.trim() || gitMeetingToken(url);
+      const user = selected && browse ? browse.user : credential ? await authenticatedGitHubAccount(credential, signal) : undefined;
       signal.throwIfAborted();
+      if (listRepository && !selected) {
+        setBrowse({ repository: listRepository, token: credential, user });
+        return;
+      }
       if (creating && !credential) throw new Error('请先授权 GitHub 或填写有 Issues 写权限的令牌，再新建讨论。');
       if (createRepo) {
         url = await createGitHubRepository(name, visibility, credential, signal);
@@ -63,7 +78,7 @@ export default function GitMeetingChooser({ disabled, onOpen }: Props) {
         ? { source: existing, start: await openGitIssueDocument(existing, credential, signal) }
         : await createGitIssueDocument(url, title.trim(), credential, signal);
       signal.throwIfAborted();
-      setGitMeetingToken(source.repository, credential);
+      setGitMeetingToken(source.repository, credential, user);
       if (creating) {
         // A local cache or navigation failure after the Issue exists must resume by opening it.
         setInvitation(gitMeetingIssueUrl(source));
@@ -76,7 +91,7 @@ export default function GitMeetingChooser({ disabled, onOpen }: Props) {
         if (hosted && !anonymous && cause instanceof GitHubRequestError && cause.status === 401) clearGitMeetingTokens();
         if (cause instanceof GitIssueCreationUnconfirmed) {
           setCreating(false);
-          setInvitation('');
+          setInvitation(cause.repository);
           setExistingAccess(access);
           setReviewIssues(cause.repository + '/issues');
         }
@@ -88,6 +103,7 @@ export default function GitMeetingChooser({ disabled, onOpen }: Props) {
     }
   }
   function selectMode(create: boolean) {
+    setBrowse(undefined);
     setCreating(create);
     setReviewIssues('');
     setNewRepository(create && hosted && !repository.trim());
@@ -96,7 +112,7 @@ export default function GitMeetingChooser({ disabled, onOpen }: Props) {
   const fieldsDisabled = disabled || working;
   const complete = creating ? !!title.trim() && !!(createRepo ? name.trim() : repository.trim()) : !!invitation.trim();
   const needsGrant = hosted && !auth.connected;
-  const submitLabel = createRepo ? '创建仓库和讨论' : creating ? (needsGrant ? '创建讨论' : '创建并进入讨论') : '进入讨论';
+  const submitLabel = createRepo ? '创建仓库和讨论' : creating ? (needsGrant ? '创建讨论' : '创建并进入讨论') : listRepository ? '查看仓库 Issues' : '进入讨论';
   return <details onToggle={event => { if (event.target === event.currentTarget) setExpanded(event.currentTarget.open); }}>
     <summary className="viewer-source-action">使用 GitHub 仓库</summary>
     <GitMeetingGuide hosted={auth.enabled} />
@@ -125,11 +141,11 @@ export default function GitMeetingChooser({ disabled, onOpen }: Props) {
             <option value="private">私有 · 仅限有权限的成员</option><option value="public">公开 · 所有人可读</option>
           </select>
         </label>
-      </> : <label className="git-meeting-label">{creating ? 'GitHub 仓库地址' : 'GitHub 讨论链接'}
+      </> : <label className="git-meeting-label">{creating ? 'GitHub 仓库地址' : 'GitHub 仓库或讨论链接'}
         <input required value={creating ? repository : invitation} disabled={fieldsDisabled} spellCheck={false}
-          placeholder={creating ? 'https://github.com/用户名/仓库名' : 'https://github.com/用户名/仓库名/issues/1'}
+          placeholder={creating ? 'https://github.com/用户名/仓库名' : '仓库地址或 Issue 链接'}
           style={dialogStyles.input}
-          onChange={event => { (creating ? setRepository : setInvitation)(event.target.value); setError(''); }} />
+          onChange={event => { (creating ? setRepository : setInvitation)(event.target.value); setBrowse(undefined); setError(''); }} />
       </label>}
       {creating && createdUrl && repository === createdUrl && !createRepo && <small role="status">GitHub 已创建仓库 {createdUrl}，可继续在这个仓库新建讨论。</small>}
       {creating && <>
@@ -137,16 +153,16 @@ export default function GitMeetingChooser({ disabled, onOpen }: Props) {
           <a href="https://github.com/new" target="_blank" rel="noreferrer">在 GitHub 新建仓库</a>
         </small>}
         <label className="git-meeting-label">讨论名称
-          <input value={title} required maxLength={120} disabled={fieldsDisabled} style={dialogStyles.input}
+          <input value={title} required maxLength={200} disabled={fieldsDisabled} style={dialogStyles.input}
             onChange={event => setTitle(event.target.value)} />
         </label>
       </>}
       {hosted ? <>
-        <GitHubAccessField access={access} onChange={createRepo ? undefined : setExistingAccess} disabled={fieldsDisabled} />
+        <GitHubAccessField access={access} onChange={createRepo ? undefined : value => { setExistingAccess(value); setBrowse(undefined); }} disabled={fieldsDisabled} />
         {auth.error && <small role="alert">{auth.error} <button type="button" onClick={auth.retry}>重试加载授权</button></small>}
       </> : <>
         {!auth.enabled && <small>此站点尚未配置 GitHub 托管授权。</small>}
-        <GitTokenField token={token} onChange={setToken} disabled={fieldsDisabled} />
+        <GitTokenField token={token} onChange={value => { setToken(value); setBrowse(undefined); }} disabled={fieldsDisabled} />
       </>}
       {error && <small role="alert" className="viewer-source-error">{error}</small>}
       {reviewIssues && <a href={reviewIssues} target="_blank" rel="noreferrer">查看仓库的 Issues</a>}
@@ -154,11 +170,17 @@ export default function GitMeetingChooser({ disabled, onOpen }: Props) {
         {working ? '正在连接 GitHub…' : needsGrant ? 'GitHub 授权并' + submitLabel : submitLabel}
       </button>
       {hosted && !creating && <button type="submit" value="anonymous" style={dialogStyles.button}
-        disabled={fieldsDisabled || !complete}>只读进入公开讨论</button>}
+        disabled={fieldsDisabled || !complete}>{listRepository ? '只读查看公开仓库 Issues' : '只读进入公开讨论'}</button>}
       {auth.enabled && <button type="button" style={dialogStyles.button} disabled={fieldsDisabled}
-        onClick={() => { setManual(!manual); setNewRepository(false); setToken(''); setError(''); }}>
+        onClick={() => { setManual(!manual); setNewRepository(false); setToken(''); setBrowse(undefined); setError(''); }}>
         {manual ? '改用 GitHub 授权' : '改用个人访问令牌'}
       </button>}
     </form>
+    {browse && <GitRepositoryIssues repository={browse.repository} token={browse.token} disabled={fieldsDisabled}
+      onOpen={source => void submit(!browse.token, source)} onNewIssue={() => {
+        selectMode(true);
+        setRepository(browse.repository);
+        setNewRepository(false);
+      }} />}
   </details>;
 }

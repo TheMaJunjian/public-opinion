@@ -16,7 +16,9 @@ export async function publishCloudMeetingDelta(requested: MeetingDelta, options:
   options.signal.throwIfAborted();
   const prior = loadPendingGitDelta(key, requested);
   const delta = options.prepare ? await options.prepare(prior ?? requested) : prior ?? requested;
-  const receipt = { original: options.prepare ? { ...requested, entries: delta.entries } : prior, saved: () => forgetPendingGitDelta(key, delta) };
+  const receipt = { original: options.prepare ? { ...requested, entries: delta.entries } : prior,
+    assignedIds: new Map(requested.entries.map((entry, index) => [entry.id, delta.entries[index].id])),
+    saved: () => forgetPendingGitDelta(key, delta) };
   if (prior && options.readForRetry) {
     // A lost acknowledgement can hide a successful write. Match immutable IDs
     // and content before deciding whether to append the original batch again.

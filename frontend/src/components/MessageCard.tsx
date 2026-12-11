@@ -6,6 +6,7 @@ import { getPresentationSpec } from '../types';
 import { getRelationMessageLabel } from '../utils/attachedRelationLabels';
 import MessageTextPart from './MessageTextPart';
 import MessageBody from './MessageBody';
+import GitCommentHistory from './GitCommentHistory';
 import SettlementMessageContent from './SettlementMessageContent';
 import MessageElement from './MessageElement';
 import MessageCardSelfStake from './MessageCardSelfStake';
@@ -200,6 +201,7 @@ export default function MessageCard({
             <ThemeLabel text={typeBadgeLabel} />
           </MessageElement>
           <MessageTypeDetails message={msg} />
+          <GitCommentHistory message={msg} />
           {' '}
           <HomeFilterBadge label={homeMatch?'命中':homeContextRole==='source'?'来源':homeContextRole==='target'?'目标':homeContextRole==='source-target'?'来源/目标':homeReason?'上下文':null} reason={homeReason}/>
           <MessageCardSelfStake message={msg} />

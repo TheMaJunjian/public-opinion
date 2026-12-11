@@ -23,7 +23,10 @@ jobs:
        startsWith(github.event.issue.body, '<!-- gonglun-git-discussion-v1 -->') &&
        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association) &&
        (github.event_name == 'issues' ||
-        ((github.event.action != 'created' || startsWith(github.event.comment.body, '<!-- gonglun-git-entries-v1 -->')) &&
+        ((startsWith(github.event.comment.body, '<!-- gonglun-git-entries-v1 -->') ||
+          startsWith(github.event.changes.body.from, '<!-- gonglun-git-entries-v1 -->') ||
+          startsWith(github.event.comment.body, '<!-- gonglun-git-points-v3 -->') ||
+          startsWith(github.event.changes.body.from, '<!-- gonglun-git-points-v3 -->')) &&
          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))))
     # Replay the current comments so edits and deletions are reflected in the archive.
     concurrency:
@@ -32,6 +35,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Prepare repository verification
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/gonglun-audit.cjs" <<'GONGLUN_AUDIT_MODULE'
+          // BUNDLE_REPOSITORY_POINT_AUDIT
+          GONGLUN_AUDIT_MODULE
       - name: Archive discussion
         shell: node {0}
         env:
@@ -39,9 +48,11 @@ jobs:
         run: |
           const { mkdtempSync, readFileSync } = require('node:fs');
           const { join } = require('node:path');
-          const { createHash, webcrypto } = require('node:crypto');
+          const { createHash } = require('node:crypto');
           const { spawnSync } = require('node:child_process');
           const { setTimeout: delay } = require('node:timers/promises');
+
+          const gonglunAudit = require(join(process.env.RUNNER_TEMP, 'gonglun-audit.cjs'));
 
           const maxBytes = 32 * 1024 * 1024;
           const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -63,41 +74,6 @@ jobs:
           function validId(value, prefix) {
             return typeof value === 'string' && value.startsWith(prefix) && uuid.test(value.slice(prefix.length));
           }
-          function onlyKeys(value, allowed) {
-            return value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => allowed.includes(key));
-          }
-          function validEntry(row) {
-            const keys = ['id', 'speakerId', 'speaker', 'at', 'type'];
-            if (!row || !validId(row.id, 'local:') || !validId(row.speakerId, 'local:user:') ||
-                typeof row.speaker !== 'string' || !row.speaker.trim() || row.speaker.length > 200 || !isoDate(row.at)) return false;
-            if (row.type === 'text') return onlyKeys(row, [...keys, 'text']) && typeof row.text === 'string' && !!row.text.trim();
-            return row.type === 'reply' && onlyKeys(row, [...keys, 'source', 'targets']) && validId(row.source, 'local:') &&
-              Array.isArray(row.targets) && row.targets.length && row.targets.every(id => validId(id, 'local:')) &&
-              row.targets.length === new Set(row.targets).size && !row.targets.includes(row.source);
-          }
-
-          // Standalone workflow installed in the organizer's repository. These encodings
-          // match the browser's meeting receipts, including the source Issue and device IDs.
-          const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-          function fingerprint(parts) {
-            const h = hash(parts);
-            return h.slice(0,8) + '-' + h.slice(8,12) + '-4' + h.slice(13,16) + '-a' + h.slice(17,20) + '-' + h.slice(20,32);
-          }
-          async function verified(row, r, carrier, delta) {
-            if (!validEntry(row) || !r || !/^04[0-9a-f]{128}$/.test(r.device) || !/^[0-9a-f]{128}$/.test(r.signature) ||
-                !validId(r.nonce, 'local:') || ['id','speakerId','speaker','at','type'].some(k => row[k] !== r[k])) return false;
-            const digest = hash([row.speaker, row.at, row.type, ...(row.type === 'text' ? [row.text] : [row.source, row.targets])]);
-            const scope = [carrier, delta.meetingId, delta.baseHash, r.device];
-            if (digest !== r.digest || r.id !== 'local:' + fingerprint(['entry', ...scope, r.nonce, digest]) ||
-                r.speakerId !== 'local:user:' + fingerprint(['speaker', ...scope, r.speaker])) return false;
-            const bytes = Buffer.from(JSON.stringify(['gonglun-speech-v1', carrier, delta.meetingId, delta.baseHash,
-              r.id, r.speakerId, r.speaker, r.at, r.type, digest, r.device, r.nonce]));
-            try {
-              const key = await webcrypto.subtle.importKey('raw', Buffer.from(r.device,'hex'), { name:'ECDSA', namedCurve:'P-256' }, false, ['verify']);
-              return await webcrypto.subtle.verify({ name:'ECDSA', hash:'SHA-256' }, key, Buffer.from(r.signature,'hex'), bytes);
-            } catch { return false; }
-          }
-
           async function main() {
             const env = process.env;
             const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
@@ -114,7 +90,7 @@ jobs:
             const query = `query ArchiveDiscussion($owner: String!, $repo: String!, $issue: Int!, $after: String) {
               repository(owner: $owner, name: $repo) { issue(number: $issue) {
                 body authorAssociation comments(first: 100, after: $after) {
-                  nodes { authorAssociation body lastEditedAt } pageInfo { hasNextPage endCursor }
+                  nodes { author { login ... on User { databaseId } } authorAssociation createdAt updatedAt body } pageInfo { hasNextPage endCursor }
                 }
               } }
             }`;
@@ -170,7 +146,7 @@ jobs:
               const match = /^(100644|100755) blob ([a-f0-9]{40,64})\t/.exec(file);
               check(!file || (match && file.slice(match[0].length) === path + '\0'), 'The archive path is not a regular file.');
               let saved, previousContents;
-              const rows = new Map();
+              const entryIds = new Set();
               if (match) {
                 check(Number(git(['cat-file', '-s', match[2]])) <= maxBytes, 'The archive exceeds 32 MiB.');
                 const bytes = git(['cat-file', 'blob', match[2]]);
@@ -186,11 +162,24 @@ jobs:
               let after = null;
               let header, baseHash, addedBytes = 0;
               const tail = [];
+              const points = await gonglunAudit.readArchivePoints(env.GITHUB_API_URL, env.GITHUB_REPOSITORY, event.repository.id, env.GH_TOKEN, number, saved?.pointAudit);
+              const cutoff = points ? Date.parse(points.policy.activatedAt) : undefined;
+              function appendEntries(entries, login) {
+                for (const row of entries) {
+                  if (entryIds.has(row.id)) continue;
+                  entryIds.add(row.id);
+                  const line = JSON.stringify({ ...row, speaker: login }) + '\n';
+                  addedBytes += Buffer.byteLength(line);
+                  check(addedBytes <= maxBytes, 'The discussion exceeds 32 MiB.');
+                  tail.push(line);
+                }
+              }
               while (true) {
                 const { room, connection } = await page(after);
                 if (!header) {
                   header = { format: 'gonglun-git-meeting', version: 1, id: room.meetingId, title: room.title,
                     createdAt: room.createdAt, githubIssue: number, commentCursor: after };
+                  if (points) header.pointAudit = {journal: points.policy.journal, journalId: points.policy.journalId, checkpoint: points.checkpoint};
                   check(!saved || (saved.id === header.id && saved.createdAt === header.createdAt && saved.title === header.title),
                     'The archive belongs to another discussion or the issue header was changed.');
                   baseHash = createHash('sha256').update(JSON.stringify([header.id, []])).digest('hex');
@@ -198,31 +187,31 @@ jobs:
                 check(room.meetingId === header.id && room.title === header.title && room.createdAt === header.createdAt &&
                   Array.isArray(connection?.nodes) && typeof connection.pageInfo?.hasNextPage === 'boolean',
                   'GitHub returned an inconsistent discussion page.');
+                let reachedActivation = false;
                 for (const comment of connection.nodes) {
-                  if (!affiliations.includes(comment?.authorAssociation)) continue;
-                  const delta = markedJson(comment.body, 'gonglun-git-entries-v1');
-                  if (!delta || !Array.isArray(delta.receipts) ||
-                      delta.format !== 'gonglun-meeting-delta' || delta.version !== 1 || delta.meetingId !== header.id ||
-                      delta.baseHash !== baseHash || !Array.isArray(delta.entries)) continue;
-                  const receipts = new Map(delta.receipts.filter(r => r && typeof r === 'object').map(r => [r.id, r]));
-                  for (const row of delta.entries) {
-                    if (!rows.has(row?.id) && await verified(row, receipts.get(row?.id), carrier, delta)) {
-                      rows.set(row.id, row);
-                      const line = JSON.stringify(row) + '\n';
-                      addedBytes += Buffer.byteLength(line);
-                      check(addedBytes <= maxBytes, 'The discussion exceeds 32 MiB.');
-                      tail.push(line);
-                    }
+                  if (cutoff !== undefined) {
+                    if (Date.parse(comment?.createdAt) >= cutoff) { reachedActivation = true; break; }
+                    if (!(Date.parse(comment?.createdAt) < cutoff && Date.parse(comment?.updatedAt) < cutoff)) continue;
                   }
+                  const author = comment?.author;
+                  if (!affiliations.includes(comment?.authorAssociation) || typeof author?.login !== 'string' || !author.login.trim() || author.login.length > 200) continue;
+                  const delta = markedJson(comment.body, 'gonglun-git-entries-v1');
+                  if (!delta || !Number.isSafeInteger(author.databaseId) || author.databaseId <= 0) continue;
+                  const checked = await gonglunAudit.readDeviceBatch(delta, { meetingId: header.id, baseHash }, carrier, author.databaseId);
+                  appendEntries(checked.entries, author.login);
                 }
                 const { endCursor, hasNextPage } = connection.pageInfo;
                 if (connection.nodes.length) {
                   check(typeof endCursor === 'string' && endCursor && endCursor !== after, 'GitHub returned an invalid comments cursor.');
                   header.commentCursor = endCursor;
                 }
-                if (!hasNextPage) break;
+                if (!hasNextPage || reachedActivation) break;
                 check(connection.nodes.length, 'GitHub returned an empty intermediate page.');
                 after = endCursor;
+              }
+              for (const batch of points?.batches ?? []) {
+                check(batch.delta.meetingId === header.id && batch.delta.baseHash === baseHash, 'The verified publication belongs to another discussion.');
+                appendEntries(batch.delta.entries, batch.login);
               }
               const contents = JSON.stringify(header) + '\n' + tail.join('');
               if (previousContents === contents) return;

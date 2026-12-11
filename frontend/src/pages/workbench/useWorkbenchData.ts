@@ -1,6 +1,7 @@
 import { useWorkbenchRecords } from './useWorkbenchRecords';
 import { currentDiscussionPath } from '../../utils/authReturnPath';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { gitMeetingAccount, gitMeetingBinding, subscribeGitCredentials } from '../../utils/gitMeetingSession';
 import { useLocation, type NavigateFunction } from 'react-router-dom';
 import { flushSync } from 'react-dom';
 import { api } from '../../api';
@@ -109,15 +110,10 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
       ?? syncRef.current?.ensureMessages(ids) ?? Promise.reject(new Error('讨论尚未载入'));
   }, []);
   const [isPreloaded, setIsPreloaded] = useState(false);
-  const [viewerUser, setViewerUser] = useState<User | null>(() => {
+  const [localViewerUser, setViewerUser] = useState<User | null>(() => {
     const username = localStorage.getItem(VIEWER_USERNAME_KEY)?.trim();
     return username ? { id: `viewer:${username}`, username, createdAt: '' } : null;
   });
-  const displayUser = isPreloaded ? viewerUser : user;
-  const correctionVersions = useMemo(() => {
-    const invalidCorrectionIds = computeEffectiveSuppressedRelIds(viewEdges, viewMessages, displayUser?.username ?? null);
-    return computeCorrectionVersions(viewMessages, viewEdges, invalidCorrectionIds, displayUser?.username ?? null);
-  }, [viewMessages, viewEdges, displayUser?.username]);
   useEffect(() => { setRelatedTraceContext(null); }, [scopeMessageId]);
   useEffect(() => { edgesRef.current = viewEdges; }, [viewEdges]);
 
@@ -156,6 +152,16 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
   const needsCacheRestore = isViewerRoute && !preparedRouteExport && (!routeExport || isZhihuViewingData(routeExport) || routeCacheReference !== undefined)
     && (!routeExport || preloadedLoaded.current !== routeExport);
   const preloadedData = restoredViewer && restoredViewer.key === location.key ? restoredViewer.data : needsCacheRestore ? null : routeExport;
+  const gitRepository = preloadedData && gitMeetingBinding(preloadedData)?.source.repository;
+  const gitAccount = useSyncExternalStore(subscribeGitCredentials, () => gitMeetingAccount(gitRepository ?? undefined));
+  const viewerUser = useMemo(() => gitRepository
+    ? gitAccount ? { id: gitAccount.speakerId, username: gitAccount.login, createdAt: '' } : null
+    : localViewerUser, [gitRepository, gitAccount, localViewerUser]);
+  const displayUser = isPreloaded ? viewerUser : user;
+  const correctionVersions = useMemo(() => {
+    const invalidCorrectionIds = computeEffectiveSuppressedRelIds(viewEdges, viewMessages, displayUser?.username ?? null);
+    return computeCorrectionVersions(viewMessages, viewEdges, invalidCorrectionIds, displayUser?.username ?? null);
+  }, [viewMessages, viewEdges, displayUser?.username]);
   const viewerNavigation = (restoredViewer && restoredViewer.key === location.key ? restoredViewer.navigation : undefined)
     ?? (location.state as ExportViewerRouteState | null)?.viewerNavigation;
   useEffect(() => {
@@ -354,7 +360,9 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
   }, [preloadedData, loadedExport, viewerUser?.username, records.replace]);
 
   const meetingWrites = useRef(Promise.resolve());
-  const persistMeetingExport = useCallback((next: ExportData, expected: ExportData, localEdit = false, onArchivedText?: (id: string, text: string) => void) => {
+  const persistMeetingExport = useCallback((next: ExportData, expected: ExportData, localEdit = false, callbacks?: {
+    onArchivedText?: (id: string, text: string) => void; onAssignedIds?: (ids: ReadonlyMap<string, string>) => void; onQueued?: () => void;
+  }) => {
     const viewer = activeViewer.current;
     const assertActive = () => {
       if (!viewer || viewer !== activeViewer.current || locationRef.current.key !== location.key)
@@ -392,22 +400,24 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
             assertActive();
           }
           if (receipt && receipt.queued) {
-            // The durable mail outbox owns the draft until the archive returns it in history.
+            // Queued mail and metered Git publications appear after their carrier confirms them.
+            if (confirmedBy === 'GitHub') callbacks?.onQueued?.();
             receipt.saved();
             return;
           }
           if (receipt && receipt.original) {
             const { importMeetingDelta } = await import('../../utils/meetingExchange');
             const original = await importMeetingDelta(baseline, receipt.original);
-            const speaker = confirmedBy === '飞书' || confirmedBy === '邮箱' ? receipt.original.entries[0].speaker : undefined;
+            const speaker = confirmedBy === 'GitHub' || confirmedBy === '飞书' || confirmedBy === '邮箱' ? receipt.original.entries[0].speaker : undefined;
             merged = { ...original.data, view: speaker && merged.view ? { ...merged.view, username: speaker } : merged.view,
               viewerUsername: speaker ?? merged.viewerUsername };
           }
           await persistPreloadedExport(merged, undefined, baseline, assertActive);
           if (receipt) {
             receipt.saved();
-            if (onArchivedText) for (const entry of receipt.original?.entries ?? []) {
-              if (entry.type === 'text') onArchivedText(entry.id, entry.text);
+            if (receipt.assignedIds) callbacks?.onAssignedIds?.(receipt.assignedIds);
+            if (callbacks?.onArchivedText) for (const entry of receipt.original?.entries ?? []) {
+              if (entry.type === 'text') callbacks.onArchivedText(entry.id, entry.text);
             }
           }
         });
@@ -434,7 +444,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
             const names = [...new Set([...(preloadedData.users ?? []).map(user => user.username), ...preloadedData.messages.map(message => message.author)])]
               .filter(Boolean).sort((a, b) => a.localeCompare(b, 'zh-CN'));
             const savedUsername = localStorage.getItem(VIEWER_USERNAME_KEY);
-            const username = /^(feishu-table|mail-meeting):/.test(getExportCacheReference(preloadedData)?.archiveId ?? '') ? preloadedData.viewerUsername
+            const username = gitRepository ? gitAccount?.login : /^(feishu-table|mail-meeting):/.test(getExportCacheReference(preloadedData)?.archiveId ?? '') ? preloadedData.viewerUsername
               : preloadedData.view ? preloadedData.view.username
               : preloadedData.viewerUsername !== undefined ? preloadedData.viewerUsername
               : preloadedData.meeting ? null

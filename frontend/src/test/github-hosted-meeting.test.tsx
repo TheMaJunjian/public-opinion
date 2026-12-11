@@ -3,9 +3,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import GitMeetingChooser from '../components/GitMeetingChooser';
 import { authorizeGitHub, prepareGitHubHostedAuth } from '../utils/githubHostedAuth';
 import { createGitHubRepository } from '../utils/githubRepository';
-import { clearGitMeetingTokens, getGitHubGrant, gitMeetingToken } from '../utils/gitMeetingSession';
-import { GitHubRequestError } from '../utils/gitMeetingTransport';
-import { GitIssueCreationUnconfirmed } from '../utils/gitMeetingComments';
+import { clearGitMeetingTokens, getGitHubGrant, gitMeetingAccount, gitMeetingToken } from '../utils/gitMeetingSession';
+import { authenticatedGitHubAccount, GitHubRequestError } from '../utils/gitMeetingTransport';
+import { GitIssueCreationUnconfirmed, listGitRepositoryIssues } from '../utils/gitMeetingComments';
 import { createGitIssueDocument, openGitIssueDocument } from '../utils/gitMeetingIssueDocument';
 import GitMeetingGuide from '../components/GitMeetingGuide';
 import { createLocalMessageFile } from '../utils/localMessageFile';
@@ -15,6 +15,8 @@ vi.mock('../utils/githubHostedAuth', () => ({
   signOutGitHubHostedAuth: vi.fn(),
 }));
 vi.mock('../utils/githubRepository', () => ({ createGitHubRepository: vi.fn() }));
+vi.mock('../utils/gitMeetingTransport', async original => ({ ...await original<typeof import('../utils/gitMeetingTransport')>(), authenticatedGitHubAccount: vi.fn() }));
+vi.mock('../utils/gitMeetingComments', async original => ({ ...await original<typeof import('../utils/gitMeetingComments')>(), listGitRepositoryIssues: vi.fn() }));
 vi.mock('../utils/gitMeetingIssueDocument', () => ({ createGitIssueDocument: vi.fn(), openGitIssueDocument: vi.fn() }));
 
 const repository = 'https://github.com/group/room';
@@ -30,6 +32,7 @@ beforeEach(() => {
   vi.mocked(openGitIssueDocument).mockResolvedValue(room);
   vi.mocked(createGitIssueDocument).mockResolvedValue({ source, start: room });
   vi.mocked(createGitHubRepository).mockResolvedValue(repository);
+  vi.mocked(authenticatedGitHubAccount).mockResolvedValue({ id: 37, login: 'octocat', speakerId: 'local:user:' + crypto.randomUUID() });
   vi.stubGlobal('fetch', vi.fn(() => { throw new Error('Unexpected request outside hosted login / GitHub transports'); }));
   vi.spyOn(Storage.prototype, 'setItem');
 });
@@ -63,7 +66,7 @@ async function clickAction(name: string | RegExp) {
 
 it('opens an explicitly read-only public discussion without authorizing or creating anything', async () => {
   const { onOpen } = await openChooser();
-  fill('GitHub 讨论链接', invitation);
+  fill('GitHub 仓库或讨论链接', invitation);
   await clickAction('只读进入公开讨论');
   await waitFor(() => expect(onOpen).toHaveBeenCalledWith(room, source, expect.any(AbortSignal)));
   expect(openGitIssueDocument).toHaveBeenCalledWith(source, '', expect.any(AbortSignal));
@@ -74,7 +77,7 @@ it('opens an explicitly read-only public discussion without authorizing or creat
 
 it('waits for explicit approval, allows a cancelled user to retry, and reuses that grant for a second discussion', async () => {
   const first = await openChooser();
-  fill('GitHub 讨论链接', invitation);
+  fill('GitHub 仓库或讨论链接', invitation);
   expect(authorizeGitHub).not.toHaveBeenCalled();
   vi.mocked(authorizeGitHub).mockRejectedValueOnce(new Error('已取消 GitHub 授权'));
   await clickAction('GitHub 授权并进入讨论');
@@ -86,11 +89,12 @@ it('waits for explicit approval, allows a cancelled user to retry, and reuses th
   await clickAction('GitHub 授权并进入讨论');
   await waitFor(() => expect(first.onOpen).toHaveBeenCalledWith(room, source, expect.any(AbortSignal)));
   expect(gitMeetingToken(repository)).toBe(token);
+  expect(gitMeetingAccount(repository)?.login).toBe('octocat');
   first.unmount();
 
   const second = await openChooser();
   const other = { ...source, repository: 'https://github.com/group/another' };
-  fill('GitHub 讨论链接', other.repository + '/issues/' + other.issue);
+  fill('GitHub 仓库或讨论链接', other.repository + '/issues/' + other.issue);
   await clickAction(/^进入讨论$/);
   await waitFor(() => expect(second.onOpen).toHaveBeenCalledWith(room, other, expect.any(AbortSignal)));
   expect(openGitIssueDocument).toHaveBeenLastCalledWith(other, token, expect.any(AbortSignal));
@@ -142,7 +146,7 @@ it('offers to open the existing Issue after an ambiguous create response', async
   await clickAction('GitHub 授权并创建仓库和讨论');
   expect(await screen.findByRole('link', { name: '查看仓库的 Issues' })).toHaveAttribute('href', repository + '/issues');
   expect(screen.getByLabelText('进入已有讨论')).toBeChecked();
-  fill('GitHub 讨论链接', invitation);
+  fill('GitHub 仓库或讨论链接', invitation);
   await clickAction('进入讨论');
   await waitFor(() => expect(onOpen).toHaveBeenCalledWith(room, source, expect.any(AbortSignal)));
   expect(createGitHubRepository).toHaveBeenCalledTimes(1);
@@ -153,7 +157,7 @@ it('discards a late approval after closing the chooser', async () => {
   let finish!: (value: string) => void;
   vi.mocked(authorizeGitHub).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   const { onOpen, unmount } = await openChooser();
-  fill('GitHub 讨论链接', invitation);
+  fill('GitHub 仓库或讨论链接', invitation);
   await clickAction('GitHub 授权并进入讨论');
   await waitFor(() => expect(authorizeGitHub).toHaveBeenCalledOnce());
   unmount();
@@ -201,7 +205,7 @@ it('reopens a created Issue after a local failure without creating another Issue
   fill('讨论名称', '周会');
   await clickAction('GitHub 授权并创建仓库和讨论');
   expect(await screen.findByRole('alert')).toHaveTextContent('本机暂时无法缓存讨论');
-  expect(screen.getByLabelText('GitHub 讨论链接')).toHaveValue(invitation);
+  expect(screen.getByLabelText('GitHub 仓库或讨论链接')).toHaveValue(invitation);
   await clickAction(/^进入讨论$/);
   await waitFor(() => expect(onOpen).toHaveBeenCalledTimes(2));
   expect(createGitIssueDocument).toHaveBeenCalledTimes(1);
@@ -210,12 +214,108 @@ it('reopens a created Issue after a local failure without creating another Issue
 
 it('validates a discussion invitation before asking the user to authorize', async () => {
   const { onOpen } = await openChooser();
-  fill('GitHub 讨论链接', repository);
+  fill('GitHub 仓库或讨论链接', 'https://example.org/group/room/issues/7');
   await clickAction('GitHub 授权并进入讨论');
   expect(await screen.findByRole('alert')).toHaveTextContent(/Issue|讨论链接|讨论地址/i);
   expect(authorizeGitHub).not.toHaveBeenCalled();
   expect(openGitIssueDocument).not.toHaveBeenCalled();
   expect(onOpen).not.toHaveBeenCalled();
+});
+
+it('browses a full page, crosses a pull-request-only page in both directions and opens the selected discussion', async () => {
+  const { onOpen } = await openChooser();
+  const meetingId = crypto.randomUUID();
+  const second = { page: 2, after: 'second cursor' }, third = { page: 3, after: 'third cursor' };
+  const list = vi.mocked(listGitRepositoryIssues).mockImplementation(async (_repo, _token, position) => {
+    const page = typeof position === 'number' ? position : position.page;
+    if (page === 2) return { items: [], nextPage: third };
+    if (page === 3) return { items: [{ number: 7, title: '周会', closed: true, meetingId }], nextPage: null };
+    return { items: Array.from({ length: 50 }, (_, i) => ({ number: 100 - i, title: '普通问题', closed: false, meetingId: undefined })), nextPage: second };
+  });
+  fill('GitHub 仓库或讨论链接', repository);
+  await clickAction('只读查看公开仓库 Issues');
+  expect(await screen.findByRole('link', { name: /#100 普通问题/ })).toHaveAttribute('href', repository + '/issues/100');
+  expect(screen.getAllByRole('link', { name: /普通问题/ })).toHaveLength(50);
+  await clickAction('下一页');
+  expect(await screen.findByText('本页没有 Issue，可继续翻页。')).toBeVisible();
+  await clickAction('下一页');
+  await screen.findByRole('button', { name: '#7 周会' });
+  expect(screen.getByText('第 3 页')).toBeVisible();
+  expect(screen.queryByRole('button', { name: '下一页' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: /普通问题/ })).not.toBeInTheDocument();
+  await clickAction('上一页');
+  await screen.findByText('本页没有 Issue，可继续翻页。');
+  expect(list).toHaveBeenLastCalledWith(repository, '', second, expect.any(AbortSignal), '');
+  await clickAction('下一页');
+  fireEvent.click(await screen.findByRole('button', { name: '#7 周会' }));
+  expect(list).toHaveBeenLastCalledWith(repository, '', third, expect.any(AbortSignal), '');
+  await waitFor(() => expect(onOpen).toHaveBeenCalledWith(room, { ...source, expectedMeetingId: meetingId }, expect.any(AbortSignal)));
+  expect(authenticatedGitHubAccount).not.toHaveBeenCalled();
+});
+
+it('retries a failed page without losing its GitHub cursor or the way back', async () => {
+  await openChooser();
+  const second = { page: 2, after: 'second cursor' };
+  const list = vi.mocked(listGitRepositoryIssues)
+    .mockResolvedValueOnce({ items: [], nextPage: second })
+    .mockRejectedValueOnce(new Error('GitHub 请求失败（HTTP 504）。'))
+    .mockResolvedValueOnce({ items: [{ number: 7, title: '周会', closed: false, meetingId: undefined }], nextPage: null })
+    .mockResolvedValueOnce({ items: [], nextPage: second });
+  fill('GitHub 仓库或讨论链接', repository);
+  await clickAction('只读查看公开仓库 Issues');
+  await screen.findByRole('button', { name: '下一页' });
+  await clickAction('下一页');
+  expect(await screen.findByRole('alert')).toHaveTextContent('504');
+  await clickAction('重试');
+  await screen.findByRole('link', { name: /#7 周会/ });
+  expect(list.mock.calls.slice(1).map(call => call[2])).toEqual([second, second]);
+  await clickAction('上一页');
+  expect(await screen.findByText('第 1 页')).toBeVisible();
+  expect(list).toHaveBeenLastCalledWith(repository, '', { page: 1 }, expect.any(AbortSignal), '');
+});
+
+it('starts a new search on page one, keeps its results while paging and restores the list when cleared', async () => {
+  const { onOpen } = await openChooser();
+  const item = { number: 7, title: '周会', closed: true, meetingId: crypto.randomUUID() };
+  const list = vi.mocked(listGitRepositoryIssues).mockImplementation(async (_repo, _token, position, _signal, search) => {
+    const page = typeof position === 'number' ? position : position.page;
+    return { items: search === '#999' ? [] : search ? [{ ...item, number: page + 6 }] : [{ ...item, number: page, title: '普通问题', meetingId: undefined }],
+      nextPage: search !== '#999' && page === 1 ? { page: 2, after: search ? 'search' : 'list' } : null };
+  });
+  fill('GitHub 仓库或讨论链接', repository);
+  await clickAction('只读查看公开仓库 Issues');
+  await screen.findByRole('link', { name: /#1 普通问题/ });
+  await clickAction('下一页');
+  await screen.findByRole('link', { name: /#2 普通问题/ });
+  fill('Issue 标题或编号', '周会');
+  await clickAction('搜索');
+  expect(await screen.findByRole('button', { name: '#7 周会' })).toBeVisible();
+  expect(list).toHaveBeenLastCalledWith(repository, '', { page: 1 }, expect.any(AbortSignal), '周会');
+  await clickAction('下一页');
+  await screen.findByRole('button', { name: '#8 周会' });
+  expect(list).toHaveBeenLastCalledWith(repository, '', { page: 2, after: 'search' }, expect.any(AbortSignal), '周会');
+  fill('Issue 标题或编号', '#999');
+  await clickAction('搜索');
+  expect(await screen.findByText('没有找到匹配的 Issue。')).toBeVisible();
+  await clickAction('清除搜索');
+  await screen.findByRole('link', { name: /#1 普通问题/ });
+  expect(screen.getByRole('searchbox')).toHaveValue('');
+  expect(onOpen).not.toHaveBeenCalled();
+});
+
+it('creates a discussion Issue in the browsed repository after authorizing from the directory', async () => {
+  const { onOpen } = await openChooser();
+  vi.mocked(listGitRepositoryIssues).mockResolvedValue({ items: [], nextPage: null });
+  fill('GitHub 仓库或讨论链接', repository);
+  await clickAction('只读查看公开仓库 Issues');
+  fireEvent.click(await screen.findByRole('button', { name: '新建讨论 Issue' }));
+  expect(screen.getByLabelText('GitHub 仓库地址')).toHaveValue(repository);
+  expect(screen.getByLabelText('同时新建个人 GitHub 仓库')).not.toBeChecked();
+  fill('讨论名称', '新的讨论');
+  await clickAction('GitHub 授权并创建讨论');
+  await waitFor(() => expect(onOpen).toHaveBeenCalledWith(room, source, expect.any(AbortSignal)));
+  expect(createGitIssueDocument).toHaveBeenCalledWith(repository, '新的讨论', token, expect.any(AbortSignal));
+  expect(createGitHubRepository).not.toHaveBeenCalled();
 });
 
 it('explains optional per-Issue archives and provides least-privilege token links in the reading guide', () => {

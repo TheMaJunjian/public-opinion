@@ -9,6 +9,7 @@ import { isCloudMeetingArchive, matchesLegacyWps, type LegacyLogoutTarget } from
 import { gitMeetingIssueUrl, type GitMeetingCommentSource, type GitMeetingCommentCursor } from './gitMeetingComments';
 import { feishuAccountArchiveId, type FeishuMeetingSource } from './feishuMeetingSource';
 import { mailArchiveId, type MailMeetingSource } from './mailMeeting';
+import { pointProofKeyPrefix } from './gitPointProofs';
 
 const LAST_EXPORT_KEY = 'lastExportData';
 const DATABASE_NAME = 'gonglun-export-viewer';
@@ -282,6 +283,7 @@ export async function forgetCloudMeetingArchives(): Promise<void> {
     const keys = store.getAllKeys();
     keys.onsuccess = () => {
       for (const id of keys.result) {
+        if (typeof id === 'string' && id.startsWith(pointProofKeyPrefix)) { store.delete(id); continue; }
         if (!isCloudMeetingArchive(id)) continue;
         deleteCloudArchive(store, id);
       }
@@ -383,14 +385,18 @@ export async function openFolderMeetingExport(start: ExportData, source?: string
   if (source) start = { ...start, meetingIntegrity: 1 };
   let archiveId = `folder-meeting:${id}:${baseHash}`;
   if (typeof source === 'string') archiveId = `wps-document:${encodeURIComponent(source)}:${id}:${baseHash}`;
-  else if (source && 'repository' in source) archiveId = `git-issue:${encodeURIComponent(gitMeetingIssueUrl(source))}:${id}:${baseHash}`;
-  else if (source?.kind === 'mail') archiveId = mailArchiveId(source);
+  else if (source && 'repository' in source) {
+    archiveId = `git-issue:${encodeURIComponent(gitMeetingIssueUrl(source))}:${id}:${baseHash}:audit-v3`;
+    start = { ...start, meeting: { ...start.meeting!, nativeRelations: true } };
+  } else if (source?.kind === 'mail') archiveId = mailArchiveId(source);
   else if (source) {
     const speaker = start.users?.find(user => user.username === start.viewerUsername);
     if (!speaker) throw new Error('未能确认飞书讨论的发言账号，请重新加入。');
     archiveId = feishuAccountArchiveId(source, { speakerId: speaker.id, meetingId: id, baseHash });
   }
   const first = { archiveId, viewCacheId: crypto.randomUUID(), revision: crypto.randomUUID(), data: start };
+  const reusable = (cached: CachedArchive | undefined) => cached && (!source || cached.data.meetingIntegrity)
+    && (!start.meeting?.nativeRelations || cached.data.meeting?.nativeRelations);
   let mismatched = false;
   const existing = await withArchiveStore<CachedArchive | undefined>('readwrite', store => {
     const read = store.get(archiveId);
@@ -400,7 +406,7 @@ export async function openFolderMeetingExport(start: ExportData, source?: string
         mismatched = true;
         return;
       }
-      if (!cached || source && !cached.data.meetingIntegrity) {
+      if (!reusable(cached)) {
         store.put(first, archiveId);
         store.put(nativeRevision(start, first.revision, first.viewCacheId), nativeVersionKey(archiveId));
         store.put(archivePreview(first), previewKey(archiveId));
@@ -411,7 +417,7 @@ export async function openFolderMeetingExport(start: ExportData, source?: string
   }, signal);
   signal?.throwIfAborted();
   if (mismatched) throw new Error('本机会议记录与共享会议不匹配，请检查阅览缓存。');
-  const entry = existing && (!source || existing.data.meetingIntegrity) ? existing : first;
+  const entry = existing && reusable(existing) ? existing : first;
   rememberInTab(entry, true);
   return entry.data;
 }
@@ -515,6 +521,8 @@ function applyEditRecord(data: ExportData, edits: EditRecord): ExportData {
 }
 
 async function readStoredEntry(archiveId: string, cachePreview = false, paged = false): Promise<CachedArchive | undefined> {
+  if (archiveId.startsWith('git-issue:') && !archiveId.endsWith(':audit-v3'))
+    throw new Error('请重新打开 GitHub 讨论链接，公论需要重新核对仓库计时和发言记录。');
   let edits: EditRecord | undefined;
   let native: NativeRevision | undefined;
   let sourceBlob: Blob | undefined;

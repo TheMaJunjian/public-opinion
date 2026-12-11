@@ -9,6 +9,27 @@ const object = (value: unknown): Record<string, unknown> => value && typeof valu
 const relationPart = (name: string, roles: Record<string, Reference[]>): Extract<Part, { type: 'relation' }> =>
   ({ id: 'relation', type: 'relation', relation: name, roles: bindRoles(roles) });
 
+export function indexLocalRelation(relation: ExportData['relations'][number], tags?: ExportData['tagCounts'], attention?: ExportData['attentionUsers']) {
+  const refs = Array.isArray(relation.targetRefs) ? relation.targetRefs : [];
+  const ids = refs.flatMap(ref => {
+    const value = object(ref), id = object(value.reference).messageId ?? value.messageId ?? value.relationId;
+    return typeof id === 'string' ? [id] : [];
+  });
+  for (const id of new Set(ids)) {
+    if (tags && ['TAG', 'RECOMMEND', 'ARCHIVE'].includes(relation.relationType ?? '')) {
+      const counts = tags[id] ??= {};
+      for (const label of [relation.relationType, object(relation.payload).subType ?? object(relation.payload).label])
+        if (typeof label === 'string' && label) counts[label] = (counts[label] ?? 0) + 1;
+    }
+    if (attention && relation.relationType === 'ATTENTION') {
+      const users = new Set(attention[id] ?? []);
+      if (object(relation.payload).subType === 'NO') users.delete(relation.authorId);
+      else users.add(relation.authorId);
+      attention[id] = [...users];
+    }
+  }
+}
+
 /** A single local transaction. Its records become visible only after durable saving. */
 export class LocalDiscussion {
   readonly user: User;
@@ -16,12 +37,12 @@ export class LocalDiscussion {
   private failure: unknown;
   private count = 0;
   private sealed = false;
-  constructor(source: ExportData, username: string) {
-    const name = username.trim();
+  constructor(source: ExportData, speaker: string | User) {
+    const name = (typeof speaker === 'string' ? speaker : speaker.username).trim();
     if (!name) throw new Error('请先输入本地发言人');
     const existing = source.users?.find(user => user.username === name);
     const authored = source.messages.find(message => message.author === name);
-    this.user = existing ?? { id: authored?.authorId || `local:user:${crypto.randomUUID()}`, username: name, createdAt: new Date().toISOString() };
+    this.user = typeof speaker === 'object' ? speaker : existing ?? { id: authored?.authorId || `local:user:${crypto.randomUUID()}`, username: name, createdAt: new Date().toISOString() };
     // An edited discussion is a view document, not a verifiable server ledger.
     this.data = { format: 'gonglun-view-3', formatVersion: 5, exportedAt: source.exportedAt,
       scope: source.scope, messages: [...source.messages], relations: [...source.relations],
@@ -33,7 +54,7 @@ export class LocalDiscussion {
     if (!this.data.users!.some(user => user.id === this.user.id)) this.data.users!.push(this.user);
     const sequence = new Map(source.messages.map(message => [message.id, message.sequence ?? 0]));
     for (const relation of [...source.relations].sort((a, b) => (sequence.get(a.id) ?? 0) - (sequence.get(b.id) ?? 0) || a.createdAt.localeCompare(b.createdAt)))
-      this.indexRelation(relation, !source.tagCounts, !source.attentionUsers);
+      indexLocalRelation(relation, source.tagCounts ? undefined : this.data.tagCounts, source.attentionUsers ? undefined : this.data.attentionUsers);
   }
   cancel(error: unknown) { this.failure ??= error; }
   async commit(save: (data: ExportData) => Promise<void>): Promise<number> {
@@ -73,26 +94,6 @@ export class LocalDiscussion {
   private parent(id: string) {
     if (id !== 'root' && !containers.has(this.message(id).relationType ?? '')) throw new Error('只有组织消息可以接收成员');
   }
-  private indexRelation(relation: ExportData['relations'][number], tags = true, attention = true) {
-    const refs = Array.isArray(relation.targetRefs) ? relation.targetRefs : [];
-    const ids = refs.flatMap(ref => {
-      const value = object(ref), id = object(value.reference).messageId ?? value.messageId ?? value.relationId;
-      return typeof id === 'string' ? [id] : [];
-    });
-    for (const id of new Set(ids)) {
-      if (tags && ['TAG', 'RECOMMEND', 'ARCHIVE'].includes(relation.relationType ?? '')) {
-        const counts = this.data.tagCounts![id] ??= {};
-        for (const label of [relation.relationType, object(relation.payload).subType ?? object(relation.payload).label])
-          if (typeof label === 'string' && label) counts[label] = (counts[label] ?? 0) + 1;
-      }
-      if (attention && relation.relationType === 'ATTENTION') {
-        const users = new Set(this.data.attentionUsers![id] ?? []);
-        if (object(relation.payload).subType === 'NO') users.delete(relation.authorId);
-        else users.add(relation.authorId);
-        this.data.attentionUsers![id] = [...users];
-      }
-    }
-  }
   private append(parts: Part[], type?: string, refs: Reference[] = [], sources: Reference[] = [], payload: Record<string, unknown> = {}): Message & Relation {
     const id = `local:${crypto.randomUUID()}`, createdAt = new Date().toISOString();
     const sequence = this.data.messages.reduce((max, message) => Math.max(max, message.sequence ?? 0), 0) + 1;
@@ -109,7 +110,7 @@ export class LocalDiscussion {
     this.data.messages.push(row);
     if (type) {
       const relation = { ...message, relationType: type, payload, targetRefs, author: this.user.username, authorId: this.user.id, supersededBy: null };
-      this.data.relations.push(relation); this.indexRelation(relation);
+      this.data.relations.push(relation); indexLocalRelation(relation, this.data.tagCounts, this.data.attentionUsers);
     }
     this.count++;
     return message;

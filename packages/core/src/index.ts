@@ -27,3 +27,6 @@ export * from './review-decision-facts.js';
 export { structureSnapshot } from './structure-snapshot.js';
 export { relationLabelPart, relationLabelPart as referenceLabelPart } from './relation-label.js';
 export * from './meeting-integrity.js';
+export * from './git-points.js';
+export * from './git-points-audit.js';
+export * from './usage-clock.js';

@@ -8,6 +8,7 @@ import MessageCardSelfStake from '../MessageCardSelfStake';
 import MessageMemberCount from '../MessageMemberCount';
 import { MessageDisplayMarker } from '../MessageDisplayHints';
 import MessageTextPart from '../MessageTextPart';
+import GitCommentHistory from '../GitCommentHistory';
 import MessageSettlementActions, { type MessageStakeCounts } from '../MessageSettlementActions';
 import { CardWidthHandle } from './CardWidthContext';
 import HomeFilterBadge from '../HomeFilterBadge';
@@ -43,7 +44,7 @@ export default function OrganizationFrameHeader({ message, messageId, kind, dept
     style={{ flexShrink: 0, fontSize: 10, fontWeight: hasFrameCard?700:600, padding: hasFrameCard?'2px 6px':'1px 6px', borderRadius: hasFrameCard?4:999, background: kind === 'arrange' ? 'var(--surface-rgba-167-139-250-0-2)' : kind === 'merge' ? 'var(--surface-rgba-148-163-184-0-22)' : kind === 'summary' ? 'var(--surface-rgba-52-211-153-0-2)' : 'var(--surface-rgba-34-197-94-0-2)', color: kind === 'arrange' ? 'var(--ink-c4b5fd)' : kind === 'merge' ? 'var(--ink-cbd5e1)' : kind === 'summary' ? 'var(--ink-6ee7b7)' : 'var(--ink-86efac)' }}
   >{label}</MessageElement>;
   const depthBadge = depth !== undefined && <span className="skin-frame-depth" style={{display:'none'}} title={`框架层级：第 ${depth + 1} 层`}>{['Ⅰ','Ⅱ','Ⅲ'][depth] ?? depth + 1}</span>;
-  const identity = <div className="organization-frame-identity" data-card-header="true" style={{fontSize:10,color:'var(--ink-9ca3af)',textAlign:'right'}}><span className="organization-frame-identity-content" data-card-header-content="true" style={{display:'inline-flex',whiteSpace:'nowrap',width:'max-content'}}><StakeTierBadge counts={counts} /><span className="organization-frame-id" title={messageId}><bdi dir="ltr">{messageId}</bdi></span><MessageDisplayMarker messageId={messageId} /></span></div>;
+  const identity = <div className="organization-frame-identity" data-card-header="true" style={{fontSize:10,color:'var(--ink-9ca3af)',textAlign:'right'}}><span className="organization-frame-identity-content" data-card-header-content="true" style={{display:'inline-flex',whiteSpace:'nowrap',width:'max-content'}}><StakeTierBadge counts={counts} /><span className="organization-frame-id" title={messageId}><bdi dir="ltr">{messageId}</bdi></span><MessageDisplayMarker messageId={messageId} /><GitCommentHistory message={message}/></span></div>;
   if(hasFrameCard)return <><SkinOrnament />
     <CardWidthHandle messageId={messageId}/>
     <div data-organization-card-header="true" data-card-header="true" data-card-header-content="true" style={{display:'flex',width:'max-content',minWidth:'100%',alignItems:'flex-start',justifyContent:'space-between',gap:8,marginBottom:4}}>

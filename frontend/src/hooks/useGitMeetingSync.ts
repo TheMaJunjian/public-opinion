@@ -1,13 +1,16 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ExportData } from '../api/client';
-import { exportMeetingDelta, reconcileMeetingRecords, type MeetingEditConfirmation } from '../utils/meetingExchange';
+import { exportMeetingDelta, reconcileMeetingRecords, type MeetingEditConfirmation, type MeetingRecords } from '../utils/meetingExchange';
 import { GitHubRequestError, type GitMeetingDelta } from '../utils/gitMeetingTransport';
-import { gitMeetingBinding, gitMeetingToken, subscribeGitCredentials } from '../utils/gitMeetingSession';
+import { gitMeetingAccount, gitMeetingBinding, gitMeetingToken, subscribeGitCredentials } from '../utils/gitMeetingSession';
 import { publishCloudMeetingDelta } from '../utils/publishCloudMeetingDelta';
-import { hasPendingGitDeltas, settlePendingGitDeltas } from '../utils/gitMeetingRetry';
 import { hasGitHubHostedAuth } from '../utils/githubHostedAuth';
-import { GitMeetingComments, type GitMeetingCommentCursor } from '../utils/gitMeetingComments';
+import { GitMeetingComments, gitMeetingIssueUrl, type GitMeetingCommentCursor, type GitMeetingReadPage } from '../utils/gitMeetingComments';
 import { getExportCacheReference, loadGitMeetingCheckpoint, saveGitMeetingCheckpoint } from '../utils/exportViewerCache';
+import { GitRepositoryPoints, type GitPointsPolicy, type GitPointsView } from '../utils/gitRepositoryPoints';
+import { forgetPendingGitDelta, gitMeetingPendingKey } from '../utils/gitMeetingRetry';
+import { PointHistoryConflict, publicationId } from '@gonglun/core';
+import { useGitUsageClock } from './useGitUsageClock';
 
 type Save = (next: ExportData, expected: ExportData) => Promise<void>;
 type Writer = (delta: GitMeetingDelta) => Promise<MeetingEditConfirmation>;
@@ -29,6 +32,9 @@ export async function confirmGitMeetingEdit(candidate: ExportData, expected: Exp
   const added = delta.entries.filter(entry => !known.has(entry.id));
   if (!added.length) return false;
   requireWriteCredential(gitMeetingToken(binding.source.repository));
+  const account = gitMeetingAccount(binding.source.repository);
+  if (!account || added.some(entry => entry.speaker !== account.login || entry.speakerId !== account.speakerId))
+    throw new Error('GitHub 发言账号已变化，请使用当前连接的账号重新发送。');
   const write = writers.get(binding.key);
   if (!write) throw new Error('Git 仓库尚未连接，请稍后再发送。');
   return write({ ...delta, entries: added });
@@ -38,28 +44,106 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
   const binding = gitMeetingBinding(data);
   const key = binding?.key, repository = binding?.source.repository, issue = binding?.source.issue;
   const token = useSyncExternalStore(subscribeGitCredentials, () => repository ? gitMeetingToken(repository) : '');
+  const account = useSyncExternalStore(subscribeGitCredentials, () => gitMeetingAccount(repository));
   const latest = useRef({ data, onSave });
   const [report, setReport] = useState<Status | null>(null);
+  const [points, setPoints] = useState<GitPointsView>();
   const refresh = useRef<() => void>(() => {});
+  const refreshPoints = useRef<() => void>(() => {});
   useLayoutEffect(() => { latest.current = { data, onSave }; }, [data, onSave]);
   useLayoutEffect(() => {
     const meeting = latest.current.data.meeting;
     const reference = getExportCacheReference(latest.current.data);
+    setPoints(undefined);
     if (!key || !repository || !issue || !meeting || !reference) { setReport(null); return; }
-    const transport = new GitMeetingComments({ repository, issue }, token);
+    const transport = new GitMeetingComments({ repository, issue }, token, account?.id);
+    const ledger = new GitRepositoryPoints({repository, issue}, token);
+    let policy: GitPointsPolicy | null = null;
+    let displayedPolicy: string | undefined;
+    let issueCreatedAt: string | undefined;
+    const sourceUrl = gitMeetingIssueUrl({repository, issue});
     const stop = new AbortController();
     const { signal } = stop;
     let cursor: GitMeetingCommentCursor | undefined;
     const savedCursor = loadGitMeetingCheckpoint(latest.current.data).catch(() => undefined);
-    let reading = false, queued = false, audit = true, lastAudit = 0, timer: number | undefined;
+    let reading = false, queued = false, nextAuditAt = 0, timer: number | undefined;
+    let displayedProofs = ledger.recoveredProofs;
+    let history: { baseline: ExportData; records: MeetingRecords;
+      checkpoint?: GitMeetingCommentCursor; pages: number; hasMore: boolean } | undefined;
     function status(message: string, failed = false) {
       if (!signal.aborted) setReport(old => old?.message === message && old.failed === failed ? old : { message, failed });
     }
     const interval = token ? 10_000 : 150_000;
     let retry = interval, retryAfter = 0;
-    async function checkRoom() {
+    async function checkRoom(full = false) {
       const room = await transport.open(signal);
       if (room.id !== meeting!.id || room.baseHash !== meeting!.baseHash) throw new Error('无法识别这场讨论，Issue 中的讨论编号已改变。');
+      const active = await ledger.policy(signal);
+      if (active) await ledger.refresh(signal, full);
+      signal.throwIfAborted();
+      if (active?.activatedAt !== policy?.activatedAt) { history = undefined; nextAuditAt = 0; }
+      policy = active;
+      issueCreatedAt = room.issueCreatedAt;
+      if (!active) { displayedPolicy = undefined; setPoints(undefined); }
+    }
+    async function readPage(stored: unknown): Promise<GitMeetingReadPage> {
+      if (!policy) return transport.readSince(meeting!, stored, signal);
+      const initial = { source: sourceUrl, meetingId: meeting!.id, mode: 'points' as const, page: 1, offset: 0 };
+      const cursor = stored as GitMeetingCommentCursor | undefined;
+      if (cursor?.mode === 'points' && cursor.source === sourceUrl && cursor.meetingId === meeting!.id &&
+          Number.isSafeInteger(cursor.page) && cursor.page > 0 && Number.isSafeInteger(cursor.offset) && cursor.offset >= 0)
+        return ledger.readPaid(meeting!, cursor, signal);
+      if (issueCreatedAt && Date.parse(issueCreatedAt) >= Date.parse(policy.activatedAt)) return ledger.readPaid(meeting!, initial, signal);
+      const legacy = await transport.readSince(meeting!, stored, signal, policy.activatedAt);
+      return legacy.hasMore ? legacy : { ...legacy, checkpoint: initial, hasMore: true };
+    }
+    async function updatePoints() {
+      const current = policy;
+      if (!current) return;
+      const next = await ledger.view(current, account, signal);
+      if (!signal.aborted && policy?.activatedAt === current.activatedAt) {
+        displayedPolicy = next.policy.activatedAt;
+        setPoints(old => ({...next, latest: next.latest ?? (old?.client === ledger ? old.latest : undefined)}));
+      }
+    }
+    async function applyRecords(records: MeetingRecords, baseline?: ExportData) {
+      signal.throwIfAborted();
+      const current = latest.current;
+      const merged = reconcileMeetingRecords(current.data, records, baseline);
+      if (merged.added) await current.onSave(merged.data, current.data);
+      signal.throwIfAborted();
+    }
+    async function readHistory(ledgerChecked = false): Promise<GitMeetingCommentCursor> {
+      if (!history) {
+        status('正在读取 GitHub 历史消息…');
+        const baseline = latest.current.data;
+        if (!ledgerChecked) await checkRoom(true);
+        if (policy && displayedPolicy !== policy.activatedAt) await updatePoints();
+        history = { baseline, records: { entries: [] }, pages: 0, hasMore: true };
+      }
+      // Retain verified pages across a timeout or rate-limit window. Only a complete
+      // scan can establish that a previously visible comment was edited or removed.
+      const scan = history;
+      while (scan.hasMore) {
+        signal.throwIfAborted();
+        status('正在读取 GitHub 历史消息，第 ' + (scan.pages + 1) + ' 页…');
+        const page = await readPage(scan.checkpoint);
+        if (history !== scan) return readHistory();
+        scan.records.entries.push(...page.delta.entries);
+        if (page.delta.modified?.length) (scan.records.modified ??= []).push(...page.delta.modified);
+        if (page.gitComments?.length) (scan.records.gitComments ??= []).push(...page.gitComments);
+        scan.pages++;
+        scan.checkpoint = page.checkpoint;
+        scan.hasMore = page.hasMore;
+        if (scan.pages === 1 && scan.hasMore && !scan.baseline.messages.length &&
+            (page.delta.entries.length || page.delta.modified?.length)) await applyRecords(scan.records);
+      }
+      await applyRecords(scan.records, scan.baseline);
+      displayedProofs = ledger.recoveredProofs;
+      // Leave room in the request budget for incremental reads while a large Issue is open.
+      nextAuditAt = Date.now() + Math.max(300_000, (scan.pages + ledger.auditPages + 1) * interval);
+      history = undefined;
+      return scan.checkpoint!;
     }
     async function pull() {
       if (signal.aborted || document.hidden) return;
@@ -72,45 +156,50 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
       reading = true;
       window.clearTimeout(timer);
       try {
-        const started = latest.current.data;
-        const full = audit || Date.now() - lastAudit > 300_000;
-        audit = false;
+        const full = !!history || Date.now() >= nextAuditAt;
         const previous = full ? undefined : cursor ?? await savedCursor;
-        if (full) await checkRoom();
-        const firstPage = await transport.readSince(meeting!, previous, signal);
-        const { delta } = firstPage;
-        let { checkpoint, hasMore } = firstPage;
-        while (full && hasMore) {
-          const page = await transport.readSince(meeting!, checkpoint, signal);
-          delta.entries.push(...page.delta.entries);
-          if (page.delta.modified?.length) (delta.modified ??= []).push(...page.delta.modified);
-          checkpoint = page.checkpoint; hasMore = page.hasMore;
+        let hasMore = false;
+        if (full) cursor = await readHistory();
+        else {
+          const activation = policy?.activatedAt;
+          if (policy) await ledger.refresh(signal);
+          if (activation !== policy?.activatedAt) { queued = true; return; }
+          if (policy && displayedProofs !== ledger.recoveredProofs) cursor = await readHistory(true);
+          else {
+            const page = await readPage(previous);
+            if (activation !== policy?.activatedAt) { queued = true; return; }
+            if (page.delta.entries.length || page.delta.modified?.length || page.gitComments?.length)
+              await applyRecords({ ...page.delta, gitComments: page.gitComments });
+            cursor = page.checkpoint;
+            hasMore = page.hasMore;
+          }
         }
         signal.throwIfAborted();
-        if (full || delta.entries.length || delta.modified?.length) {
-          const current = latest.current;
-          const merged = reconcileMeetingRecords(current.data, delta, full ? started : undefined);
-          signal.throwIfAborted();
-          if (merged.added) await current.onSave(merged.data, current.data);
-          signal.throwIfAborted();
-          if (hasPendingGitDeltas()) await settlePendingGitDeltas(key!, await exportMeetingDelta(merged.data));
-        }
-        signal.throwIfAborted();
-        cursor = checkpoint;
-        if (full) lastAudit = Date.now();
-        if (JSON.stringify(previous) !== JSON.stringify(cursor)) {
+        if (full || JSON.stringify(previous) !== JSON.stringify(cursor)) {
           await saveGitMeetingCheckpoint(reference!, cursor, signal).catch(() => undefined);
         }
         queued ||= hasMore;
+        await updatePoints();
         retry = interval;
         status(hasMore ? '正在补读 GitHub 讨论…' : token ? 'GitHub 讨论已连接' : 'GitHub 讨论已连接 · 匿名只读');
       } catch (error) {
+        if (!signal.aborted && policy) { setPoints(undefined); displayedPolicy = undefined; nextAuditAt = 0; }
         retry = Math.min(15 * 60_000, retry * 2);
         if (error instanceof GitHubRequestError && error.retryAt) {
           retryAfter = error.retryAt;
           retry = Math.max(retry, retryAfter - Date.now());
         }
-        status(error instanceof Error ? error.message : '读取 Git 仓库失败。', true);
+        const message = error instanceof Error ? error.message : '读取 Git 仓库失败。';
+        status(history?.pages && history.hasMore
+          ? message + ' 保持讨论打开，稍后会从第 ' + (history.pages + 1) + ' 页继续。' : message, true);
+        if (!signal.aborted && error instanceof PointHistoryConflict && error.editedComments.length) {
+          try {
+            // Annotate only already witnessed messages. The disputed ledger cannot authorize new entries.
+            await applyRecords({ entries: [], gitComments: error.editedComments.map(id => ({
+              origin: { url: sourceUrl + '#issuecomment-' + id, edited: true }, entries: [], modified: [],
+            })) });
+          } catch { status(message + ' 本机未能保存发言的修改提示。', true); }
+        }
       } finally {
         reading = false;
         if (!signal.aborted && !document.hidden) {
@@ -121,17 +210,39 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
     }
     const write: Writer = async delta => {
       requireWriteCredential(token);
+      if (!account) throw new Error('请重新连接 GitHub 账号后发言。');
       try {
+        await checkRoom();
+        const billing = policy;
+        if (billing && displayedPolicy !== billing.activatedAt) {
+          await updatePoints();
+          throw new Error('本仓库已启用贡献点，每条文字或关系收取 ' + billing.fee + ' 点。请查看工作台费用后发送。');
+        }
+        const archiveKey = key + ':' + account.id + (billing ? ':points:' + billing.version + ':' + billing.activatedAt : '');
         const receipt = await publishCloudMeetingDelta(delta, {
           provider: 'GitHub', prepare: batch => transport.prepare(batch),
-          archiveKey: key, signal,
-          append: async batch => { await checkRoom(); await transport.append(batch, signal); },
+          // A pull can see a POST whose acknowledgement was lost. Keep its retry
+          // identity until the submitting draft has received its assigned IDs.
+          archiveKey, signal,
+          append: batch => billing ? ledger.publish(batch, billing, account.id, signal) : transport.append(batch, signal),
           readForRetry: async prior => {
+            if (billing) {
+              const decision = await ledger.receipt(account.id, publicationId(prior), signal);
+              if (!decision) return [];
+              if (decision.issue !== issue || JSON.stringify(decision.entries) !== JSON.stringify(prior.entries.map(e => e.id)))
+                throw new Error('发言编号已用于另一笔请求，请重新发送。');
+              if (!decision.accepted) {
+                forgetPendingGitDelta(await gitMeetingPendingKey(archiveKey, prior), prior);
+                throw new Error('仓库未接受发言：' + decision.reason);
+              }
+              return prior.entries;
+            }
             const ids = new Set(prior.entries.map(row => row.id));
             const local = await exportMeetingDelta(latest.current.data);
             const matching = local.entries.filter(row => ids.has(row.id));
             if (matching.length === ids.size) return matching;
-            let previous = cursor ?? await savedCursor;
+            // An incremental cursor can already be past an unacknowledged POST.
+            let previous: GitMeetingCommentCursor | undefined;
             for (;;) {
               const update = await transport.readSince(meeting, previous, signal);
               matching.push(...update.delta.entries.filter(row => ids.has(row.id)));
@@ -141,7 +252,7 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
           },
         });
         signal.throwIfAborted();
-        return receipt;
+        return billing ? { ...receipt, queued: true } : receipt;
       } catch (error) {
         status(error instanceof Error ? error.message : 'GitHub 未确认此次发言。', true);
         throw error;
@@ -150,7 +261,8 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
       }
     };
     writers.set(key, write);
-    refresh.current = () => { audit = true; void pull(); };
+    refresh.current = () => { nextAuditAt = 0; void pull(); };
+    refreshPoints.current = () => void pull();
     status('正在连接 GitHub 讨论…');
     const onVisibility = () => { if (document.hidden) window.clearTimeout(timer); else void pull(); };
     document.addEventListener('visibilitychange', onVisibility);
@@ -161,9 +273,15 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
       if (writers.get(key) === write) writers.delete(key);
       window.clearTimeout(timer);
       refresh.current = () => {};
+      refreshPoints.current = () => {};
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('online', pull);
     };
-  }, [key, repository, issue, token]);
-  return binding && { source: binding.source, report, authenticated: !!token, syncNow: () => refresh.current() };
+  }, [key, repository, issue, token, account]);
+  const activePoints = points?.client.source.repository === repository && points?.client.source.issue === issue &&
+    points?.user?.id === account?.id ? points : undefined;
+  const usage = useGitUsageClock(activePoints);
+  return binding && { source: binding.source, report, authenticated: !!token, syncNow: () => refresh.current(),
+    points: activePoints && { ...activePoints, clockStatus:usage },
+    refreshPoints: () => refreshPoints.current() };
 }

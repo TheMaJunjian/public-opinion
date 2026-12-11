@@ -1,0 +1,76 @@
+import { useEffect, useMemo, useState } from 'react';
+import { historyPageSize, usageDay, type PointReceipt, type RecoveredPointProof } from '@gonglun/core';
+import type { GitPointsView } from '../utils/gitRepositoryPoints';
+import { dialogStyles } from './dialogStyles';
+
+function RecoveredProofs({ records, repository }: { records: ReadonlyMap<number, RecoveredPointProof>; repository: string }) {
+  const [selected, setSelected] = useState(0);
+  const rows = useMemo(() => [...records.values()], [records]);
+  const pages = Math.ceil(rows.length / historyPageSize), page = Math.min(selected, pages - 1);
+  return <details><summary>已从本机凭据恢复 {records.size} 条记录</summary>
+    <small>原始凭据与事前保存的指纹吻合，余额已按原规则重算。</small>
+    <ul className="git-issue-list">{rows.slice(page * historyPageSize, (page + 1) * historyPageSize).map(r =>
+      <li key={r.comment}>{r.kind === 'beat' ? '使用计时' : '发言请求'} · Issue #{r.issue} · 评论 {r.comment}{' '}
+        <a href={repository + '/issues/' + r.issue + (r.edited ? '#issuecomment-' + r.comment : '')}
+          target="_blank" rel="noreferrer">{r.edited ? '查看修改历史' : '查看所在 Issue'}</a></li>)}</ul>
+    {pages > 1 && <nav className="git-issue-pagination" aria-label="恢复凭据分页">
+      <button type="button" disabled={page === 0} onClick={() => setSelected(page - 1)}>上一页</button>
+      <span>第 {page + 1} / {pages} 页</span>
+      <button type="button" disabled={page + 1 === pages} onClick={() => setSelected(page + 1)}>下一页</button>
+    </nav>}
+  </details>;
+}
+
+export default function GitPointsWallet({ view, refresh }: { view: GitPointsView; refresh(): void }) {
+  const { policy, client, user, balance } = view;
+  const [open, setOpen] = useState(false), [older, setOlder] = useState(0);
+  const count = balance?.count ?? 0, last = Math.ceil(count / historyPageSize);
+  const today = usageDay(client.now());
+  const confirmed = balance?.usage?.day === today ? balance.usage.earned : 0;
+  const awaiting = view.clockStatus?.day === today ? Math.max(0, (view.clockStatus.earned ?? 0) - confirmed) : 0;
+  const page = Math.max(1, last - older);
+  const [history, setHistory] = useState<{page: number; rows?: PointReceipt[]; error?: string}>();
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!open || !user || !count) return;
+    const stop = new AbortController();
+    setHistory(undefined);
+    client.history(user.id, page, stop.signal).then(rows => {
+      if (!stop.signal.aborted) setHistory({page, rows: [...rows].reverse()});
+    }).catch(e => { if (!stop.signal.aborted) setHistory({page, error: e instanceof Error ? e.message : '读取流水失败。'}); });
+    return () => stop.abort();
+  }, [open, user, client, count, page, retry]);
+  return <section aria-label="仓库贡献点" className="git-meeting-form">
+    <strong>仓库贡献点</strong>
+    <small>余额由公论核对本仓库的计时记录和各场讨论的支出后计算。每条文字或关系收取 {policy.fee} 点协议费，入账后显示发言。</small>
+    {balance ? <span>可用 {balance.available} 点 · 锁定 {balance.locked} 点</span> : <small>连接 GitHub 账号后可查看个人余额和流水。</small>}
+    {!!view.recovered?.size && <RecoveredProofs records={view.recovered} repository={client.source.repository} />}
+    {view.backupUnavailable && <small role="status">本机未能保存完整的恢复凭据。请检查浏览器存储空间和权限后重新同步。</small>}
+    <small>连接成员账号并打开讨论即开始计时。当天第 1 点等 1 秒，第 2 点再等 2 秒，逐轮递增。北京时间零点补发等待中的一轮。{' '}<a href={client.source.repository + '/issues/' + policy.journal} target="_blank" rel="noreferrer">查看计时记录</a></small>
+    {user && <small role={view.clockStatus?.failed ? 'alert' : 'status'}>{view.clockStatus?.message ?? '正在连接仓库计时'}
+      {view.clockStatus?.waitSeconds && ' · 本轮 ' + view.clockStatus.waitSeconds + ' 秒'}
+      {' · 今日已确认 ' + confirmed + ' 轮'}{awaiting > 0 && ' · ' + awaiting + ' 轮待入账'}</small>}
+    {view.pending > 0 && <small role="status">{view.pending} 笔请求等待公论核对</small>}
+    {view.latest && <small role="status">{view.latest.accepted ? '最近请求已入账' : '最近请求未入账 · ' + view.latest.reason}</small>}
+    {user && <div><button type="button" style={dialogStyles.button} onClick={() => {setOpen(!open); setOlder(0);}}>收支明细</button>
+      <button type="button" style={dialogStyles.button} onClick={refresh}>刷新余额</button></div>}
+    {open && <div aria-label="贡献点流水">{count === 0 ? <small>暂无收支记录。</small> : history?.page !== page ? <small>正在读取流水…</small>
+      : history.error ? <small role="alert">{history.error} <button type="button" onClick={() => setRetry(n => n + 1)}>重试</button></small>
+      : <ul className="git-issue-list">{history.rows?.map(row => {
+        const restored = view.recovered?.get(row.comment);
+        const link = client.source.repository + '/issues/' + row.issue + (restored && !restored.edited ? '' : '#issuecomment-' + row.comment);
+        return <li key={row.actor + '/' + row.id}>
+          <a href={link} target="_blank" rel="noreferrer">
+            #{row.issue} · {row.kind === 'usage' ? row.reason ?? '使用计时贡献' : '发言协议费'}</a>
+          <small>{row.accepted ? (row.amount > 0 ? '+' : '') + row.amount + ' 点' : '未入账 · ' + row.reason} · 余额 {row.balance} 点 · {new Date(row.at).toLocaleString()}
+            {restored && ' · 本机凭据'}</small>
+        </li>;
+      })}</ul>}
+      {last > 1 && <nav className="git-issue-pagination" aria-label="流水分页">
+        <button type="button" disabled={page === last} onClick={() => setOlder(n => Math.max(0, n - 1))}>较新记录</button>
+        <span>第 {last - page + 1} / {last} 页</span>
+        <button type="button" disabled={page === 1} onClick={() => setOlder(n => n + 1)}>较早记录</button>
+      </nav>}
+    </div>}
+  </section>;
+}

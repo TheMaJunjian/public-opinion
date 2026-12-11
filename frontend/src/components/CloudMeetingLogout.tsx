@@ -133,7 +133,7 @@ export default function CloudMeetingLogout({ closeViewers }: { closeViewers: (re
     confirmDisabled={stage === 'working'} onConfirm={() => void signOut()}
     onCancel={stage === 'working' ? undefined : () => setStage(null)}
     message={<div style={{ display: 'grid', gap: 10 }}>
-      <p>退出后，公论会清除本浏览器中所有云端讨论的缓存、发言人信息、邀请码和访问令牌，并停止其他公论标签页的讨论同步。已保存到云端的发言和回复会保留。</p>
+      <p>退出后，公论会清除本浏览器中所有云端讨论的缓存、仓库贡献点恢复凭据、发言人信息、邀请码和访问令牌，并停止其他公论标签页的讨论同步。已保存到云端的发言和回复会保留。</p>
       {wpsAccountAction !== null && <>
         <label><input type="checkbox" checked={wpsAccountAction === 'visit'} disabled={stage === 'working'}
           onChange={event => setWpsAccountAction(event.target.checked ? 'visit' : 'stay')} /> 同时前往 WPS 账号中心</label>

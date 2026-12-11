@@ -1,4 +1,6 @@
 import type { exportMeetingDelta } from './meetingExchange';
+import { fetchJsonWithDeadline } from './requestLifecycle';
+import { githubSpeakerId } from '@gonglun/core';
 
 export type GitMeetingDelta = Awaited<ReturnType<typeof exportMeetingDelta>>;
 
@@ -41,4 +43,31 @@ export class GitHubRequestError extends Error {
     const details = response.status === 403 ? await response.json().catch(() => null) : null;
     return new GitHubRequestError(response.status, response, /rate limit|abuse detection/i.test(details?.message || ''));
   }
+}
+
+export async function gitHubRequest<T = unknown>(url: string, token: string, signal: AbortSignal, body?: unknown, method?: 'PATCH') {
+  const headers = new Headers({ Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2026-03-10' });
+  if (token.trim()) headers.set('Authorization', 'Bearer ' + token.trim());
+  if (body !== undefined) headers.set('Content-Type', 'application/json');
+  const { response, data } = await fetchJsonWithDeadline<T>(url, {
+    method: method ?? (body === undefined ? 'GET' : 'POST'), headers, signal,
+    credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const message = data && typeof data === 'object' && 'message' in data ? String(data.message) : '';
+    const error = new GitHubRequestError(response.status, response, /rate limit|abuse detection/i.test(message));
+    if (!error.retryAt && response.status === 403) error.message = 'GitHub 拒绝访问。请检查账号的仓库权限及 Issues 读写权限。';
+    if (response.status === 404 || response.status === 410) error.message = '找不到 GitHub 讨论，请检查链接、仓库访问权限及 Issues 设置。';
+    throw error;
+  }
+  return { response, data };
+}
+
+export type GitHubAccount = { id: number; login: string; speakerId: string };
+export async function authenticatedGitHubAccount(token: string, signal: AbortSignal): Promise<GitHubAccount> {
+  const { data } = await gitHubRequest<{ login?: string; id?: number }>('https://api.github.com/user', token, signal);
+  if (typeof data?.login !== 'string' || !data.login.trim() || typeof data.id !== 'number' || !Number.isSafeInteger(data.id) || data.id <= 0)
+    throw new Error('GitHub 未返回当前账号的身份，请重新连接。');
+  return { id: data.id, login: data.login, speakerId: await githubSpeakerId(data.id) };
 }

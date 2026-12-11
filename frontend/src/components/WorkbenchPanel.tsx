@@ -103,8 +103,9 @@ interface WorkbenchPanelProps {
   viewerUsers?: User[];
   viewerUsername?: string;
   localMeetingTitle?: string;
+  gitFee?: { fee: number; available?: number };
   onViewerUsernameChange?: (username: string) => void;
-  viewerAccountBound?: boolean | 'mail';
+  viewerAccountBound?: boolean | 'mail' | 'github';
   mailInvitation?: ReactNode;
   onExitViewer?: () => void;
 
@@ -301,6 +302,9 @@ export default function WorkbenchPanel(props: WorkbenchPanelProps) {
   const renderSendControls = (local?: LocalSendControls) => (
     <>
       <div className="desk-section-title"><span className="desk-section-number">05</span>{local ? (p.localMeetingTitle ? '发送发言' : '本地发送') : '投入与费用'}<AboutLink href="/about.html#guide-costs" className="workbench-help-link" aria-label="投入与费用帮助" title="投入与费用帮助">?</AboutLink></div>
+      {local && p.gitFee && <small>仓库协议费 {p.gitFee.fee} 点/条
+        {p.totalConsumption && ' · 本次预计 ' + (p.totalConsumption.messageCount * p.gitFee.fee) + ' 点'}
+        {p.gitFee.available !== undefined && ' · 可用 ' + p.gitFee.available + ' 点'}</small>}
       {!local && showContributionControls && <div data-contribution-policy="true" style={{display:'flex',alignItems:'baseline',gap:8,fontSize:11,color:'var(--ink-94a3b8)',whiteSpace:'nowrap'}}>
         <span style={{flexShrink:0}}>协议费 {p.stakeFeeAmountRef.current} 点/条</span>
         <span>每条消息的真假、价值至少一项大于 0</span>
@@ -444,11 +448,11 @@ export default function WorkbenchPanel(props: WorkbenchPanelProps) {
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <span style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{p.localMeetingTitle ?? (p.localEditing ? '本地讨论记录' : p.localReplyEditor ? '知乎文档阅览' : '公论文档阅览')}</span>
           {!p.localReplyEditor && !p.hideViewerUser && <label style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--ink-cbd5e1)", fontSize: 12 }}>
-            {p.viewerAccountBound === 'mail' ? '入会显示名' : p.viewerAccountBound ? '公论账号' : p.localEditing ? '本地发言人' : '当前用户'}
+            {p.viewerAccountBound === 'github' ? 'GitHub 用户名' : p.viewerAccountBound === 'mail' ? '入会显示名' : p.viewerAccountBound ? '公论账号' : p.localEditing ? '本地发言人' : '当前用户'}
             <input
               list={p.viewerAccountBound ? undefined : 'viewer-user-options'}
               readOnly={!!p.viewerAccountBound}
-              placeholder={p.localEditing ? "输入或选择发言人" : "输入用户名"}
+              placeholder={p.viewerAccountBound === 'github' ? '匿名只读' : p.localEditing ? "输入或选择发言人" : "输入用户名"}
               value={p.viewerUsername ?? ""}
               onChange={event => p.onViewerUsernameChange?.(event.target.value)}
               style={{ flex: 1, minWidth: 120, padding: "5px 8px", borderRadius: 4, border: "1px solid var(--line-666)", background: "var(--surface-222)", color: "var(--ink-eee)", fontSize: 12 }}
@@ -460,7 +464,8 @@ export default function WorkbenchPanel(props: WorkbenchPanelProps) {
         </div>
         <button className="workbench-action" onClick={p.onExitViewer} style={{ width: "100%", boxSizing: "border-box", padding: "5px 12px", borderRadius: 4, border: "1px solid var(--line-f59e0b)", background: "var(--surface-2a1a00)", color: "var(--ink-f59e0b)", fontSize: 12, cursor: "pointer" }}>退出阅览</button>
         {p.localEditing && <p style={{ margin: 0, fontSize: 12 }}>{p.localMeetingTitle
-          ? p.viewerAccountBound === 'mail' ? '发言和回复将保存到讨论的归档邮箱。' : '填写发言人署名后可撰写发言和回复。在“会议交换”中查看同步状态。'
+          ? p.viewerAccountBound === 'github' ? (p.viewerUsername ? '消息以当前 GitHub 账号署名，保存到此 Issue。' : '公开讨论可匿名阅读。在“会议交换”中连接 GitHub 账号后即可发言。')
+          : p.viewerAccountBound === 'mail' ? '发言和回复将保存到讨论的归档邮箱。' : '填写发言人署名后可撰写发言和回复。在“会议交换”中查看同步状态。'
           : '可输入新发言人或选择已有参与者。编辑只保存在本机，下载阅览文件可保存或分享讨论记录。'}</p>}
       </div>}
       {renderComparisonHeader()}

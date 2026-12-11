@@ -1,8 +1,10 @@
 import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { emptyMeetingDelta, type MeetingEntry } from '@gonglun/core';
 import MessageBody from '../components/MessageBody';
+import MessageCard from '../components/MessageCard';
+import GraphView from '../components/GraphView';
 import {
   emptyMeetingIdentity,
   exportMeetingDelta,
@@ -111,4 +113,34 @@ it('discards altered reply endpoints and supports the next independent post', as
     const outgoing = await exportMeetingDelta(next);
     expect(outgoing.entries.map((e) => e.type)).toEqual(['text', 'text', 'text']);
   });
+});
+
+it('opens GitHub edit history from both card views without selecting the message', () => {
+  const url = carrier + '#issuecomment-123';
+  const message = (link: string, edited = true, redacted = false): DemoMessage => ({
+    id: 'message', author: '甲', kind: 'normal', content: '可核对的正文', createdAt: '2026-12-01T08:00:00Z',
+    parts: [{ type: 'text', id: 'body', text: '可核对的正文' }, { type: 'data', id: 'local-origin',
+      value: { format: 'gonglun-local-message', version: 1, gitComment: { url: link, edited, redacted } } }],
+  });
+  const select = vi.fn(), edited = message(url, true, true);
+  const list = (row: DemoMessage) => <MessageCard msg={row} ctx={{}} onClick={select}/>;
+  const ui = render(list(edited));
+  const check = () => {
+    const link = screen.getByRole('link', { name: '查看修改历史' });
+    expect(link).toHaveAttribute('href', url);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noreferrer');
+    expect(link.parentElement).toHaveTextContent('部分旧版不可用');
+    fireEvent.click(link);
+    expect(select).not.toHaveBeenCalled();
+  };
+  check();
+  ui.rerender(list(message(url, false)));
+  expect(screen.queryByRole('link', { name: '查看修改历史' })).toBeNull();
+  ui.rerender(list(message('https://example.com/group/discussions/issues/1#issuecomment-2')));
+  expect(screen.queryByRole('link', { name: '查看修改历史' })).toBeNull();
+  ui.rerender(<GraphView messages={[edited]} edges={[]} draftUnits={[]} activeTextSelectId={null} lastClickedMessageId={null}
+    onMessageClick={select} onMessageDoubleClick={vi.fn()} onTextMouseUp={vi.fn()} onEdgeLabelSingleClick={vi.fn()}
+    onEdgeLabelDoubleClick={vi.fn()} onFragmentAnchorClick={vi.fn()} isFragmentSelected={() => false}/>);
+  check();
 });

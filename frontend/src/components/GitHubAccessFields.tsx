@@ -12,7 +12,7 @@ export function GitHubAccessField({ access, onChange, disabled = false }: {
         <option value="public">公开仓库</option><option value="private">公开和私有仓库</option>
       </select>
     </label>}
-    <small>Firebase 处理 GitHub 登录。发言和回复由本机直接与 GitHub 同步。
+    <small>Firebase 处理 GitHub 登录。消息以当前 GitHub 用户名署名，由本机直接与 GitHub 同步。
       {access === 'private' ? 'GitHub 会请求读写你有权访问的公开和私有仓库。' : '将请求你有权写入的公开仓库权限。'}</small>
   </>;
 }

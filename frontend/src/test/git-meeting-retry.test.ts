@@ -69,6 +69,28 @@ it('keeps the specific in-batch reference and distinguishes it from an existing 
   expect(new Set(keys).size).toBe(3);
 });
 
+it('recognizes a retried GitHub membership after an unrelated message changes the draft sequence', async () => {
+  function joined(start: number, parentId = message(999)): GitMeetingDelta {
+    const delta = batch(start);
+    const author = { speakerId: 'local:user:' + uuid(1), speaker: 'octocat', at: new Date(start * 1000).toISOString() };
+    const memberId = message(start);
+    return { ...delta, entries: [
+      { ...author, id: memberId, type: 'text', text: '资料' },
+      { ...author, id: message(start + 1), type: 'native', relationType: 'JOIN', parts: [
+        { type: 'relation', id: 'relation', relation: 'member-of', roles: {
+          parent: [{ id: 'parent-0', reference: { messageId: parentId } }], member: [{ id: 'member-0', reference: { messageId: memberId } }],
+        } },
+        { type: 'data', id: 'membership-history', value: { membershipHistory: { memberId, parentId, order: start } } },
+      ] },
+    ] };
+  }
+  const original = joined(10), key = await gitMeetingPendingKey(archive, original);
+  rememberPendingGitDelta(key, original);
+  expect(await gitMeetingPendingKey(archive, joined(20))).toBe(key);
+  expect(loadPendingGitDelta(key, joined(20))).toEqual(original);
+  expect(loadPendingGitDelta(key, joined(20, message(998)))).toBeUndefined();
+});
+
 it('refuses malformed records, unrelated content and invalid identities in storage', async () => {
   const original = batch(10);
   const key = await gitMeetingPendingKey(archive, original);

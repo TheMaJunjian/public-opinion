@@ -326,6 +326,99 @@ describe('rejected child container boundaries and single-side comparison',()=>{
     mockApi.getRelations.mockResolvedValue({data:[relation('A','CLASSIFY',['C']),relation('C',type,joinOnly?[]:['B']),...(joinOnly?[relation('join-B','JOIN',['B'],'C')]:[]),relation('against-C','DISAGREE',['C'])]});
   }
   beforeEach(()=>{vi.clearAllMocks();HTMLElement.prototype.scrollIntoView=vi.fn();});
+  it.each([false,true])('sends two consecutive GitHub messages under the connected account and reads them on a fresh device (points=%s)', async metered => {
+    const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>('node:crypto');
+    const { IDBFactory } = await import('fake-indexeddb');
+    const { openGitIssueDocument } = await import('../utils/gitMeetingIssueDocument');
+    const { prepareMeetingViewer } = await import('../utils/prepareMeetingViewer');
+    const { authenticatedGitHubAccount } = await import('../utils/gitMeetingTransport');
+    const { clearGitMeetingTokens, setGitMeetingToken } = await import('../utils/gitMeetingSession');
+    vi.stubGlobal('crypto', webcrypto);
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    const source = { repository: 'https://github.com/team/rooms', issue: 4 };
+    const meta = { meetingId: crypto.randomUUID(), title: '周会', createdAt: new Date().toISOString() };
+    const issueApi = 'https://api.github.com/repos/team/rooms/issues/4';
+    const author = { id: 30, login: 'git-speaker' };
+    const { pointsMarker } = await import('@gonglun/core');
+    const { gitPointFixture } = await import('./gitPointFixture');
+    const github = gitPointFixture(source.repository, 45, author);
+    const posts: ReturnType<typeof github.comment>[] = [];
+    const response = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === 'https://api.github.com/user') return response(author);
+      const points = metered && github.route(url, init);
+      if (points) return points;
+      if (url === 'https://api.github.com/repos/team/rooms') return response({id:45,permissions:{push:true}});
+      if (url === 'https://api.github.com/repos/team/rooms/labels/gonglun-points') return response({},404);
+      if (url === issueApi) return response({ number: 4, author_association: 'OWNER', body: '<!-- gonglun-git-discussion-v1 -->\n' + JSON.stringify(meta) });
+      if (url === issueApi + '/comments' && init?.method === 'POST') {
+        const post = github.comment(4, JSON.parse(String(init.body)).body, Date.now());
+        posts.push(post); return response(post, 201);
+      }
+      if (url.startsWith(issueApi + '/comments?')) return response(posts);
+      if (url === 'https://api.github.com/graphql') {
+        const after = Number(JSON.parse(String(init?.body)).variables.after);
+        const nodes = posts.slice(after).map(p => ({ body: p.body, authorAssociation: 'OWNER', author: { databaseId: p.user.id, login: p.user.login }, fullDatabaseId: p.id, createdAt: p.created_at }));
+        return response({ data: { repository: { issue: { comments: { nodes, pageInfo: { hasNextPage: false, endCursor: nodes.length ? String(posts.length) : null } } } } } });
+      }
+      throw new Error('Unexpected GitHub test request');
+    }));
+    const signal = new AbortController().signal;
+    async function open(token: string) {
+      const start = await openGitIssueDocument(source, token, signal);
+      viewerRoute.archive = (await prepareMeetingViewer(start, source, signal)).data;
+      viewerRoute.anonymous = true; viewerRoute.key = crypto.randomUUID(); graphRendering.actual = true;
+      return render(<MessageWorkbenchPage />);
+    }
+    const geometry = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 120, 600, 400));
+    const account = await authenticatedGitHubAccount('test-token', signal);
+    setGitMeetingToken(source.repository, 'test-token', account);
+    let view = await open('test-token');
+    try {
+      expect(await screen.findByLabelText('GitHub 用户名')).toHaveValue('git-speaker');
+      expect(screen.getByLabelText('GitHub 用户名')).toHaveAttribute('readonly');
+      if(metered) {
+        await screen.findByText(/仓库协议费 1 点\/条/);
+        await waitFor(() => expect(github.rows.length).toBeGreaterThanOrEqual(3), {timeout:8000});
+        fireEvent(window,new Event('online'));
+      }
+      for (const type of ['引用', '赞同', '分类', '更正']) expect(screen.getByRole('button', { name: new RegExp(type + '$') })).toBeEnabled();
+      for (const content of ['第一条发言', '第二条发言']) {
+        await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());
+        fireEvent.change(screen.getByPlaceholderText('输入一条新文本消息（支持自由换行）'), { target: { value: content } });
+        const send = screen.getByRole('button', { name: '发送' });
+        await waitFor(() => expect(send).toBeEnabled());
+        fireEvent.click(send);
+        if(metered){
+          await screen.findByText(/1 笔待核对/);
+          expect((mockGraphView.mock.lastCall?.[0].messages ?? []).some((m:Message)=>m.content===content)).toBe(false);
+          const post=posts.at(-1)!;
+          expect(post.body.startsWith(pointsMarker)).toBe(true);
+          github.rows.push(post);
+          fireEvent(window,new Event('online'));
+        }
+        await waitFor(() => {
+          const request = JSON.parse(posts.at(-1)!.body.split('\n')[1]);
+          const id = (metered ? request.delta : request).entries[0].id;
+          expect(latest().messages.some((m: Message) => m.content === content && m.id === id)).toBe(true);
+        });
+      }
+      await waitForWorkbenchIdle();
+      expect(posts).toHaveLength(2);
+      view.unmount(); clearGitMeetingTokens();
+      (await import('../utils/gitRepositoryPoints')).clearGitPointsSession();
+      mockGraphView.mockClear();
+      vi.stubGlobal('indexedDB', new IDBFactory());
+      view = await open('');
+      expect(await screen.findByLabelText('GitHub 用户名')).toHaveValue('');
+      await waitFor(() => expect(latest().messages.map((m: Message) => m.content)).toEqual(expect.arrayContaining(['第一条发言', '第二条发言'])));
+      expect(posts).toHaveLength(2);
+    } finally {
+      view.unmount(); clearGitMeetingTokens(); viewerRoute.archive = null; viewerRoute.key = ''; viewerRoute.anonymous = false;
+      localStorage.removeItem('gonglun:git-room:' + source.repository + '/issues/' + source.issue);
+      graphRendering.actual = false; geometry.mockRestore(); vi.unstubAllGlobals();
+    }
+  });
   it('keeps the meeting view and unfinished composition while importing another participant’s speech', async () => {
     const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>('node:crypto');
     vi.stubGlobal('crypto', webcrypto);
@@ -4433,7 +4526,7 @@ describe('MessageWorkbenchPage home filter container projection', () => {
     await act(async () => {
       getLatestGraphProps().onJoinFilterClick('inner-arrange', 'outgoing');
     });
-    expect(document.querySelector('[data-workbench-left-panel] [data-msgid="join-hit"]')).not.toBeNull();
+    await waitFor(() => expect(document.querySelector('[data-workbench-left-panel] [data-msgid="join-hit"]')).not.toBeNull());
 
     fireEvent.click(screen.getByRole('button', { name: '退出临时分类' }));
     expect(document.querySelector('[data-workbench-left-panel] [data-msgid="join-hit"]')).toBeNull();

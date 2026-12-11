@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
@@ -14,11 +14,15 @@ import { tsImport } from 'tsx/esm/api';
 const { signDeviceBatch } = await tsImport('../frontend/src/utils/meetingDevice.ts', import.meta.url);
 
 const execute = promisify(execFile);
-const workflow = yaml.load(readFileSync(new URL('../frontend/public/gonglun-archive.yml', import.meta.url), 'utf8'));
-const script = workflow.jobs.archive.steps[0].run;
+const { gitArchiveWorkflow } = await tsImport('../frontend/gitPointsWorkflow.ts', import.meta.url);
+const workflow = yaml.load(await gitArchiveWorkflow());
+const [prepare, archiveStep] = workflow.jobs.archive.steps;
+const bash = process.platform === 'win32'
+  ? resolve(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '../../../bin/bash.exe') : 'bash';
 const createdAt = '2026-11-27T10:00:00.000Z';
 const room = () => ({ title: '讨论', meetingId: randomUUID(), createdAt });
-const speaker = { speaker: '成员', speakerId: 'local:user:' + randomUUID(), at: createdAt };
+const author = { login: 'octocat', databaseId: 37 };
+const speaker = { speaker: author.login, speakerId: 'local:user:' + randomUUID(), at: createdAt };
 const post = text => ({ id: 'local:' + randomUUID(), ...speaker, type: 'text', text });
 const reply = (source, target) => ({ id: 'local:' + randomUUID(), ...speaker, type: 'reply', source: source.id, targets: [target.id] });
 const file = n => 'gonglun/discussion-' + n + '.jsonl';
@@ -26,9 +30,9 @@ const issued = new Map();
 async function comment({ meetingId, issue }, entries, extra = {}) {
   const baseHash = createHash('sha256').update(JSON.stringify([meetingId, []])).digest('hex');
   const delta = { format: 'gonglun-meeting-delta', version: 1, meetingId, baseHash, entries };
-  const wire = issue && entries.every(e => e.id) ? await signDeviceBatch(delta, 'https://github.com/group/rooms/issues/' + issue) : delta;
+  const wire = issue && entries.every(e => e.id) ? await signDeviceBatch(delta, 'https://github.com/group/rooms/issues/' + issue, (extra.author ?? author).databaseId) : delta;
   for (const [i, receipt] of (wire.receipts ?? []).entries()) issued.set(receipt.nonce, wire.entries[i]);
-  return { authorAssociation: 'MEMBER', lastEditedAt: null, body: '<!-- gonglun-git-entries-v1 -->\n' +
+  return { author, authorAssociation: 'MEMBER', createdAt, updatedAt: createdAt, lastEditedAt: null, body: '<!-- gonglun-git-entries-v1 -->\n' +
     JSON.stringify(wire), ...extra };
 }
 
@@ -51,9 +55,26 @@ async function fixture(t, files = {}) {
   git(['update-index', '-z', '--index-info'], index.join(''));
   git(['update-ref', 'refs/heads/main', git(['commit-tree', git(['write-tree']), '-m', 'First commit'])]);
   const source = join(dir, 'archive.cjs');
-  writeFileSync(source, script);
+  const prepareFile = join(dir, 'prepare.sh');
+  writeFileSync(prepareFile, prepare.run);
+  await execute(bash, [prepareFile], { env: { ...env, RUNNER_TEMP: dir.replaceAll('\\', '/') } });
+  writeFileSync(source, archiveStep.run);
   const issues = new Map(), queries = [];
+  const evidence = {journal: null, rows: []};
   const server = createServer(async (req, res) => {
+    if (req.method === 'GET') {
+      const path = new URL(req.url, 'http://localhost').pathname.replace('/repos/group/rooms', '');
+      assert.equal(req.headers.authorization, 'Bearer test-fixture-only');
+      res.setHeader('Content-Type', 'application/json');
+      if (path === '/labels/gonglun-points') { res.statusCode = evidence.journal ? 200 : 404; return res.end('{}'); }
+      if (path === '/issues') return res.end(JSON.stringify(evidence.journal ? [evidence.journal] : []));
+      if (path === '/issues/comments') return res.end(JSON.stringify(evidence.rows));
+      if (path === '/issues/' + evidence.journal?.number) return res.end(JSON.stringify(evidence.journal));
+      const number = Number(path.split('/').at(-1)), issue = issues.get(number);
+      if (issue) return res.end(JSON.stringify({number, author_association: issue.association,
+        body: '<!-- gonglun-git-discussion-v1 -->\n' + JSON.stringify(issue.metadata)}));
+      res.statusCode = 404; return res.end('{}');
+    }
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const { variables } = JSON.parse(Buffer.concat(chunks).toString());
@@ -85,24 +106,29 @@ async function fixture(t, files = {}) {
   }
   async function run(number, eventName = 'issue_comment', ref = 'refs/heads/main') {
     const eventPath = join(dir, randomUUID() + '.json');
-    writeFileSync(eventPath, JSON.stringify({ repository: { default_branch: 'main' }, issue: { number }, inputs: { issue: String(number) } }));
+    writeFileSync(eventPath, JSON.stringify({ repository: { id: 618, default_branch: 'main' }, issue: { number },
+      inputs: { issue: String(number) }, client_payload: { issue: number } }));
     return execute(process.execPath, [source], { env: { ...env, GH_TOKEN: 'test-fixture-only', RUNNER_TEMP: dir,
       GITHUB_REF: ref, GITHUB_EVENT_PATH: eventPath, GITHUB_EVENT_NAME: eventName, GITHUB_REPOSITORY: 'group/rooms',
-      GITHUB_GRAPHQL_URL: api, GITHUB_SERVER_URL: pathToFileURL(dir).href } });
+      GITHUB_GRAPHQL_URL: api, GITHUB_API_URL: api, GITHUB_SERVER_URL: pathToFileURL(dir).href } });
   }
   const archive = number => git(['cat-file', 'blob', 'main:' + file(number)]).split('\n').map(JSON.parse);
-  return { git, discussion, run, archive, queries, remote };
+  return { git, discussion, run, archive, queries, remote, evidence };
 }
 
 test('only relevant trusted issue events schedule work; manual runs can repair one selected issue', () => {
   assert.deepEqual(workflow.permissions, { issues: 'read', contents: 'write' });
   assert.deepEqual(workflow.on.issues.types, ['opened']);
   assert.deepEqual(workflow.on.issue_comment.types, ['created', 'edited', 'deleted']);
+  assert.ok(workflow.jobs.archive.if.includes('gonglun-git-points-v3'));
   assert.deepEqual(Object.keys(workflow.on.workflow_dispatch.inputs), ['issue']);
   for (const field of ['pull_request', 'issue.author_association', 'comment.author_association',
     'gonglun-git-entries-v1', 'gonglun-git-discussion-v1']) assert.ok(workflow.jobs.archive.if.includes(field));
   assert.equal(workflow.jobs.archive.concurrency['cancel-in-progress'], false);
-  assert.doesNotMatch(script, /\$\{\{/);
+  for (const { run } of workflow.jobs.archive.steps) {
+    assert.ok(run.length <= 21_000, 'A GitHub Actions run step exceeds 21,000 characters');
+    assert.doesNotMatch(run, /\$\{\{/);
+  }
 });
 
 test('rebuilds a signed archive across pages and drops edited records on replay', async t => {
@@ -139,6 +165,36 @@ test('rebuilds a signed archive across pages and drops edited records on replay'
   assert.deepEqual(archive(3).slice(1), [first, link, last, fresh].map(e => issued.get(e.id)));
 });
 
+test('archives pre-activation comments and independently verified paid posts, rejecting a counterfeit paid page', async t => {
+  const { discussion, run, archive, git, evidence } = await fixture(t);
+  const { metadata, comments } = discussion(3);
+  const old = post('启用贡献点之前'), paid = post('已付协议费'), unbilled = post('未入账');
+  const activatedAt = '2026-11-27T10:00:01.000Z';
+  comments.push(await comment(metadata, [old]), await comment(metadata, [unbilled], {updatedAt: activatedAt}),
+    await comment(metadata, [unbilled], {createdAt: activatedAt}));
+  evidence.journal = {id: 555, number:5, user:{type:'Bot',login:'github-actions[bot]'},
+    body: '<!-- gonglun-usage-journal-v3 -->\n' + JSON.stringify({repositoryId:618}), created_at:activatedAt};
+  function row(issue, body, offset) {
+    const at = new Date(Date.parse(activatedAt) + offset).toISOString();
+    return {id:evidence.rows.length+1,issue_url:'https://api.github.com/repos/group/rooms/issues/'+issue,created_at:at,updated_at:at,
+      user:{id:author.databaseId,login:author.login,type:'User'},body,author_association:'MEMBER'};
+  }
+  for (const offset of [0,1000]) evidence.rows.push(row(5,'<!-- gonglun-usage-clock-v3 -->\n'+JSON.stringify({repositoryId:618,beat:randomUUID(),round:offset === 0 ? null : 1}),offset));
+  const delta = JSON.parse((await comment(metadata,[paid])).body.split('\n')[1]);
+  evidence.rows.push(row(3,'<!-- gonglun-git-points-v3 -->\n' + JSON.stringify({repositoryId:618,fee:1,delta}),2000));
+  git(['read-tree','--empty']);
+  const fake = JSON.parse((await comment(metadata,[unbilled])).body.split('\n')[1]);
+  const blob = git(['hash-object','-w','--stdin'], JSON.stringify({batches:[{actor:author.databaseId,login:author.login,delta:fake}]}));
+  git(['update-index','--add','--cacheinfo','100644',blob,'issues/3/pages/1.json']);
+  git(['update-ref','refs/heads/gonglun-points-v2',git(['commit-tree',git(['write-tree']),'-m','Untrusted archive index'])]);
+  await run(3,'workflow_dispatch');
+  assert.deepEqual(archive(3).slice(1),[old,paid].map(entry=>issued.get(entry.id)));
+  assert.equal(archive(3)[0].pointAudit.checkpoint.count,3);
+  evidence.rows.pop();
+  await assert.rejects(run(3,'workflow_dispatch'));
+  assert.deepEqual(archive(3).slice(1),[old,paid].map(entry=>issued.get(entry.id)));
+});
+
 test('overlapping archives from two rooms preserve both on the shared default branch', async t => {
   const { discussion, run, archive, remote } = await fixture(t);
   const a = discussion(4), b = discussion(5);
@@ -149,6 +205,27 @@ test('overlapping archives from two rooms preserve both on the shared default br
   await Promise.all([run(4), run(5)]);
   assert.deepEqual(archive(4).slice(1), [issued.get(left.id)]);
   assert.deepEqual(archive(5).slice(1), [issued.get(right.id)]);
+});
+
+test('archives native relations only for the GitHub account that signed the comment', async t => {
+  const { discussion, run, archive } = await fixture(t);
+  const { metadata, comments } = discussion(9);
+  const speech = post('讨论'), stance = { id: 'local:' + randomUUID(), ...speaker, type: 'native', relationType: 'AGREE', parts: [
+    { id: 'relation', type: 'relation', relation: 'agree', roles: { target: [{ id: 'target-0', reference: { messageId: speech.id } }] } },
+    { id: 'data', type: 'data', value: { uiType: 'AGREE' } },
+  ] };
+  const original = await comment(metadata, [speech, stance]);
+  // An incomplete duplicate receipt must not hide an independently verified signature.
+  const [marker, payload] = original.body.split('\n');
+  const delta = JSON.parse(payload);
+  delta.receipts.push({ id: delta.entries[0].id });
+  original.body = marker + '\n' + JSON.stringify(delta);
+  comments.push({ ...original, author: { ...author, databaseId: 14 } });
+  await run(9);
+  assert.equal(archive(9).length, 1);
+  comments.push({ ...original, author: { ...author, login: 'renamed-account' } });
+  await run(9);
+  assert.deepEqual(archive(9).slice(1), [speech, stance].map(e => ({ ...issued.get(e.id), speaker: 'renamed-account' })));
 });
 
 test('refuses conflicting payloads and protects unrelated regular files, symlinks and refs', async t => {

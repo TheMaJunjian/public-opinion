@@ -27,3 +27,19 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+.git-issue-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+  max-height: 32vh;
+  overflow: auto;
+}
+.git-issue-list li { display: grid; justify-items: start; gap: 2px; overflow-wrap: anywhere; }
+.git-issue-list li > :is(a, button) { max-width: 100%; min-width: 0; overflow-wrap: anywhere; white-space: normal; text-align: start; }
+.git-issue-actions, .git-issue-search, .git-issue-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.git-issue-actions { justify-content: space-between; }
+.git-issue-actions strong { overflow-wrap: anywhere; }
+.git-issue-search input { flex: 1 1 10em; min-width: 0; }

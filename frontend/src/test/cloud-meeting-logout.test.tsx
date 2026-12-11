@@ -7,6 +7,8 @@ import { CLOUD_LOGOUT_KEY, requestCloudMeetingLogout } from '../utils/cloudMeeti
 import { clearGitMeetingTokens, gitMeetingToken, setGitMeetingToken } from '../utils/gitMeetingSession';
 import { getPendingWpsDocument } from '../utils/wpsAccessReturn';
 import { signDeviceBatch } from '../utils/meetingDevice';
+import { withArchiveStore } from '../utils/exportViewerCache';
+import { pointProofKeyPrefix } from '../utils/gitPointProofs';
 import { emptyMeetingDelta } from '@gonglun/core';
 
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: null, logout: vi.fn() }) }));
@@ -73,7 +75,7 @@ it('offers WPS account management and stops this viewer when another tab signs o
   expect(getPendingWpsDocument()).toBeNull();
 });
 
-it('clears the private discussion title and rotates the signing identity after logout', async () => {
+it('clears private discussion details, original point receipts and their fingerprints and rotates the signing identity', async () => {
   const issue = repository + '/issues/1';
   const delta = emptyMeetingDelta({ meetingId: crypto.randomUUID(), baseHash: 'a'.repeat(64) });
   delta.entries.push({ type: 'text', id: 'local:' + crypto.randomUUID(), speakerId: 'local:user:' + crypto.randomUUID(),
@@ -81,11 +83,22 @@ it('clears the private discussion title and rotates the signing identity after l
   localStorage.setItem('gonglun:git-room:' + issue, '私有讨论标题');
   const before = await signDeviceBatch(delta, issue);
   expect((await signDeviceBatch(delta, issue)).receipts![0].device).toBe(before.receipts![0].device);
+  const pin = 'gonglun:repository-points:verified:' + repository;
+  localStorage.setItem(pin, 'private repository fingerprint');
+  await withArchiveStore('readwrite', store => {
+    store.put({ records: [before] }, pointProofKeyPrefix + repository + ':1');
+    store.put({ seal: 'private receipt digest' }, pointProofKeyPrefix + repository);
+    return store.put('keep', 'unrelated-local-archive');
+  });
   openDiscussion('git-issue:example');
   fireEvent.click(screen.getByRole('button', { name: '退出云端讨论' }));
   fireEvent.click(screen.getByRole('button', { name: '退出并清除' }));
   await screen.findByRole('dialog', { name: '已退出云端讨论' });
   expect(localStorage.getItem('gonglun:git-room:' + issue)).toBeNull();
+  expect(localStorage.getItem(pin)).toBeNull();
+  const keys = await withArchiveStore('readonly', store => store.getAllKeys());
+  expect(keys.filter(key => String(key).startsWith(pointProofKeyPrefix))).toEqual([]);
+  expect(keys).toContain('unrelated-local-archive');
   expect((await signDeviceBatch(delta, issue)).receipts![0].device).not.toBe(before.receipts![0].device);
 });
 

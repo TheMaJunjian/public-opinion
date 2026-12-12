@@ -5,6 +5,7 @@ import { convertMessagesToDemoModel } from './modelBridge';
 import {messageAuthorInvestment} from './messageAuthorship';
 import { isNativeZhihuView } from './nativeZhihuView';
 import { nativeZhihuEditingView } from './nativeZhihuEditor';
+import { meetingAppendParent } from './meetingAppend';
 
 /** Online snapshots and archive viewing must derive exactly the same display data. */
 export function projectWorkbenchSnapshot(snapshot: WorkbenchSnapshot, options?: { loadedOnly?: boolean }) {
@@ -45,8 +46,8 @@ export function archiveToWorkbenchSnapshot(data: ExportData): WorkbenchSnapshot 
     createdBy: { id: relation.authorId, username: relation.author, createdAt: '' },
   }));
   const attentionUsers: WorkbenchSnapshot['attentionUsers'] = {};
-  for (const relation of [...relations].sort((a,b)=>a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id))) {
-    if (relation.relationType.toUpperCase() !== 'ATTENTION') continue;
+  if (!data.attentionUsers) for (const relation of relations.filter(r=>r.relationType.toUpperCase()==='ATTENTION')
+    .sort((a,b)=>a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id))) {
     for (const ref of relation.targetRefs) {
       if (ref.kind !== 'message' && ref.kind !== 'text-fragment') continue;
       const users = attentionUsers[ref.messageId] ?? [];
@@ -59,4 +60,38 @@ export function archiveToWorkbenchSnapshot(data: ExportData): WorkbenchSnapshot 
   }
   return { scope: data.scope, messages, relations, users: data.users ?? [], sequence: 0,
     stakes: data.stakes ?? {}, tagCounts: data.tagCounts ?? {}, attentionUsers: data.attentionUsers ?? attentionUsers };
+}
+
+type ProjectedArchive = { snapshot: WorkbenchSnapshot; projected: ReturnType<typeof projectWorkbenchSnapshot> };
+const projectedMeetings = new WeakMap<ExportData, ProjectedArchive>();
+
+/** Only complete, canonical and strictly chronological revisions may share cards.
+ * A join needs its source container's type and a fragment may need its target's
+ * body. Resolve those against the entire discussion as before. */
+export function projectCompleteMeeting(data: ExportData): ProjectedArchive {
+  const parent = meetingAppendParent(data);
+  const old = parent && projectedMeetings.get(parent);
+  if (parent && old && !data.stakes) {
+    const messages = data.messages.slice(parent.messages.length);
+    const relations = data.relations.slice(parent.relations.length);
+    const suffix = archiveToWorkbenchSnapshot({...data, messages, relations});
+    if (suffix.relations.every(r => r.relationType !== 'JOIN' &&
+        (r.relationType !== 'ATTENTION' || !!data.attentionUsers) &&
+        r.targetRefs.every(ref => ref.kind !== 'text-fragment' || ref.reference))) {
+      const extra = projectWorkbenchSnapshot(suffix);
+      const snapshot = {...suffix, messages:old.snapshot.messages.concat(suffix.messages),
+        relations:relations.length ? old.snapshot.relations.concat(suffix.relations) : old.snapshot.relations,
+        attentionUsers:data.attentionUsers ?? old.snapshot.attentionUsers};
+      const projected = {...old.projected, messages:old.projected.messages.concat(extra.messages),
+        relations:relations.length ? old.projected.relations.concat(extra.relations) : old.projected.relations,
+        edges:extra.edges.length ? old.projected.edges.concat(extra.edges) : old.projected.edges};
+      const result = {snapshot, projected};
+      projectedMeetings.set(data,result);
+      return result;
+    }
+  }
+  const snapshot = archiveToWorkbenchSnapshot(data);
+  const result = {snapshot, projected:projectWorkbenchSnapshot(snapshot)};
+  projectedMeetings.set(data,result);
+  return result;
 }

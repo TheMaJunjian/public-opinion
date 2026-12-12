@@ -10,24 +10,26 @@ import { gitMeetingIssueUrl, type GitMeetingCommentSource, type GitMeetingCommen
 import { feishuAccountArchiveId, type FeishuMeetingSource } from './feishuMeetingSource';
 import { mailArchiveId, type MailMeetingSource } from './mailMeeting';
 import { pointProofKeyPrefix } from './gitPointProofs';
+import { gitPagePrefix, readGitPages, removeGitPages, writeGitPages, type GitPages } from './gitMeetingPages';
 
 const LAST_EXPORT_KEY = 'lastExportData';
 const DATABASE_NAME = 'gonglun-export-viewer';
 // Older builds cannot safely write a base snapshot after edits move to a
 // separate record. Their version-1 opens must fail instead of discarding edits.
-const DATABASE_VERSION = 4;
+// v5 stores large Git meetings in pages. A v4 client must not treat their head as an empty meeting.
+const DATABASE_VERSION = 5;
 const STORE_NAME = 'archives';
 const LAST_ARCHIVE_POINTER = '__last_viewed_archive__';
 type ArchiveReference = { archiveId: string };
 export type ExportCacheReference = ArchiveReference & { viewCacheId: string };
 export type ExportPreview = { title: string; reference: ExportCacheReference };
 export type ExportNavigation = { classificationId: string | null; classificationPath?: string[] };
-type CachedArchive = ArchiveReference & { data: ExportData; viewCacheId?: string; revision?: string; pages?: PagedArchiveDescriptor };
+type CachedArchive = ArchiveReference & { data: ExportData; viewCacheId?: string; revision?: string; pages?: PagedArchiveDescriptor; gitPages?:GitPages };
 const previewKey = (archiveId: string) => `__archive_preview__:${archiveId}`;
 const gitCheckpointKey = (archiveId: string) => `__git_checkpoint__:${archiveId}`;
 const archivePreview = (entry: CachedArchive): ExportPreview => ({ title: entry.data.scope.title,
   reference: { archiveId: entry.archiveId, viewCacheId: entry.viewCacheId ?? entry.archiveId } });
-type NativeRevision = { revision: string; viewCacheId: string; localMessages?: ExportData['messages']; localRelations?: ExportData['relations']; localUsers?: ExportData['users']; view?: ExportData['view']; viewerUsername?: string | null };
+type NativeRevision = { revision: string; viewCacheId: string; gitPages?:GitPages; localMessages?: ExportData['messages']; localRelations?: ExportData['relations']; localUsers?: ExportData['users']; view?: ExportData['view']; viewerUsername?: string | null };
 const nativeRevisions = new WeakMap<object, NativeRevision>();
 const nativeVersionKey = (id: string) => `__native_revision__:${id}`;
 const nativeSourceKey = (data: NativeZhihuView) => `__native_source__:${nativeZhihuIdentity(data)}`;
@@ -71,7 +73,7 @@ function discardLegacyZhihuCache(store: IDBObjectStore): void {
 /** Titles, timestamps and scopes are not document identities (legacy files may share all three). */
 function bindDiscussionSource<T>(source: T, entry: CachedArchive): T {
   if (source && typeof source === 'object') sourceViewCacheIds.set(source, { archiveId: entry.archiveId, viewCacheId: entry.viewCacheId ?? entry.archiveId });
-  if (source && typeof source === 'object' && entry.revision) nativeRevisions.set(source, { revision: entry.revision, viewCacheId: entry.viewCacheId ?? entry.archiveId });
+  if (source && typeof source === 'object' && entry.revision) nativeRevisions.set(source, { revision: entry.revision, viewCacheId: entry.viewCacheId ?? entry.archiveId, gitPages:entry.gitPages });
   return source;
 }
 
@@ -147,7 +149,7 @@ export function withArchiveStore<T>(mode: IDBTransactionMode, request: (store: I
         signal?.addEventListener('abort', abort, { once: true });
         const result = request(transaction.objectStore(STORE_NAME));
         transaction.oncomplete = () => { close(); resolve(result.result); };
-        transaction.onabort = () => { close(); reject(signal?.reason ?? transaction?.error); };
+        transaction.onabort = () => { close(); reject(signal?.reason ?? transaction?.error ?? new Error('本地阅览缓存不完整，请重新打开原讨论或文件。')); };
         transaction.onerror = () => { close(); reject(signal?.reason ?? transaction?.error); };
       } catch (error) {
         abort(); close(); reject(error);
@@ -210,6 +212,7 @@ function deleteCloudArchive(store: IDBObjectStore, id: string, fallbackViewId?: 
   version.onsuccess = () => {
     const viewId = version.result?.viewCacheId ?? fallbackViewId;
     if (typeof viewId === 'string') {
+      removeGitPages(store,viewId,version.result?.gitPages);
       store.delete(`__navigation_view__:${viewId}`);
       store.delete(`__discussion_view__:${viewId}`);
       navigationPositions.delete(`__navigation_view__:${viewId}`);
@@ -242,12 +245,15 @@ export async function loadGitMeetingCheckpoint(data: ExportData): Promise<unknow
   return cursor;
 }
 
-export async function saveGitMeetingCheckpoint(owner: ExportCacheReference, checkpoint: GitMeetingCommentCursor | string, signal: AbortSignal) {
+export async function saveGitMeetingCheckpoint(owner: ExportCacheReference, checkpoint: GitMeetingCommentCursor | string,
+  signal: AbortSignal, expected?: ExportData) {
+  const revision = expected && nativeRevisions.get(expected)?.revision;
+  if (expected && !revision) return; // overlapping writes rebased the candidate
   await withArchiveStore('readwrite', store => {
     const version = store.get(nativeVersionKey(owner.archiveId));
     version.onsuccess = () => {
       // A late pull must not resurrect a deleted discussion or advance a new viewer.
-      if (version.result?.viewCacheId === owner.viewCacheId && !signal.aborted) {
+      if (version.result?.viewCacheId === owner.viewCacheId && (!revision || revision===version.result.revision) && !signal.aborted) {
         store.put(checkpoint, gitCheckpointKey(owner.archiveId));
       }
     };
@@ -283,7 +289,7 @@ export async function forgetCloudMeetingArchives(): Promise<void> {
     const keys = store.getAllKeys();
     keys.onsuccess = () => {
       for (const id of keys.result) {
-        if (typeof id === 'string' && id.startsWith(pointProofKeyPrefix)) { store.delete(id); continue; }
+        if (typeof id === 'string' && (id.startsWith(pointProofKeyPrefix) || id.startsWith(gitPagePrefix))) { store.delete(id); continue; }
         if (!isCloudMeetingArchive(id)) continue;
         deleteCloudArchive(store, id);
       }
@@ -407,10 +413,12 @@ export async function openFolderMeetingExport(start: ExportData, source?: string
         return;
       }
       if (!reusable(cached)) {
+        if (cached?.viewCacheId) removeGitPages(store,cached.viewCacheId,cached.gitPages);
+        if (archiveId.startsWith('git-issue:') || archiveId.startsWith('mail-meeting:')) store.delete(gitCheckpointKey(archiveId));
         store.put(first, archiveId);
         store.put(nativeRevision(start, first.revision, first.viewCacheId), nativeVersionKey(archiveId));
         store.put(archivePreview(first), previewKey(archiveId));
-      }
+      } else if (cached?.gitPages) readGitPages(store,cached.viewCacheId!,cached.data,cached.gitPages);
       store.put({ archiveId }, LAST_ARCHIVE_POINTER);
     };
     return read;
@@ -451,7 +459,14 @@ export async function saveLastExportPersistent(data: ExportData, expected?: Expo
               store.put(blob, paging.descriptor.blobKey);
               const owned = store.get(paging.descriptor.blobKey); owned.onsuccess = () => { ownedBlob = owned.result; };
             }
-            store.put(entry, entry.archiveId);
+            if (entry.archiveId.startsWith('git-issue:') && data.meetingIntegrity && (data.messages.length >= 128 || read.result.gitPages)) {
+              entry.gitPages=writeGitPages(store,entry.viewCacheId!,data,expected!,read.result.gitPages);
+              revision.gitPages=entry.gitPages;
+              store.put({...entry,data:{...data,messages:[],relations:[],users:data.users && []}},entry.archiveId);
+            } else {
+              removeGitPages(store,entry.viewCacheId!,read.result.gitPages);
+              store.put(entry, entry.archiveId);
+            }
             const previousPages = pagedArchiveSource(expected)?.descriptor;
             if (previousPages && previousPages.blobKey !== paging?.descriptor.blobKey) store.delete(previousPages.blobKey);
           }
@@ -534,6 +549,7 @@ async function readStoredEntry(archiveId: string, cachePreview = false, paged = 
     const read = store.get(archiveId);
     read.onsuccess = () => {
       const stored = read.result as CachedArchive | undefined;
+      if (stored?.gitPages) readGitPages(store,stored.viewCacheId!,stored.data,stored.gitPages);
       if (stored?.pages) {
         const file = store.get(stored.pages.blobKey); file.onsuccess = () => { sourceBlob = file.result; };
       }

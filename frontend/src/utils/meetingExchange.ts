@@ -3,6 +3,7 @@ import type { ExportData } from '../api/client';
 import { isNativeLocalMessage } from './nativeZhihuView';
 import { gitCommentOrigin, meetingNotice, type GitCommentObservation, type GitCommentOrigin, type MeetingNotice } from './meetingNotice';
 import { indexLocalRelation } from './localDiscussion';
+import { markMeetingAppend } from './meetingAppend';
 
 type Entry = MeetingEntry;
 type Row = ExportData['messages'][number];
@@ -120,11 +121,12 @@ async function checkMeeting(data: ExportData) {
   return { m, entries, base };
 }
 
-export async function validateMeetingDocument(data: ExportData) {
+export async function validateMeetingDocument(data: ExportData, draftFrom?: ExportData) {
+  if (draftFrom && await appendedMeetingDelta(data,draftFrom)) return;
   await checkMeeting(data);
 }
 
-function records(entries: Entry[], nativeRelations = false, origins?: ReadonlyMap<string, GitCommentOrigin>) {
+function records(entries: Entry[], nativeRelations = false, origins?: ReadonlyMap<string, GitCommentOrigin>, offset = 0) {
   const messages: Row[] = [], relations: ExportData['relations'] = [];
   const users = new Map<string, NonNullable<ExportData['users']>[number]>();
   for (const e of entries) {
@@ -140,7 +142,7 @@ function records(entries: Entry[], nativeRelations = false, origins?: ReadonlyMa
     const gitComment = origins?.get(e.id);
     parts.push({ type: 'data', id: 'local-origin', value: { format: 'gonglun-local-message', version: 1,
       ...(nativeRelations && e.type === 'reply' && { entryType: 'reply' }), ...(gitComment && { gitComment }) } });
-    const row: Row = { id: e.id, author: e.speaker, authorId: e.speakerId, createdAt: e.at, sequence: messages.length + 1,
+    const row: Row = { id: e.id, author: e.speaker, authorId: e.speakerId, createdAt: e.at, sequence: offset + messages.length + 1,
       revision: 1, kind: 'TEXT', contentType: 'TEXT', content: textOf({ parts } as Message), parts,
       spending: { protocol: 0, wager: 0, recommendation: 0 } };
     if (e.type === 'reply') {
@@ -269,8 +271,85 @@ function modifiedNotices(data: ExportData) {
   });
 }
 
+const compareEntries = (a: Entry,b: Entry) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id);
+const references = (e: Entry) => e.type === 'text' ? [] : e.type === 'reply' ? [e.source,...e.targets]
+  : e.parts.flatMap(p=>p.type==='relation' ? Object.values(p.roles).flat().map(b=>b.reference.messageId) : []);
+type AppendIndex = {types:Map<string,Entry['type']>; users:Map<string,number>};
+const appendIndexes = new WeakMap<ExportData,AppendIndex>();
+
+/** An in-memory Git draft shares every previously checked row with its source.
+ * Validate only the new rows, while retaining the base fingerprint, duplicate-ID
+ * and reply checks. Imported files, rebases and any edits take the full path. */
+export async function appendedMeetingDelta(data: ExportData, source: ExportData): Promise<MeetingDelta | undefined> {
+  const index=appendIndexes.get(source);
+  if (!index || !data.meetingIntegrity || !data.meeting?.nativeRelations || data.meeting!==source.meeting ||
+      data.meeting.baseIds.length || source.messages.length>=data.messages.length ||
+      source.relations.length>data.relations.length ||
+      !source.messages.every((row,i)=>row===data.messages[i]) ||
+      !source.relations.every((row,i)=>row===data.relations[i])) return;
+  const delta=await exportMeetingDelta({...data,messages:data.messages.slice(source.messages.length),
+    relations:data.relations.slice(source.relations.length)});
+  for(const entry of delta.entries){
+    if (index.types.has(entry.id)) throw new Error('会议发言编号重复。');
+    if (entry.type==='reply' && references(entry).some(id=>index.types.has(id) && index.types.get(id)!=='text')) {
+      throw new Error('缺少回复引用的文字发言。请先导入含原发言的增量，再重新导入此文件。');
+    }
+  }
+  return delta;
+}
+
+/** A verified monotone suffix cannot edit any previous projection. If a comment was
+ * edited, a reference is missing, or the author clock went backwards, reconcile fully.
+ * Only the newest immutable revision owns this index. A stale tab cannot mutate it. */
+function appendRecords(data: ExportData, batch: MeetingRecords) {
+  const index=appendIndexes.get(data);
+  if (!index || !batch.entries.length || batch.gitComments?.length || batch.modified?.length) return;
+  const added:Entry[]=[], incoming=new Map<string,Entry['type']>();
+  for (const raw of batch.entries) {
+    const entry=entryValue(raw,!!data.meeting?.nativeRelations);
+    if (!entry || index.types.has(entry.id) || incoming.has(entry.id)) return;
+    incoming.set(entry.id,entry.type);
+    added.push(entry);
+  }
+  added.sort(compareEntries);
+  const last=data.messages.at(-1);
+  if (last && (last.createdAt.localeCompare(added[0].at) || last.id.localeCompare(added[0].id)) >= 0) return;
+  for (const entry of added) for (const ref of references(entry)) {
+    const type=index.types.get(ref) ?? incoming.get(ref);
+    if (!type || entry.type==='reply' && type==='reply') return;
+  }
+  const suffix=records(added,data.meeting?.nativeRelations,undefined,data.messages.length);
+  const next:ExportData={...data,messages:data.messages.concat(suffix.messages),
+    relations:suffix.relations.length?data.relations.concat(suffix.relations):data.relations};
+  if (data.meeting?.nativeRelations && suffix.relations.length) {
+    const tags={...data.tagCounts}, attention={...data.attentionUsers};
+    for (const id of Object.keys(suffix.tagCounts ?? {})) tags[id]={...tags[id]};
+    for (const relation of suffix.relations) indexLocalRelation(relation,tags,attention);
+    next.tagCounts=tags;
+    next.attentionUsers=attention;
+  }
+  appendIndexes.delete(data);
+  for (const user of suffix.users) {
+    const i=index.users.get(user.id);
+    if (i !== undefined && data.users?.[i]?.username===user.username) continue;
+    if (next.users === data.users) next.users=[...data.users ?? []];
+    if (i===undefined) {
+      index.users.set(user.id,next.users!.length);
+      next.users!.push(user);
+    } else next.users![i]={...user,createdAt:data.users![i].createdAt};
+  }
+  for (const [id,type] of incoming) index.types.set(id,type);
+  appendIndexes.set(next,index);
+  markMeetingAppend(next,data);
+  return {added:added.length,data:next};
+}
+
 /** Only carrier readers call this with verified records. Warnings are display parts and can never become outgoing speech. */
 export function reconcileMeetingRecords(data: ExportData, batch: MeetingRecords, snapshotOf?: ExportData, projectedRows?: Row[]) {
+  if (!snapshotOf && !projectedRows) {
+    const appended=appendRecords(data,batch);
+    if (appended) return appended;
+  }
   const baseIds = new Set(data.meeting!.baseIds);
   const before = new Map(data.messages.map(row => [row.id, row]));
   const scanned = snapshotOf && new Set(snapshotOf.messages.map(row => row.id));
@@ -341,8 +420,7 @@ export function reconcileMeetingRecords(data: ExportData, batch: MeetingRecords,
   const missing = new Map<string, string>();
   for (const e of valid.values()) {
     if (e.type === 'text') continue;
-    const refs = e.type === 'reply' ? [e.source, ...e.targets] : e.parts.flatMap(p => p.type === 'relation'
-      ? Object.values(p.roles).flat().map(b => b.reference.messageId) : []);
+    const refs = references(e);
     if (e.type === 'reply' && refs.some(id => valid.get(id)?.type === 'reply')) { valid.delete(e.id); continue; }
     for (const id of refs) if (!valid.has(id) && !modified.has(id)) missing.set(id, e.at);
   }
@@ -357,7 +435,7 @@ export function reconcileMeetingRecords(data: ExportData, batch: MeetingRecords,
     display.push({ id, at, speaker: '公论', speakerId: 'local:user:00000000-0000-4000-a000-000000000000',
       type: 'text', text: '引用的发言无法验证' });
   }
-  display.sort((a,b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
+  display.sort(compareEntries);
   const normalized = records(display, data.meeting?.nativeRelations, origins);
   for (const row of normalized.messages) {
     const notice = notices.get(row.id);
@@ -371,8 +449,12 @@ export function reconcileMeetingRecords(data: ExportData, batch: MeetingRecords,
     return !old || old.sequence !== row.sequence || old.authorId !== row.authorId || old.author !== row.author ||
       old.createdAt !== row.createdAt || JSON.stringify(old.parts) !== JSON.stringify(row.parts);
   });
-  return { added: changed ? Math.max(1, normalized.messages.length - before.size) : 0,
-    data: changed ? { ...data, ...normalized, users: [...users.values()], meetingIntegrity: 1 as const } : data };
+  const next = changed ? { ...data, ...normalized, users: [...users.values()], meetingIntegrity: 1 as const } : data;
+  if (!notices.size && next.meetingIntegrity) {
+    appendIndexes.set(next,{types:new Map(display.map(entry=>[entry.id,entry.type])),
+      users:new Map(next.users?.map((user,i)=>[user.id,i]))});
+  }
+  return { added: changed ? Math.max(1, normalized.messages.length - before.size) : 0, data:next };
 }
 
 export function rebaseMeetingProjection(baseline: ExportData, expected: ExportData, next: ExportData) {

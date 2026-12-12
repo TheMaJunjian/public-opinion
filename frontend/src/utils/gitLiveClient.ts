@@ -1,11 +1,19 @@
-import { gitUsageReportMs, publicationId, type GitServiceBinding, type MeetingDelta, type PaidBatch, type PointReceipt, type PointsAccount, type UsageAction } from '@gonglun/core';
+import { emptyPointsAccount, gitUsageReportMs, publicationId, type GitServiceBinding, type MeetingDelta, type PaidBatch, type PointReceipt, type PointsAccount, type UsageAction } from '@gonglun/core';
 import type { GitMeetingCommentSource } from './gitMeetingComments';
 
 type Publication = PaidBatch & {seq: number};
 export type LiveWallet = {member: boolean; account?: PointsAccount & {duration:number}};
-export type GitLiveConnection = 'connecting' | 'connected' | 'reconnecting';
+export type GitLiveConnection = 'connecting' | 'connected' | 'reconnecting' | 'polling';
+export class GitHistoryBehind extends Error {}
+class GitGatewayUnavailable extends Error {}
+function retryable(error: unknown) {
+  return error instanceof TypeError || error instanceof GitGatewayUnavailable ||
+    error instanceof Error && error.name==='TimeoutError';
+}
+export const gitCatchUpDelay = () => 15_000 + Math.random()*10_000;
 // The server normally sends a heartbeat every 20 seconds on an idle stream.
 const streamTimeout = 60_000;
+const hiddenGrace = 15_000;
 
 function waitForReconnect(ms:number, signal:AbortSignal) {
   return new Promise<void>(resolve => {
@@ -19,8 +27,10 @@ export class GitLiveClient {
   private readonly url: string;
   private records = new Map<number, Publication>();
   private connected = false;
+  private polling = false;
   private tail = -1;
   private wallet?: {value: LiveWallet; at: number};
+  private walletVersion = 0;
 
   constructor(source: GitMeetingCommentSource, readonly binding: GitServiceBinding, private token: string) {
     const api = new URL((import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '') + '/', location.href);
@@ -38,19 +48,38 @@ export class GitLiveClient {
       ...(body !== undefined && {body:JSON.stringify(body), keepalive}),
     });
     const result = await response.json().catch(() => undefined);
+    if (response.status===409 && result?.code==='GIT_HISTORY_BEHIND') throw new GitHistoryBehind(result.error);
+    if ([502,503,504].includes(response.status) && !result?.code)
+      throw new GitGatewayUnavailable(result?.error || '公论服务暂时无法连接。');
     if (!response.ok || result === undefined) throw new Error(result?.error || '无法连接仓库登记的公论服务。');
     return result as T;
   }
   async balance(signal: AbortSignal, force = false) {
     if (!force && this.wallet && Date.now() - this.wallet.at < gitUsageReportMs) return this.wallet.value;
+    const version = ++this.walletVersion;
     const value = await this.request<LiveWallet>('/wallet', signal);
-    this.wallet = {value, at:Date.now()};
+    if (version === this.walletVersion) this.wallet = {value, at:Date.now()};
     return value;
   }
-  refreshWallet() { this.wallet = undefined; }
+  refreshWallet() { this.walletVersion++; this.wallet = undefined; }
   async report(session: string, action: UsageAction, signal: AbortSignal) {
-    const result = await this.request<{available:number; duration:number}>('/usage', signal, {session,action}, action === 'stop');
-    this.refreshWallet();
+    const version = this.walletVersion;
+    const send=()=>this.request<{available:number; duration:number; count?:number}>('/usage', signal, {session,action}, action === 'stop');
+    const result = await send().catch(async error=>{
+      signal.throwIfAborted();
+      if (action==='stop' || !retryable(error)) throw error;
+      // A missed five-minute tick can otherwise outlive the session lease. The
+      // server merges overlapping periods for this same session and never double pays.
+      await waitForReconnect(500+Math.random()*1500,signal);
+      signal.throwIfAborted();
+      return send();
+    });
+    if (version === this.walletVersion) {
+      this.refreshWallet();
+      // New servers include the ledger count, so ticking need not cause a second HTTP request.
+      if (result.count !== undefined) this.wallet = {value:{member:true,
+        account:{...emptyPointsAccount(), ...result, count:result.count}}, at:Date.now()};
+    }
     return result;
   }
   async publish(delta: MeetingDelta, fee: number, signal: AbortSignal) {
@@ -58,7 +87,7 @@ export class GitLiveClient {
     try { return await send(); }
     catch (error) {
       signal.throwIfAborted();
-      if (!(error instanceof TypeError || error instanceof Error && error.name === 'TimeoutError')) throw error;
+      if (!retryable(error)) throw error;
       await waitForReconnect(300 + Math.random()*700, signal);
       signal.throwIfAborted();
       // The first transaction may have committed before the connection closed.
@@ -70,6 +99,9 @@ export class GitLiveClient {
   receipt(id: string, signal: AbortSignal) { return this.request<PointReceipt|null>('/receipt?id=' + encodeURIComponent(id), signal); }
   history(page: number, signal: AbortSignal) { return this.request<PointReceipt[]>('/history?page=' + page, signal); }
   resume(after: number) { this.tail = Math.max(this.tail, after); }
+  committed(after: number) {
+    for (const seq of this.records.keys()) if (seq <= after) this.records.delete(seq);
+  }
 
   async messages(after: number, signal: AbortSignal) {
     if (this.connected && after === this.tail) return [];
@@ -78,7 +110,7 @@ export class GitLiveClient {
       for (let n = after + 1; result.length < 100 && this.records.has(n); n++) result.push(this.records.get(n)!);
       if (result.length === 100 || result[result.length-1].seq === this.tail) return result;
     }
-    const page = await this.request<Publication[]>('/messages?after=' + after, signal);
+    const page = await this.request<Publication[]>('/messages?after=' + after + '&compact=1' + (this.polling?'&poll=1':''), signal);
     if (!Array.isArray(page) || page.some((row,i) => row.seq !== after+i+1)) throw new Error('讨论消息游标不连续，请重新同步。');
     // During catch-up the stream is connected before the last page has been read.
     if (page.length < 100) this.resume(after + page.length);
@@ -104,15 +136,72 @@ export class GitLiveClient {
   }
   // The workbench advances its persistent cursor only after the corresponding messages are saved.
   async listen(signal: AbortSignal, changed: () => void, connection: (state: GitLiveConnection) => void) {
+    let grace: ReturnType<typeof setTimeout> | undefined;
+    let active: AbortController | undefined;
+    let resume: (() => void) | undefined;
+    let away = false;
+    const pause = () => {
+      clearTimeout(grace);
+      active?.abort();
+    };
+    const visible = () => {
+      clearTimeout(grace);
+      if (document.hidden) grace = setTimeout(pause,hiddenGrace);
+      else if (!away) resume?.();
+    };
+    const hide = () => { away = true; pause(); };
+    const show = () => { away = false; visible(); };
+    document.addEventListener('visibilitychange',visible);
+    window.addEventListener('pagehide',hide);
+    window.addEventListener('pageshow',show);
+    let first = true;
+    try {
+      while (!signal.aborted) {
+        if (!first || document.hidden) {
+          await new Promise<void>(resolve => {
+            const done = () => { signal.removeEventListener('abort',done); resolve(); };
+            resume = done;
+            signal.addEventListener('abort',done,{once:true});
+            if ((!document.hidden && !away) || signal.aborted) done();
+          });
+          resume = undefined;
+          if (signal.aborted) break;
+          connection('connecting');
+          changed();
+        }
+        first = false;
+        active = new AbortController();
+        await this.stream(AbortSignal.any([signal,active.signal]), changed, connection);
+      }
+    } finally {
+      clearTimeout(grace);
+      document.removeEventListener('visibilitychange',visible);
+      window.removeEventListener('pagehide',hide);
+      window.removeEventListener('pageshow',show);
+    }
+  }
+
+  private async stream(signal: AbortSignal, changed: () => void, connection: (state: GitLiveConnection) => void) {
     let backoff = 1000;
     while (!signal.aborted) {
       const attempt = new AbortController();
       const expire = () => attempt.abort();
       let timeout = setTimeout(expire, streamTimeout);
       try {
-        const response = await fetch(this.url + '/events?after=' + Math.max(0,this.tail), {
+        const response = await fetch(this.url + '/events?after=' + Math.max(0,this.tail) + '&compact=1', {
           headers:this.headers(), signal:AbortSignal.any([signal, attempt.signal]), redirect:'error', credentials:'omit', cache:'no-store',
         });
+        if (response.status===429 && response.headers.get('X-Gonglun-Stream-Mode')==='poll') {
+          clearTimeout(timeout);
+          await response.body?.cancel().catch(()=>{});
+          const seconds=Math.max(30,Math.min(900,Number(response.headers.get('Retry-After')) || 180));
+          this.polling=true;
+          connection('polling');
+          await waitForReconnect(seconds*1000*(1+Math.random()*.5),signal);
+          this.polling=false;
+          continue;
+        }
+        if (!response.ok) await response.body?.cancel().catch(()=>{});
         if (!response.ok || !response.body) throw new Error('讨论连接中断。');
         const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
         let pending = '';

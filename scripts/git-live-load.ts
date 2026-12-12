@@ -51,7 +51,7 @@ async function run(n:number, rooms:number) {
     const actor = Number(new Headers(init?.headers).get('Authorization')?.split('-')[1]);
     assert.ok(actor >= 1 && actor <= n);
     if (url === 'https://api.github.com/user') return Response.json({id:actor,login:'user'+actor});
-    if (url === provider) return Response.json({id:1,full_name:'fixture/room',permissions:{push:true}});
+    if (url === provider) return Response.json({id:1,full_name:'fixture/room',private:false,permissions:{push:true}});
     if (url.startsWith(provider+'/issues?')) return Response.json([{number:1,id:21,user:{type:'Bot',login:'github-actions[bot]'},
       body:centralJournalBody(1,policy.service),created_at:since}]);
     const match = /^\/issues\/(\d+)$/.exec(url.slice(provider.length));
@@ -86,12 +86,12 @@ async function run(n:number, rooms:number) {
       req.end(body);
     });
   }
-  let deliveries = 0, disconnected = 0, badSequence = 0, expected = 0, closing = false;
+  let deliveries = 0, disconnected = 0, badSequence = 0, expected = 0, frameBytes = 0, closing = false;
   try {
     phase = performance.now();
     await parallel(n,64,i => new Promise<void>((resolve,reject) => {
       const issue = 2+i%rooms;
-      const req = get({hostname:'127.0.0.1',port,path:'/api/git-live/fixture/room/'+issue+'/events',agent:false,headers:{Authorization:'Bearer person-'+(i+1)}}, res => {
+      const req = get({hostname:'127.0.0.1',port,path:'/api/git-live/fixture/room/'+issue+'/events?compact=1',agent:false,headers:{Authorization:'Bearer person-'+(i+1)}}, res => {
         if (res.statusCode !== 200) return reject(Error('stream HTTP '+res.statusCode));
         let pending = '', last = 0;
         res.setEncoding('utf8');
@@ -102,6 +102,7 @@ async function run(n:number, rooms:number) {
             const frame = pending.slice(0,end);
             pending = pending.slice(end+2);
             if (!frame.startsWith('event: batches\n')) continue;
+            frameBytes+=Buffer.byteLength(frame)+2;
             const rows = JSON.parse(frame.slice(frame.indexOf('data: ')+6)) as LiveBatch[];
             for (const row of rows) {
               if (row.seq !== ++last || row.delta.meetingId !== scopes[i%rooms].meetingId) badSequence++;
@@ -145,6 +146,7 @@ async function run(n:number, rooms:number) {
     latency.sort((a,b)=>a-b);
     const percentile = (p:number) => Math.round(latency[Math.ceil(p*latency.length)-1] ?? 0);
     console.log(JSON.stringify({connections:n,rooms,messages,burst,period,warmWriters,deliveries,expected,badSequence,disconnected,
+      bytesPerDelivery:Math.round(frameBytes/deliveries),
       seconds:+seconds.toFixed(2),joinSeconds:+(joinMs/1000).toFixed(2),authFixtureReads:readsBeforePosts,
       upstreamReadsDuringPublishing:upstreamReads-readsBeforePosts,usageStartPerSecond:Math.round(n*1000/startMs),
       usageTickPerSecond:Math.round(n*1000/tickMs),p50ms:percentile(.5),p95ms:percentile(.95),p99ms:percentile(.99),maxMs:percentile(1)}));

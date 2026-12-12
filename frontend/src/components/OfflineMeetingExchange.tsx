@@ -29,7 +29,7 @@ import PromptModal from './PromptModal';
 import FeishuSetupDialog from './FeishuSetupDialog';
 
 type GitIssueAction = 'authorize' | 'open' | 'create';
-const gitStreamLabels = { connecting: '连接中', connected: '实时', reconnecting: '重连中' };
+const gitStreamLabels = { connecting: '连接中', connected: '实时', reconnecting: '重连中', polling: '定时同步' };
 
 function GitMeetingAccess({ git, meetingId }: { git: NonNullable<ReturnType<typeof useGitMeetingSync>>; meetingId?: string }) {
   const [token, setToken] = useState('');

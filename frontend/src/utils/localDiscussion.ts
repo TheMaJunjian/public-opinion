@@ -37,12 +37,13 @@ export class LocalDiscussion {
   private failure: unknown;
   private count = 0;
   private sealed = false;
-  constructor(source: ExportData, speaker: string | User) {
+  private sequence = 0;
+  constructor(private readonly source: ExportData, speaker: string | User) {
     const name = (typeof speaker === 'string' ? speaker : speaker.username).trim();
     if (!name) throw new Error('请先输入本地发言人');
-    const existing = source.users?.find(user => user.username === name);
-    const authored = source.messages.find(message => message.author === name);
-    this.user = typeof speaker === 'object' ? speaker : existing ?? { id: authored?.authorId || `local:user:${crypto.randomUUID()}`, username: name, createdAt: new Date().toISOString() };
+    const existing = typeof speaker==='string' && source.users?.find(user => user.username === name);
+    const authored = typeof speaker==='string' && !existing ? source.messages.find(message => message.author === name) : undefined;
+    this.user = typeof speaker === 'object' ? speaker : existing || { id: authored?.authorId || `local:user:${crypto.randomUUID()}`, username: name, createdAt: new Date().toISOString() };
     // An edited discussion is a view document, not a verifiable server ledger.
     this.data = { format: 'gonglun-view-3', formatVersion: 5, exportedAt: source.exportedAt,
       scope: source.scope, messages: [...source.messages], relations: [...source.relations],
@@ -52,6 +53,8 @@ export class LocalDiscussion {
       ...(source.meetingIntegrity && { meetingIntegrity: source.meetingIntegrity }),
       ...(source.view ? { view: { ...source.view, username: name } } : {}) };
     if (!this.data.users!.some(user => user.id === this.user.id)) this.data.users!.push(this.user);
+    for (const row of source.messages) this.sequence=Math.max(this.sequence,row.sequence??0);
+    if (!source.relations.length || source.tagCounts && source.attentionUsers) return;
     const sequence = new Map(source.messages.map(message => [message.id, message.sequence ?? 0]));
     for (const relation of [...source.relations].sort((a, b) => (sequence.get(a.id) ?? 0) - (sequence.get(b.id) ?? 0) || a.createdAt.localeCompare(b.createdAt)))
       indexLocalRelation(relation, source.tagCounts ? undefined : this.data.tagCounts, source.attentionUsers ? undefined : this.data.attentionUsers);
@@ -63,7 +66,7 @@ export class LocalDiscussion {
     this.sealed = true;
     if (this.count && this.data.meeting) {
       const { validateMeetingDocument } = await import('./meetingExchange');
-      await validateMeetingDocument(this.data);
+      await validateMeetingDocument(this.data,this.source);
     }
     if (this.count) await save(this.data);
     return this.count;
@@ -96,7 +99,7 @@ export class LocalDiscussion {
   }
   private append(parts: Part[], type?: string, refs: Reference[] = [], sources: Reference[] = [], payload: Record<string, unknown> = {}): Message & Relation {
     const id = `local:${crypto.randomUUID()}`, createdAt = new Date().toISOString();
-    const sequence = this.data.messages.reduce((max, message) => Math.max(max, message.sequence ?? 0), 0) + 1;
+    const sequence = ++this.sequence;
     const nativeParts: Part[] = [...parts, { id: 'local-origin', type: 'data', value: { format: 'gonglun-local-message', version: 1 } }];
     const content = textOf({ parts: nativeParts } as CoreMessage);
     const targetRefs = refs.map(reference => ({ kind: 'message' as const, messageId: reference.messageId, reference }));

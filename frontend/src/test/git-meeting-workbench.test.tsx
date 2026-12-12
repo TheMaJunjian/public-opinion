@@ -455,6 +455,72 @@ it('never posts a regular Issue comment if the first central wallet check fails'
   expect(append).not.toHaveBeenCalled();
 });
 
+it('persists bounded central history checkpoints before each next group and resumes from the last committed page',async()=>{
+  const {centralJournalBody}=await import('@gonglun/core');
+  const roomSource={...source,repository:source.repository+'-history'};
+  const start=await openFolderMeetingExport(await createMeetingStart(createLocalMessageFile()),roomSource);
+  const reference=getExportCacheReference(start)!;
+  const user={id:37,login:'participant',speakerId:await githubSpeakerId(37)};
+  setGitMeetingToken(roomSource.repository,'fixture',user);
+  const gh=gitPointFixture(roomSource.repository,12,user), since=gh.journal.created_at;
+  gh.journal.body=centralJournalBody(12,{origin:location.origin,since,legacy:false});
+  const issue={number:source.issue,author_association:'OWNER',created_at:start.exportedAt,
+    body:'<!-- gonglun-git-discussion-v1 -->\n'+JSON.stringify({meetingId:start.meeting!.id,title:'讨论',createdAt:start.exportedAt})};
+  const records=Array.from({length:721},(_,i)=>({seq:i+1,actor:user.id,login:user.login,comment:0,
+    delta:{meetingId:start.meeting!.id,baseHash:start.meeting!.baseHash,entries:[{
+      id:'local:'+crypto.randomUUID(),speakerId:user.speakerId,speaker:user.login,at:new Date(Date.parse(since)+i*1000).toISOString(),
+      type:'text',text:'消息 '+i}]}}));
+  const reads:number[]=[], saved:number[]=[];
+  let offline=true, lagging=false;
+  vi.stubGlobal('fetch',async (url:string,init:RequestInit)=>{
+    if (url===gh.api+'/issues/'+source.issue) return Response.json(issue);
+    if (url.startsWith('https://api.github.com/')) return gh.route(url,init);
+    const path=new URL(url), after=Number(path.searchParams.get('after'));
+    if(path.pathname.endsWith('/events'))return new Response(null,{status:429,
+      headers:{'X-Gonglun-Stream-Mode':'poll','Retry-After':'180'}});
+    if(path.pathname.endsWith('/wallet'))return Response.json({member:false});
+    if(!path.pathname.endsWith('/messages'))throw Error('Unexpected path '+path.pathname);
+    reads.push(after);
+    if(after===100 || after===600) {
+      const data=await loadReferencedExport(reference) as ExportData;
+      const cursor=await loadGitMeetingCheckpoint(data) as GitMeetingCommentCursor;
+      if(cursor?.mode==='points' && (cursor.page-1)*25+cursor.offset===data.messages.length)saved.push(data.messages.length);
+    }
+    if(after>=600 && offline)throw Error('network offline');
+    if(lagging)return Response.json(records.slice(after,Math.min(25,after+100)));
+    return Response.json(records.slice(after,after+100));
+  });
+  const first=renderGitWorkbench(start);
+  await waitFor(()=>expect(first.result.current.git?.report?.message).toContain('network offline'),{timeout:6000});
+  expect(saved).toEqual([100,600]);
+  first.unmount();
+  offline=false;
+  const restored=await loadReferencedExport(reference) as ExportData;
+  const next=renderGitWorkbench(restored);
+  await waitFor(()=>expect(next.result.current.git?.report?.live).toBe('polling'),{timeout:6000});
+  expect(reads).toEqual([0,100,200,300,400,500,600,600,700]);
+  expect(next.result.current.view.loadedExport?.messages).toHaveLength(721);
+  expect(next.result.current.view.loadedExport?.messages.at(-1)?.content).toBe('消息 720');
+  offline=true;
+  await act(async()=>{window.dispatchEvent(new Event('online'));});
+  await waitFor(()=>expect(next.result.current.git?.report?.message).toContain('network offline'));
+  offline=false;
+  await act(async()=>{window.dispatchEvent(new Event('online'));});
+  await waitFor(()=>expect(next.result.current.git?.report?.live).toBe('polling'));
+  expect(reads.slice(-2)).toEqual([721,721]);
+  lagging=true;
+  await act(async()=>{next.result.current.git?.syncNow();});
+  await waitFor(()=>expect(next.result.current.git?.report?.message).toContain('超过了服务器'));
+  expect(reads.at(-1)).toBe(0);
+  const retained=await loadReferencedExport(reference) as ExportData;
+  expect(retained.messages).toHaveLength(721);
+  expect(await loadGitMeetingCheckpoint(retained)).toMatchObject({page:29,offset:21});
+  lagging=false;
+  await act(async()=>{window.dispatchEvent(new Event('online'));});
+  await waitFor(()=>expect(next.result.current.git?.report?.live).toBe('polling'));
+  expect(reads.at(-1)).toBe(721);
+},15000);
+
 it('sends through the central service, resumes at the saved cursor and avoids repository-wide reads and GitHub writes', async () => {
   const {centralJournalBody} = await import('@gonglun/core');
   const roomSource = {...source,repository:source.repository+'-live'};

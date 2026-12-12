@@ -1,5 +1,5 @@
 import type { ExportData } from '../api/client';
-import { emptyMeetingIdentity, MAX_MEETING_BYTES } from './meetingExchange';
+import { emptyMeetingIdentity, MAX_MEETING_BYTES } from './meetingIdentity';
 import { readDeviceBatch } from './meetingDevice';
 import { openWpsMeetingView, sdkResult, selectColumn, WpsAccessRequired, wpsAccessDenied, wpsAssetUrl, wpsSdkUrl, type WpsMeetingSdk } from './wpsMeetingTransport';
 

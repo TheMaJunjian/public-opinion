@@ -1,10 +1,11 @@
 import { meetingHash, type GitPointsPolicy, type PointCheckpoint, type PointEvidence } from '@gonglun/core';
+import { pointProofKeyPrefix } from './gitSessionStorage';
+export { pointProofKeyPrefix } from './gitSessionStorage';
 
 export type PointProofHead = { checkpoint: PointCheckpoint; seal: string | null };
 type Block = { start: number; previous: string | null; records: PointEvidence[] };
 const blockSize = 128;
 const digest = /^[a-f0-9]{64}$/;
-export const pointProofKeyPrefix = '__git_point_proofs__:';
 export const pointProofScope = (repository: string, policy: GitPointsPolicy) => pointProofKeyPrefix +
   JSON.stringify([repository, policy.version, policy.repositoryId, policy.journal, policy.journalId, policy.activatedAt]);
 

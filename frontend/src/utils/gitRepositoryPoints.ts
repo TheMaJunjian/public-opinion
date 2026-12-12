@@ -5,18 +5,18 @@ import { githubRepositoryUrl, GitHubRequestError, gitHubRequest, type GitHubAcco
 import type { GitMeetingCommentCursor, GitMeetingCommentSource } from './gitMeetingComments';
 import type { GitCommentObservation } from './meetingNotice';
 import { GitLiveClient } from './gitLiveClient';
+import { gitPointPins as pins, gitPointsSessionSignal, pendingPointRequests as pendingRequests, type AuditPin } from './gitSessionStorage';
 import { InvalidPointProofHead, pointProofScope, PointProofRace, readPointProofHead, readPointProofs, sameCheckpoint, sameProofHead,
   savePointProofs, type PointProofHead } from './gitPointProofs';
 
 export type { GitPointsPolicy } from '@gonglun/core';
+export { clearGitPointsSession } from './gitSessionStorage';
 export class GitClockAccessError extends Error {}
 type RepositoryAccess = { id: number; owner?: { id: number; login: string; type: string }; permissions?: { push?: boolean; triage?: boolean } };
 export type ClockStatus = { client: GitRepositoryPoints; message: string; earned?: number; day?: string; waitSeconds?: number; duration?:number; failed?: boolean };
 export type GitPointsView = { policy: GitPointsPolicy; client: GitRepositoryPoints; user?: GitHubAccount; member?:boolean;
   balance?: PointsAccount; latest?: PointReceipt; pending: number; clockStatus?: ClockStatus;
   recovered?: ReadonlyMap<number, RecoveredPointProof>; backupUnavailable?: boolean };
-type AuditPin = Pick<GitPointsPolicy, 'repositoryId' | 'journal' | 'journalId' | 'service'> & { checkpoint?: PointCheckpoint; proof?: PointProofHead };
-const pins = new Map<string, AuditPin>();
 const pinKey = (repository: string) => 'gonglun:repository-points:verified:' + repository;
 function pinFor(repository: string) {
   let pin = pins.get(repository);
@@ -31,19 +31,6 @@ function savePin(repository: string, pin: AuditPin) {
   pins.set(repository, pin);
   try { localStorage.setItem(pinKey(repository), JSON.stringify(pin)); return true; } catch { return false; }
 }
-const pendingRequests = new Map<string, string[]>();
-let proofSession = new AbortController();
-
-export function clearGitPointsSession() {
-  proofSession.abort();
-  proofSession = new AbortController();
-  pendingRequests.clear();
-  pins.clear();
-  for (const key of Object.keys(localStorage))
-    if (key.startsWith('gonglun:repository-points:verified:')) localStorage.removeItem(key);
-  for (const key of Object.keys(sessionStorage))
-    if (key.startsWith('gonglun:repository-points:')) sessionStorage.removeItem(key);
-}
 
 export class GitRepositoryPoints {
   live?:GitLiveClient;
@@ -53,7 +40,7 @@ export class GitRepositoryPoints {
   private verified = false;
   private backupUnavailable = false;
   private repairBackup = false;
-  private readonly session = proofSession.signal;
+  private readonly session = gitPointsSessionSignal();
   private access?: RepositoryAccess;
   private confirmedMember?: number;
   private timeAnchor?: { server: number; local: number };

@@ -1,5 +1,5 @@
 import type { ExportData } from '../api/client';
-import { emptyMeetingIdentity, MAX_MEETING_BYTES } from './meetingExchange';
+import { emptyMeetingIdentity, MAX_MEETING_BYTES } from './meetingIdentity';
 import { readDeviceBatch, signDeviceBatch } from './meetingDevice';
 import type { ModifiedMeetingEntry } from '@gonglun/core';
 import type { GitCommentObservation, GitCommentOrigin } from './meetingNotice';

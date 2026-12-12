@@ -1,6 +1,6 @@
 import type { MailMeetingAccess, MailMeetingIdentity } from '@gonglun/core';
 import type { ExportData } from '../api/client';
-import { emptyMeetingIdentity } from './meetingExchange';
+import { emptyMeetingIdentity } from './meetingIdentity';
 
 const api = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '') + '/mail';
 export type MailAccountStatus = { enabled: boolean; connected: boolean; email?: string; domains: string[] };

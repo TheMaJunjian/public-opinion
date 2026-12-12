@@ -1,4 +1,4 @@
-import { wpsDocumentUrl } from './wpsMeetingTransport';
+import { wpsDocumentUrl } from './wpsDocumentUrl';
 import { cloudLogoutStamp } from './cloudMeetingAccount';
 
 const returnKey = 'gonglunWpsAccessReturn';

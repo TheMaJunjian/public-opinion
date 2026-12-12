@@ -9,7 +9,7 @@ import { isCloudMeetingArchive, matchesLegacyWps, type LegacyLogoutTarget } from
 import { gitMeetingIssueUrl, type GitMeetingCommentSource, type GitMeetingCommentCursor } from './gitMeetingComments';
 import { feishuAccountArchiveId, type FeishuMeetingSource } from './feishuMeetingSource';
 import { mailArchiveId, type MailMeetingSource } from './mailMeeting';
-import { pointProofKeyPrefix } from './gitPointProofs';
+import { pointProofKeyPrefix } from './gitSessionStorage';
 import { gitPagePrefix, readGitPages, removeGitPages, writeGitPages, type GitPages } from './gitMeetingPages';
 
 const LAST_EXPORT_KEY = 'lastExportData';

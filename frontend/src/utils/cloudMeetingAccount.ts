@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { ExportData } from '../api/client';
-import { clearPendingGitDeltas } from './gitMeetingRetry';
-import { clearGitPointsSession } from './gitRepositoryPoints';
+import { clearPendingGitDeltas, clearGitPointsSession } from './gitSessionStorage';
 import { clearFeishuInvites } from './feishuMeetingSource';
 import { clearFeishuDocumentHosts } from './feishuDocumentAccess';
 import { clearPendingFeishuDocumentOpen } from './feishuInvitation';

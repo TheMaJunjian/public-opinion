@@ -4,16 +4,16 @@ import { isNativeLocalMessage } from './nativeZhihuView';
 import { gitCommentOrigin, meetingNotice, type GitCommentObservation, type GitCommentOrigin, type MeetingNotice } from './meetingNotice';
 import { indexLocalRelation } from './localDiscussion';
 import { markMeetingAppend } from './meetingAppend';
+import { hashBase, meetingUuid as uuid } from './meetingIdentity';
+export { emptyMeetingIdentity, MAX_MEETING_BYTES } from './meetingIdentity';
 
 type Entry = MeetingEntry;
 type Row = ExportData['messages'][number];
 export type MeetingRecords = Pick<MeetingDelta, 'entries' | 'modified'> & { gitComments?: GitCommentObservation[] };
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const keysAre = (row: Record<string, unknown>, keys: string[]) => Object.keys(row).every(key => keys.includes(key));
 const notShared = '会议文件只支持本地文字和针对整条发言的回复。请用新建的本地消息文件准备会议。';
 const invalid = '会议增量格式或发言记录无效，未导入。';
-export const MAX_MEETING_BYTES = 32 * 1024 * 1024;
 
 export function parseEntry(input: unknown): Entry {
   const entry = entryValue(input, true);
@@ -92,17 +92,6 @@ function validateCollection(entries: Entry[], allowMissing = false) {
       throw new Error('缺少回复引用的文字发言。请先导入含原发言的增量，再重新导入此文件。');
     }
   }
-}
-
-async function hashBase(id: string, entries: Entry[]) {
-  const bytes = new TextEncoder().encode(JSON.stringify([id, entries]));
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
-export async function emptyMeetingIdentity(id: string): Promise<NonNullable<ExportData['meeting']>> {
-  if (!uuid.test(id)) throw new Error('云表中的会议编号无效。');
-  return { version: 1, id, baseIds: [], baseHash: await hashBase(id, []) };
 }
 
 async function checkMeeting(data: ExportData) {

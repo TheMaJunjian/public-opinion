@@ -1,11 +1,11 @@
 import type { GitMeetingDelta } from './gitMeetingTransport';
 import { parseEntry } from './meetingExchange';
 import { mapMeetingPartReferences, type Part } from '@gonglun/core';
+import { pendingDeltaPrefix as prefix, pendingDeltas as memory } from './gitSessionStorage';
+export { clearPendingGitDeltas } from './gitSessionStorage';
 
-const prefix = 'gonglun:git-pending:';
 const keyPattern = /^gonglun:git-pending:[0-9a-f]{64}$/;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const memory = new Map<string, string>();
 const invalid = '待确认的云端发言记录无效。';
 
 function validatedDelta(value: unknown): GitMeetingDelta {
@@ -130,14 +130,4 @@ export function forgetPendingGitDelta(key: string, expected?: GitMeetingDelta) {
   if (expected && JSON.stringify(storedDelta(key, storedValue(key))) !== JSON.stringify(validatedDelta(expected))) return;
   memory.delete(key);
   try { sessionStorage.removeItem(key); } catch { /* Storage may be disabled. */ }
-}
-
-export function clearPendingGitDeltas() {
-  memory.clear();
-  try {
-    for (let i = sessionStorage.length - 1; i >= 0; i--) {
-      const key = sessionStorage.key(i);
-      if (key?.startsWith(prefix)) sessionStorage.removeItem(key);
-    }
-  } catch { /* Storage may be disabled. */ }
 }

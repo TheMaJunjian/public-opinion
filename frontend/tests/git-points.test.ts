@@ -9,8 +9,9 @@ import { runPointsWorkflow } from '../../scripts/git-points/worker';
 import { gitPointsWorkflow } from '../gitPointsWorkflow';
 import { signDeviceBatch } from '../src/utils/meetingDevice';
 import { clockMarker, pointsMarker, publicationId, type GitPointsPolicy } from '../../packages/core/src/git-points';
-import { GitPointAudit, journalBody, type GitEvidenceRequest } from '../../packages/core/src/git-points-audit';
+import { GitPointAudit, type GitEvidenceRequest } from '../../packages/core/src/git-points-audit';
 import { nextUsageRefresh } from '../../packages/core/src/usage-clock';
+import { centralBinding } from '../../packages/core/src/git-live';
 import { githubSpeakerId, meetingHash } from '../../packages/core/src/meeting-integrity';
 
 const repository = 'group/room', repositoryId = 618, actor = {id: 37, login: 'participant', type: 'User'};
@@ -202,6 +203,7 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 it('initializes a journal exactly once with only Issues write permission', async () => {
   const root = realpathSync(tmpdir()), dir = mkdtempSync(join(root,'gonglun-journal-test-'));
   try {
+    vi.stubEnv('GONGLUN_PUBLIC_ORIGIN','https://points.example');
     const event = join(dir,'event.json');
     writeFileSync(event,JSON.stringify({repository:{id:repositoryId,default_branch:'main'}}));
     for (const [key,value] of Object.entries({GH_TOKEN:'fixture',GITHUB_REPOSITORY:repository,GITHUB_REF:'refs/heads/main',GITHUB_EVENT_PATH:event})) vi.stubEnv(key,value);
@@ -213,8 +215,9 @@ it('initializes a journal exactly once with only Issues write permission', async
       if (url.endsWith('/labels') && init.method === 'POST') {label = true;return Response.json({}, {status:201});}
       if (url.includes('/issues?')) return Response.json(issues);
       if (url.endsWith('/issues') && init.method === 'POST') {
-        expect(JSON.parse(String(init.body)).body).toBe(journalBody(repositoryId));
-        issues.push({number:5,id:555,user:{type:'Bot',login:'github-actions[bot]'},body:journalBody(repositoryId),created_at:iso(at)});
+        const body=JSON.parse(String(init.body)).body;
+        expect(centralBinding(body,repositoryId)).toMatchObject({origin:'https://points.example',legacy:false});
+        issues.push({number:5,id:555,user:{type:'Bot',login:'github-actions[bot]'},body,created_at:iso(at)});
         return Response.json({}, {status:201});
       }
       throw Error('Unexpected setup request');
@@ -222,8 +225,11 @@ it('initializes a journal exactly once with only Issues write permission', async
     await runPointsWorkflow();
     await runPointsWorkflow();
     expect(issues).toHaveLength(1);
-    const yaml = load(await gitPointsWorkflow()) as {permissions:object; jobs:{setup:{steps:{run:string}[]}}};
+    const yaml = load(await gitPointsWorkflow()) as {permissions:object; jobs:{setup:{steps:{run:string}[]};archive:{permissions:object;steps:{run:string}[]}}};
     expect(yaml.permissions).toEqual({issues:'write'});
+    expect(yaml.jobs.archive.permissions).toEqual({contents:'write'});
+    expect(yaml.jobs.archive.steps[0].run.length).toBeLessThanOrEqual(21_000);
+    expect(()=>new Function('require', yaml.jobs.archive.steps[0].run)).not.toThrow();
     expect(()=>new Function('require', yaml.jobs.setup.steps[0].run)).not.toThrow();
   } finally {
     if (dirname(realpathSync(dir)) === root && basename(dir).startsWith('gonglun-journal-test-')) rmSync(dir,{recursive:true,force:true});

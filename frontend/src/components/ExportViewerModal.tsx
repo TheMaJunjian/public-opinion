@@ -237,7 +237,7 @@ export default function ExportViewerModal({ open, onClose }: Props) {
           </section>
           <section className="viewer-source" aria-labelledby="viewer-git-heading">
             <h3 id="viewer-git-heading">Git 仓库</h3>
-            <p>用 GitHub 仓库存储发言和回复，成员在公论中讨论。</p>
+            <p>每个 GitHub Issue 对应一场讨论。举办大规模实时会议，请先为仓库启用贡献点。</p>
             <GitMeetingChooser onOpen={openMeeting} disabled={opening || processing} />
           </section>
           <button type="button" className="viewer-source-action" onClick={() => requestCloudMeetingLogout()}>退出云端讨论并清除本机登录状态</button>

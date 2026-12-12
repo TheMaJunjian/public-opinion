@@ -11,12 +11,12 @@ export const positiveId = (n: unknown): n is number => typeof n === 'number' && 
 export const pointUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const pointMember = (association: unknown) => ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(String(association));
 
-export interface GitPointsPolicy { version: 3; repositoryId: number; journal: number; journalId: number; activatedAt: string; fee: number }
+export interface GitPointsPolicy { version: 3 | 4; repositoryId: number; journal: number; journalId: number; activatedAt: string; fee: number; service?: import('./git-live.js').GitServiceBinding }
 export interface RepositoryClock extends UsageClock { issue: number; comment: number; started: number; through: number }
 export interface PointsAccount { available: number; locked: 0; count: number; usage?: RepositoryClock }
 export interface PointReceipt {
   id: string; kind: 'usage' | 'publish'; actor: number; user: number; issue: number; comment: number;
-  at: string; amount: number; accepted: boolean; balance: number; ruleVersion: 3; entries?: string[]; reason?: string;
+  at: string; amount: number; accepted: boolean; balance: number; ruleVersion: 3 | 4; entries?: string[]; reason?: string;
 }
 export interface PaidBatch { actor: number; comment: number; login: string; delta: MeetingDelta }
 export type PointEvidence = { actor: number; issue: number; comment: number; at: number } & (

@@ -45,6 +45,8 @@ jobs:
         shell: node {0}
         env:
           GH_TOKEN: ${{ github.token }}
+          GONGLUN_PUBLIC_ORIGIN: ${{ vars.GONGLUN_PUBLIC_ORIGIN }}
+          GONGLUN_ARCHIVE_READ_TOKEN: ${{ secrets.GONGLUN_ARCHIVE_READ_TOKEN }}
         run: |
           const { mkdtempSync, readFileSync } = require('node:fs');
           const { join } = require('node:path');

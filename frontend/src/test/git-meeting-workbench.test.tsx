@@ -133,7 +133,9 @@ it('opens isolated Issues and persists only confirmed comments, including both r
   const remote = issueStream(room);
   const cached = async (data = room) => await loadReferencedExport(getExportCacheReference(data)!) as ExportData;
   const { result } = renderGitWorkbench(room);
-  await waitFor(() => expect(result.current.view.loadedExport?.meeting).toBeDefined());
+  await waitFor(() => expect(result.current.git?.report?.message).toBe('GitHub 讨论已连接 · 匿名只读'));
+  expect(result.current.git?.report?.live).toBeUndefined();
+  expect(result.current.view.loadedExport?.meeting).toBeDefined();
   const outgoing = await speak(room, '第一次发言');
   const assigned = vi.fn();
   const send = () => result.current.view.persistMeetingExport(outgoing, room, true, { onAssignedIds: assigned });
@@ -392,4 +394,135 @@ it('recovers a lost send response, charges once and shows the witnessed original
     expect(gitCommentOrigin(result.current.view.loadedExport!.messages[0])?.localProof).toBeUndefined();
   });
   expect(result.current.view.loadedExport?.messages.map(row => row.content)).toEqual(['计费发言']);
+});
+
+it('shows the actual stream status for a public Git meeting without starting a reader clock', async () => {
+  const {centralJournalBody} = await import('@gonglun/core');
+  const roomSource = {...source, repository:source.repository+'-public'};
+  const data = await openFolderMeetingExport(await createMeetingStart(createLocalMessageFile()),roomSource);
+  const gh = gitPointFixture(roomSource.repository,12,{id:37,login:'participant'});
+  gh.journal.body = centralJournalBody(12,{origin:location.origin,since:gh.journal.created_at,legacy:false});
+  let stream!: ReadableStreamDefaultController<Uint8Array>;
+  const requests = vi.fn(async (url: string, init: RequestInit) => {
+    if (url === gh.api+'/issues/'+source.issue) return Response.json({
+      number:source.issue,author_association:'OWNER',created_at:data.exportedAt,
+      body:'<!-- gonglun-git-discussion-v1 -->\n'+JSON.stringify({meetingId:data.meeting!.id,title:'讨论',createdAt:data.exportedAt}),
+    });
+    if (url.endsWith('/wallet')) return Response.json({member:false});
+    if (url.includes('/messages?')) return Response.json([]);
+    if (url.includes('/events?')) return new Response(new ReadableStream({start(controller) {
+      stream = controller;
+      init.signal?.addEventListener('abort', () => controller.error(new Error('closed')), {once:true});
+    }}));
+    const response = gh.route(url,init);
+    if (response) return response;
+    throw Error('Unexpected reader request '+url);
+  });
+  vi.stubGlobal('fetch',requests);
+  render(<MemoryRouter><OfflineMeetingExchange data={data} onSave={vi.fn()} /></MemoryRouter>);
+  const exchange = screen.getByRole('button',{name:'会议交换'});
+  await waitFor(() => expect(exchange).toHaveTextContent('会议交换 · 连接中'));
+  await act(async () => stream.enqueue(new TextEncoder().encode(': connected\n\n')));
+  await waitFor(() => expect(exchange).toHaveTextContent('会议交换 · 实时'));
+  fireEvent.click(exchange);
+  expect(screen.getByText('Git 实时推送已连接 · 匿名只读')).toBeVisible();
+  expect(screen.queryByText(/设置大规模实时讨论/)).toBeNull();
+  await act(async () => stream.error(new Error('offline')));
+  await waitFor(() => expect(exchange).toHaveTextContent('会议交换 · 重连中'));
+  expect(requests.mock.calls.some(([url]) => url.endsWith('/usage'))).toBe(false);
+});
+
+it('never posts a regular Issue comment if the first central wallet check fails', async () => {
+  const {centralJournalBody} = await import('@gonglun/core');
+  const roomSource = {...source, repository:source.repository+'-unavailable'};
+  const data = await openFolderMeetingExport(await createMeetingStart(createLocalMessageFile()),roomSource);
+  const user = {id:37,login:'participant',speakerId:await githubSpeakerId(37)};
+  setGitMeetingToken(roomSource.repository,'fixture',user);
+  const gh = gitPointFixture(roomSource.repository,12,user);
+  gh.journal.body = centralJournalBody(12,{origin:location.origin,since:gh.journal.created_at,legacy:false});
+  vi.spyOn(GitMeetingComments.prototype,'open').mockResolvedValue({...data.meeting!,title:'讨论',createdAt:data.exportedAt,path:''});
+  const append = vi.spyOn(GitMeetingComments.prototype,'append').mockResolvedValue(undefined);
+  vi.stubGlobal('fetch',vi.fn(async (url:string,init:RequestInit) => {
+    if (url.endsWith('/wallet')) return Response.json({error:'结算暂不可用'},{status:503});
+    const response = gh.route(url,init);
+    if (response) return response;
+    throw Error('Unexpected request '+url);
+  }));
+  const {result} = renderGitWorkbench(data);
+  await waitFor(()=>expect(result.current.git?.report?.message).toBe('结算暂不可用'));
+  const send=async()=>result.current.view.persistMeetingExport(await speak(data,'等待结算'),data,true);
+  await act(async()=>{await expect(send()).rejects.toThrow('结算暂不可用');});
+  expect(append).not.toHaveBeenCalled();
+});
+
+it('sends through the central service, resumes at the saved cursor and avoids repository-wide reads and GitHub writes', async () => {
+  const {centralJournalBody} = await import('@gonglun/core');
+  const roomSource = {...source,repository:source.repository+'-live'};
+  const start = await openFolderMeetingExport(await createMeetingStart(createLocalMessageFile()),roomSource);
+  const user = {id:37,login:'participant',speakerId:await githubSpeakerId(37)};
+  setGitMeetingToken(roomSource.repository,'fixture',user);
+  const gh = gitPointFixture(roomSource.repository,12,user), since = gh.journal.created_at;
+  gh.journal.body = centralJournalBody(12,{origin:location.origin,since,legacy:false});
+  const issue = {number:source.issue,author_association:'OWNER',created_at:start.exportedAt,
+    body:'<!-- gonglun-git-discussion-v1 -->\n'+JSON.stringify({meetingId:start.meeting!.id,title:'讨论',createdAt:start.exportedAt})};
+  const records: {seq:number;actor:number;login:string;comment:number;delta:GitMeetingDelta}[] = [];
+  const permissions = {member:true, account:{available:4,count:0,locked:0,duration:240000}};
+  const cursors:number[] = [], subscriptions:number[] = [], upstream:string[] = [];
+  let stream:ReadableStreamDefaultController<Uint8Array>|undefined, receipt:object|undefined;
+  const frame = (txt:string) => stream!.enqueue(new TextEncoder().encode(txt+'\n\n'));
+  vi.stubGlobal('fetch',vi.fn(async (url:string,init:RequestInit) => {
+    if (url.startsWith('https://api.github.com/')) {
+      upstream.push((init?.method??'GET')+' '+url);
+      if(url===gh.api+'/issues/'+source.issue)return Response.json(issue);
+      const res=gh.route(url,init);if(res)return res;
+      throw Error('Unexpected GitHub request '+url);
+    }
+    expect(url.startsWith(location.origin+'/api/git-live/group/discussions-live/17/')).toBe(true);
+    expect(init.redirect).toBe('error');
+    expect(new Headers(init.headers).get('Authorization')).toBe('Bearer fixture');
+    const path=new URL(url), after=Number(path.searchParams.get('after'));
+    if(path.pathname.endsWith('/events')){
+      subscriptions.push(after);
+      return new Response(new ReadableStream({start(controller){
+        stream=controller;
+        if (subscriptions.length > 1) frame(': connected');
+        init.signal?.addEventListener('abort',()=>controller.close(),{once:true});
+      }}));
+    }
+    if(path.pathname.endsWith('/wallet'))return Response.json(permissions);
+    if(path.pathname.endsWith('/usage'))return Response.json(permissions.account);
+    if(path.pathname.endsWith('/receipt'))return Response.json(receipt??null);
+    if(path.pathname.endsWith('/messages')&&init.method==='POST'){
+      const {fee,delta}=JSON.parse(String(init.body)) as {fee:number;delta:GitMeetingDelta};
+      expect(fee).toBe(1);expect(delta.receipts).toHaveLength(1);
+      const row={seq:records.length+1,actor:user.id,login:user.login,comment:0,delta};
+      records.push(row);permissions.account.available--;
+      receipt={id:publicationId(delta),kind:'publish',actor:user.id,issue:source.issue,comment:0,accepted:true,
+        balance:permissions.account.available,entries:delta.entries.map(e=>e.id)};
+      frame('event: batches\ndata: '+JSON.stringify([row]));
+      throw new TypeError('Connection closed after commit');
+    }
+    if(path.pathname.endsWith('/messages')){cursors.push(after);return Response.json(records.slice(after));}
+    throw Error('Unexpected service request '+url);
+  }));
+  const first=renderGitWorkbench(start);
+  await waitFor(()=>expect(subscriptions).toEqual([0]));
+  expect(first.result.current.git?.report?.live).toBe('connecting');
+  await act(async () => frame(': connected'));
+  await waitFor(() => expect(first.result.current.git?.report?.live).toBe('connected'));
+  const send=async()=>first.result.current.view.persistMeetingExport(await speak(start,'集中接收的发言'),start,true);
+  await act(async()=>{await send();});
+  expect(records).toHaveLength(1);
+  await waitFor(()=>expect(first.result.current.view.loadedExport?.messages.map(m=>m.content)).toEqual(['集中接收的发言']));
+  const saved=first.result.current.view.loadedExport!;
+  await waitFor(async()=>expect(await loadGitMeetingCheckpoint(saved)).toMatchObject({mode:'points',offset:1,serviceSince:since}));
+  first.unmount();
+  const offline=await new GitMeetingComments(roomSource,'fixture',37).prepare(await exportMeetingDelta(await speak(start,'断线期间的发言')));
+  records.push({seq:2,actor:37,login:'participant',comment:0,delta:offline});
+  const mark=cursors.length;
+  const next=renderGitWorkbench(saved);
+  await waitFor(()=>expect(next.result.current.view.loadedExport?.messages.map(m=>m.content)).toEqual(['集中接收的发言','断线期间的发言']));
+  expect(cursors.slice(mark)).toContain(1);
+  expect(cursors.slice(mark)).not.toContain(0);
+  expect(upstream.some(p=>p.startsWith('POST')||p.includes('/issues/comments?'))).toBe(false);
 });

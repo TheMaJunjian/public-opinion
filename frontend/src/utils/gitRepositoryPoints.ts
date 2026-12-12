@@ -4,17 +4,18 @@ import { clockMarker, emptyPointsAccount, findPointJournal, GitPointAudit, histo
 import { githubRepositoryUrl, GitHubRequestError, gitHubRequest, type GitHubAccount } from './gitMeetingTransport';
 import type { GitMeetingCommentCursor, GitMeetingCommentSource } from './gitMeetingComments';
 import type { GitCommentObservation } from './meetingNotice';
+import { GitLiveClient } from './gitLiveClient';
 import { InvalidPointProofHead, pointProofScope, PointProofRace, readPointProofHead, readPointProofs, sameCheckpoint, sameProofHead,
   savePointProofs, type PointProofHead } from './gitPointProofs';
 
 export type { GitPointsPolicy } from '@gonglun/core';
 export class GitClockAccessError extends Error {}
 type RepositoryAccess = { id: number; owner?: { id: number; login: string; type: string }; permissions?: { push?: boolean; triage?: boolean } };
-export type ClockStatus = { client: GitRepositoryPoints; message: string; earned?: number; day?: string; waitSeconds?: number; failed?: boolean };
-export type GitPointsView = { policy: GitPointsPolicy; client: GitRepositoryPoints; user?: GitHubAccount;
+export type ClockStatus = { client: GitRepositoryPoints; message: string; earned?: number; day?: string; waitSeconds?: number; duration?:number; failed?: boolean };
+export type GitPointsView = { policy: GitPointsPolicy; client: GitRepositoryPoints; user?: GitHubAccount; member?:boolean;
   balance?: PointsAccount; latest?: PointReceipt; pending: number; clockStatus?: ClockStatus;
   recovered?: ReadonlyMap<number, RecoveredPointProof>; backupUnavailable?: boolean };
-type AuditPin = Pick<GitPointsPolicy, 'repositoryId' | 'journal' | 'journalId'> & { checkpoint?: PointCheckpoint; proof?: PointProofHead };
+type AuditPin = Pick<GitPointsPolicy, 'repositoryId' | 'journal' | 'journalId' | 'service'> & { checkpoint?: PointCheckpoint; proof?: PointProofHead };
 const pins = new Map<string, AuditPin>();
 const pinKey = (repository: string) => 'gonglun:repository-points:verified:' + repository;
 function pinFor(repository: string) {
@@ -45,6 +46,7 @@ export function clearGitPointsSession() {
 }
 
 export class GitRepositoryPoints {
+  live?:GitLiveClient;
   private readonly api: string;
   private audit?: GitPointAudit;
   private reviewing?: {full: boolean; done: Promise<void>};
@@ -82,6 +84,14 @@ export class GitRepositoryPoints {
     if (!positiveId(repo?.id) || pin && pin.repositoryId !== repo.id) throw new Error('GitHub 仓库编号已变化，贡献点核对已暂停。');
     const policy = await findPointJournal(this.request, repo.id, signal, pin);
     if (!policy) throw new Error('请在默认分支更新并运行贡献点工作流，完成计时 Issue 初始化后重新同步。');
+    const known = this.live?.binding ?? pin?.service;
+    if (known && (known.origin !== policy.service?.origin || known.since !== policy.service?.since))
+      throw new Error('仓库登记的公论服务已改变，请检查仓库设置。');
+    if(policy.service){
+      this.live??=new GitLiveClient(this.source,policy.service,this.token);
+      if (!pin?.service) savePin(this.source.repository, policy);
+      return policy;
+    }
     if (this.audit && this.audit.policy.journalId !== policy.journalId) throw new Error('计时 Issue 已变化，贡献点核对已暂停。');
     this.audit ??= new GitPointAudit(policy, new URL(this.source.repository).pathname.slice(1), this.request, this.source.issue);
     this.access = repo;
@@ -92,6 +102,7 @@ export class GitRepositoryPoints {
   get auditPages() { return this.audit?.fullPages ?? 0; }
   get recoveredProofs() { return this.audit?.recoveredProofs; }
   async refresh(signal: AbortSignal, full = false) {
+    if(this.live){if(full)await this.live.balance(signal,true);return;}
     signal = AbortSignal.any([signal, this.session]);
     signal.throwIfAborted();
     const audit = this.audit;
@@ -173,14 +184,17 @@ export class GitRepositoryPoints {
     return this.audit.book;
   }
   async account(id: number, signal: AbortSignal) {
+    if(this.live)return (await this.live.balance(signal)).account??emptyPointsAccount();
     signal.throwIfAborted();
     return this.book.accounts.get(id) ?? emptyPointsAccount();
   }
   async history(id: number, page: number, signal: AbortSignal) {
+    if(this.live)return this.live.history(page,signal);
     signal.throwIfAborted();
     return this.book.histories.get(id)?.slice((page - 1) * historyPageSize, page * historyPageSize) ?? [];
   }
   async receipt(actor: number, id: string, signal: AbortSignal) {
+    if(this.live)return (await this.live.receipt(id,signal))??undefined;
     signal.throwIfAborted();
     return this.book.receipts.get(actor + '/' + id);
   }
@@ -199,7 +213,8 @@ export class GitRepositoryPoints {
     return ids;
   }
   async view(policy: GitPointsPolicy, user: GitHubAccount | undefined, signal: AbortSignal): Promise<GitPointsView> {
-    const common = { policy, client: this, recovered: this.recoveredProofs, backupUnavailable: this.backupUnavailable };
+    const common = { policy, client: this, recovered: this.recoveredProofs, backupUnavailable: this.backupUnavailable,
+      member:this.live?(await this.live.balance(signal)).member:undefined };
     if (!user) return { ...common, pending: 0 };
     const outstanding = this.pending(policy, user.id);
     let latest: PointReceipt | undefined;
@@ -223,8 +238,15 @@ export class GitRepositoryPoints {
   }
   async publish(delta: MeetingDelta, policy: GitPointsPolicy, actor: number, signal: AbortSignal) {
     const fee = delta.entries.length * policy.fee;
+    if (this.live && !(await this.live.balance(signal)).member) throw new Error('此账号只读，仓库成员可参与发言。');
     const balance = await this.account(actor, signal);
     if (balance.available < fee) throw new Error('可用贡献点不足。本次需要 ' + fee + ' 点，仓库余额为 ' + balance.available + ' 点，正在等待计时入账。');
+    if (this.live) {
+      const receipt = await this.live.publish(delta, fee, signal);
+      this.pending(policy, actor, ids => [...new Set([...ids, receipt.id])]);
+      if (!receipt.accepted) throw new Error('仓库未接受发言：' + receipt.reason);
+      return;
+    }
     await this.post(pointsMarker + JSON.stringify({ repositoryId: policy.repositoryId, fee, delta }), publicationId(delta), policy, actor, signal);
   }
   private async verifyClockMember(actor: number, repositoryId: number, signal: AbortSignal) {
@@ -266,6 +288,19 @@ export class GitRepositoryPoints {
   }
   async readPaid(meeting: {id: string; baseHash: string}, cursor: Extract<GitMeetingCommentCursor, {mode: 'points'}>, signal: AbortSignal) {
     signal.throwIfAborted();
+    if(this.live){
+      const start=(cursor.page-1)*25+cursor.offset,rows=await this.live.messages(start,signal);
+      const delta:MeetingDelta={format:'gonglun-meeting-delta',version:1,meetingId:meeting.id,baseHash:meeting.baseHash,entries:[]};
+      const gitComments:GitCommentObservation[]=[];
+      for(const row of rows){
+        if(row.delta.meetingId!==meeting.id||row.delta.baseHash!==meeting.baseHash)throw new Error('结算记录与当前讨论不匹配。');
+        const entries=row.delta.entries.map(entry=>({...entry,speaker:row.login}));
+        delta.entries.push(...entries);
+        if(row.comment)gitComments.push({origin:{url:cursor.source+'#issuecomment-'+row.comment},entries,modified:[]});
+      }
+      const end=start+rows.length;
+      return {delta,gitComments,hasMore:rows.length===100,checkpoint:{...cursor,serviceSince:this.live.binding.since,page:Math.floor(end/25)+1,offset:end%25}};
+    }
     const batches = this.book.paid.get(this.source.issue) ?? [];
     const start = (cursor.page - 1) * 25 + cursor.offset, end = Math.min(cursor.page * 25, batches.length);
     if (start > end) throw new Error('已核对的发言数量发生变化，请重新同步。');

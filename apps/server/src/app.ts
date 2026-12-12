@@ -14,6 +14,7 @@ import { moderationHttp } from './moderation-http.js';
 import { createModerationRouter } from './moderation-routes.js';
 import { createFeishuRouter } from './feishu-routes.js';
 import { createMailMeetingRouter } from './mail-meeting-routes.js';
+import { createGitLiveRouter } from './git-live-routes.js';
 import { MailExchange } from './mail-exchange.js';
 import { mailMeetingConfig } from './mail-meeting-access.js';
 import { createMailArchive } from './mail-archive.js';
@@ -182,6 +183,8 @@ export async function createApp(options: {
     const exchange=mailConfig && new MailExchange(store,mailConfig,mailArchive);
     const stopMail=readOnlyRehearsal ? undefined : exchange?.start();
     app.use('/api/mail',createMailMeetingRouter(store,mailConfig,mailArchive,exchange));
+    const gitLive=createGitLiveRouter(store,readOnlyRehearsal);
+    app.use('/api/git-live',gitLive.router);
     app.use('/api/ui', createUiRouter(store, publish));
     get('/api/messages', async (req, res, next) => { try {
         res.json((await listMessages(store, query.parse(req.query))));
@@ -350,7 +353,7 @@ export async function createApp(options: {
         } }, 15000);
     heartbeat.unref();
     let mailStopped:Promise<void>|undefined;
-    const stop=()=>{closed=true;mailStopped??=stopMail?.();clearInterval(timer);clearInterval(heartbeat);for(const [response] of clients)response.end();clients.clear();};
+    const stop=()=>{closed=true;gitLive.close();mailStopped??=stopMail?.();clearInterval(timer);clearInterval(heartbeat);for(const [response] of clients)response.end();clients.clear();};
     let closing:Promise<void>|undefined;
     const close = ():Promise<void> => {
         if(closing)return closing;

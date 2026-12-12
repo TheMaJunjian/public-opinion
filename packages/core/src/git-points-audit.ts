@@ -1,4 +1,5 @@
 import { usageDay } from './usage-clock.js';
+import { centralBinding } from './git-live.js';
 import type { MeetingDelta } from './meeting-exchange.js';
 import { meetingHash, readDeviceBatch, type MeetingScope } from './meeting-integrity.js';
 import { clockMarker, feePerEntry, journalMarker, pointsLabel, pointsMarker, pointMember, pointUuid, positiveId,
@@ -35,8 +36,10 @@ export async function findPointJournal(request: GitEvidenceRequest, repositoryId
   function journal(issue: unknown): GitPointsPolicy | undefined {
     if (!object(issue) || 'pull_request' in issue || !positiveId(issue.id) || !positiveId(issue.number) ||
         !object(issue.user) || issue.user.type !== 'Bot' || issue.user.login !== 'github-actions[bot]' ||
-        cleanBody(issue.body) !== journalBody(repositoryId) || !Number.isFinite(timestamp(issue.created_at))) return;
-    return {version: 3, repositoryId, journal: issue.number, journalId: issue.id,
+        !Number.isFinite(timestamp(issue.created_at))) return;
+    const body = cleanBody(issue.body), service = centralBinding(body, repositoryId);
+    if (!service && body !== journalBody(repositoryId)) return;
+    return {version: service ? 4 : 3, ...(service && {service}), repositoryId, journal: issue.number, journalId: issue.id,
       activatedAt: new Date(timestamp(issue.created_at)).toISOString(), fee: feePerEntry};
   }
   if (pinned) {
@@ -54,7 +57,7 @@ export async function findPointJournal(request: GitEvidenceRequest, repositoryId
   }
 }
 
-async function discussion(data: unknown, issue: number): Promise<MeetingScope | undefined> {
+export async function gitDiscussionScope(data: unknown, issue: number): Promise<MeetingScope | undefined> {
   if (!object(data) || data.number !== issue || 'pull_request' in data || !pointMember(data.author_association)) return;
   const room = marked(cleanBody(data.body), '<!-- gonglun-git-discussion-v1 -->\n');
   if (!room || typeof room.meetingId !== 'string' || !pointUuid.test(room.meetingId) || typeof room.title !== 'string' ||
@@ -62,7 +65,7 @@ async function discussion(data: unknown, issue: number): Promise<MeetingScope | 
       new Date(timestamp(room.createdAt)).toISOString() !== room.createdAt) return;
   return {meetingId: room.meetingId, baseHash: await meetingHash(JSON.stringify([room.meetingId, []]))};
 }
-async function publication(request: Json, scope: MeetingScope, carrier: string, actor: number) {
+export async function verifiedGitPublication(request: Json, scope: MeetingScope, carrier: string, actor: number) {
   const raw = request.delta;
   if (!object(raw) || !Array.isArray(raw.entries) || !raw.entries.length || !Array.isArray(raw.receipts) ||
       raw.receipts.length !== raw.entries.length || request.fee !== feePerEntry * raw.entries.length) return;
@@ -154,11 +157,11 @@ export class GitPointAudit {
     if (post?.repositoryId !== policy.repositoryId) return;
     if (!scan.rooms.has(issue)) {
       const room = await this.request('/issues/' + issue, signal);
-      scan.rooms.set(issue, await discussion(room.data, issue));
+      scan.rooms.set(issue, await gitDiscussionScope(room.data, issue));
     }
     const scope = scan.rooms.get(issue);
     if (!scope) return;
-    const delta = await publication(post, scope, 'https://github.com/' + this.repository.toLowerCase() + '/issues/' + issue, common.actor);
+    const delta = await verifiedGitPublication(post, scope, 'https://github.com/' + this.repository.toLowerCase() + '/issues/' + issue, common.actor);
     if (delta) return {...common, kind: 'publish', login: row.user.login, delta};
   }
   private async recover(index: Map<number, PointEvidence>, proof: SavedPointProofs, expected: PointCheckpoint,
@@ -177,7 +180,7 @@ export class GitPointAudit {
       if (live && JSON.stringify(evidenceKey(live)) === JSON.stringify(evidenceKey(original))) continue;
       if (original.kind === 'publish') {
         const { delta } = original;
-        const checked = await publication({ delta, fee: delta.entries.length * feePerEntry }, delta,
+        const checked = await verifiedGitPublication({ delta, fee: delta.entries.length * feePerEntry }, delta,
           'https://github.com/' + this.repository.toLowerCase() + '/issues/' + original.issue, original.actor);
         if (!checked) throw new PointHistoryConflict();
       }

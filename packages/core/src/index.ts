@@ -29,4 +29,5 @@ export { relationLabelPart, relationLabelPart as referenceLabelPart } from './re
 export * from './meeting-integrity.js';
 export * from './git-points.js';
 export * from './git-points-audit.js';
+export * from './git-live.js';
 export * from './usage-clock.js';

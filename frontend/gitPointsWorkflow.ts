@@ -10,13 +10,24 @@ export async function gitPointsWorkflow() {
     "import { runPointsWorkflow } from './worker.ts'; runPointsWorkflow().catch(() => { console.error('Cannot initialize the points journal. Check Issues access and rerun setup.'); process.exitCode = 1; });" },
     platform: 'node', target: 'node22', bundle: true, format: 'cjs', write: false, legalComments: 'none' });
   const script = bundle.outputFiles[0].text.trimEnd().split('\n').map(line => '          ' + line).join('\n');
+  const archive = await build({stdin:{resolveDir:dir, contents:
+    "import { runLiveArchive } from './live-archive.ts'; runLiveArchive().catch(e => { console.error(e.message); process.exitCode = 1; });"},
+    platform:'node', target:'node22', bundle:true, format:'cjs', write:false, legalComments:'none'});
+  const archiveScript = archive.outputFiles[0].text.trimEnd().split('\n').map(line => '          ' + line).join('\n');
   return [
-    'name: Gonglun repository points', 'on:', '  workflow_dispatch:', '  push:',
+    'name: Gonglun repository points', 'on:', '  workflow_dispatch:', '  schedule:', "    - cron: '3-59/5 * * * *'", '  push:',
     "    paths: ['.github/workflows/gonglun-points.yml']", 'permissions:', '  issues: write',
     'concurrency:', '  group: gonglun-points-initialize', '  cancel-in-progress: false', 'jobs:', '  setup:',
-    "    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
+    "    if: github.event_name != 'schedule' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
     '    runs-on: ubuntu-latest', '    timeout-minutes: 5', '    steps:', '      - name: Initialize repository clock',
-    '        shell: node {0}', '        env:', '          GH_TOKEN: ${{ github.token }}', '        run: |', script, '',
+    '        shell: node {0}', '        env:', '          GH_TOKEN: ${{ github.token }}',
+    '          GONGLUN_PUBLIC_ORIGIN: ${{ vars.GONGLUN_PUBLIC_ORIGIN }}', '        run: |', script,
+    '  archive:', '    needs: setup',
+    "    if: always() && (needs.setup.result == 'success' || github.event_name == 'schedule') && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
+    '    permissions:', '      contents: write', '    runs-on: ubuntu-latest', '    timeout-minutes: 8', '    steps:',
+    '      - name: Archive confirmed discussions', '        shell: node {0}', '        env:', '          GH_TOKEN: ${{ github.token }}',
+    '          GONGLUN_PUBLIC_ORIGIN: ${{ vars.GONGLUN_PUBLIC_ORIGIN }}', '          GONGLUN_ARCHIVE_READ_TOKEN: ${{ secrets.GONGLUN_ARCHIVE_READ_TOKEN }}',
+    '        run: |', archiveScript, '',
   ].join('\n');
 }
 

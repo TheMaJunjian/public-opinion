@@ -56,4 +56,5 @@ export const DATABASE_MIGRATIONS = [
   'feishu-initialization-grant-hash',
   'mail-meeting-archives',
   'mail-meeting-exchange',
+  'central-git-discussions',
 ] as const;

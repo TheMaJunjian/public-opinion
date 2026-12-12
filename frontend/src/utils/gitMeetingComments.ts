@@ -16,7 +16,7 @@ type Watermark = { time: string | null; ids: number[] };
 export type GitMeetingCommentCursor = Scope & (
   | { mode: 'graphql'; after: string | null; time?: string | null; ids?: number[] }
   | { mode: 'rest'; time: string | null; ids: number[]; after?: string | null; next?: RestPage }
-  | { mode: 'points'; page: number; offset: number; after?: undefined }
+  | { mode: 'points'; page: number; offset: number; serviceSince?: string; after?: undefined }
 );
 type Saved = Scope & Watermark & { mode: 'rest' | 'graphql'; after: string | null; next?: RestPage };
 type Page = { checkpoint: GitMeetingCommentCursor; hasMore: boolean };

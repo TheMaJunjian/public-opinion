@@ -39,17 +39,18 @@ export default function GitPointsWallet({ view, refresh }: { view: GitPointsView
       if (!stop.signal.aborted) setHistory({page, rows: [...rows].reverse()});
     }).catch(e => { if (!stop.signal.aborted) setHistory({page, error: e instanceof Error ? e.message : '读取流水失败。'}); });
     return () => stop.abort();
-  }, [open, user, client, count, page, retry]);
+  }, [open, user, client, count, balance?.available, page, retry]);
   return <section aria-label="仓库贡献点" className="git-meeting-form">
     <strong>仓库贡献点</strong>
-    <small>余额由公论核对本仓库的计时记录和各场讨论的支出后计算。每条文字或关系收取 {policy.fee} 点协议费，入账后显示发言。</small>
+    <small>{policy.service?'仓库登记的公论服务统一结算使用时长和发言支出。':'此仓库使用旧版计时协议。仓库管理员可更新贡献点工作流，启用集中结算。'}每条文字或关系收取 {policy.fee} 点协议费，入账后显示发言。</small>
     {balance ? <span>可用 {balance.available} 点 · 锁定 {balance.locked} 点</span> : <small>连接 GitHub 账号后可查看个人余额和流水。</small>}
     {!!view.recovered?.size && <RecoveredProofs records={view.recovered} repository={client.source.repository} />}
     {view.backupUnavailable && <small role="status">本机未能保存完整的恢复凭据。请检查浏览器存储空间和权限后重新同步。</small>}
-    <small>连接成员账号并打开讨论即开始计时。当天第 1 点等 1 秒，第 2 点再等 2 秒，逐轮递增。北京时间零点补发等待中的一轮。{' '}<a href={client.source.repository + '/issues/' + policy.journal} target="_blank" rel="noreferrer">查看计时记录</a></small>
-    {user && <small role={view.clockStatus?.failed ? 'alert' : 'status'}>{view.clockStatus?.message ?? '正在连接仓库计时'}
+    <small>{policy.service?'累计前台使用 1 分钟得 1 点。切到后台暂停，同账号在多场讨论的重叠时长合并计算。':'连接成员账号并打开讨论即开始计时。当天第 1 点等 1 秒，第 2 点再等 2 秒，逐轮递增。北京时间零点补发等待中的一轮。'}{' '}<a href={client.source.repository + '/issues/' + policy.journal} target="_blank" rel="noreferrer">{policy.service?'查看仓库服务登记':'查看计时记录'}</a></small>
+    {user && <small role={view.clockStatus?.failed ? 'alert' : 'status'}>{view.clockStatus?.message ?? (view.member === false ? '当前账号可只读阅览，仓库成员可累计使用时长。' : '正在连接仓库计时')}
       {view.clockStatus?.waitSeconds && ' · 本轮 ' + view.clockStatus.waitSeconds + ' 秒'}
-      {' · 今日已确认 ' + confirmed + ' 轮'}{awaiting > 0 && ' · ' + awaiting + ' 轮待入账'}</small>}
+      {policy.service ? (view.clockStatus?.duration!==undefined && ' · 累计 '+Math.floor(view.clockStatus.duration/60000)+' 分钟')
+        : ' · 今日已确认 ' + confirmed + ' 轮'}{awaiting > 0 && ' · ' + awaiting + ' 轮待入账'}</small>}
     {view.pending > 0 && <small role="status">{view.pending} 笔请求等待公论核对</small>}
     {view.latest && <small role="status">{view.latest.accepted ? '最近请求已入账' : '最近请求未入账 · ' + view.latest.reason}</small>}
     {user && <div><button type="button" style={dialogStyles.button} onClick={() => {setOpen(!open); setOlder(0);}}>收支明细</button>
@@ -58,11 +59,12 @@ export default function GitPointsWallet({ view, refresh }: { view: GitPointsView
       : history.error ? <small role="alert">{history.error} <button type="button" onClick={() => setRetry(n => n + 1)}>重试</button></small>
       : <ul className="git-issue-list">{history.rows?.map(row => {
         const restored = view.recovered?.get(row.comment);
-        const link = client.source.repository + '/issues/' + row.issue + (restored && !restored.edited ? '' : '#issuecomment-' + row.comment);
+        const link = client.source.repository + '/issues/' + row.issue + (!row.comment || restored && !restored.edited ? '' : '#issuecomment-' + row.comment);
         return <li key={row.actor + '/' + row.id}>
           <a href={link} target="_blank" rel="noreferrer">
             #{row.issue} · {row.kind === 'usage' ? row.reason ?? '使用计时贡献' : '发言协议费'}</a>
-          <small>{row.accepted ? (row.amount > 0 ? '+' : '') + row.amount + ' 点' : '未入账 · ' + row.reason} · 余额 {row.balance} 点 · {new Date(row.at).toLocaleString()}
+          <small>{row.accepted ? (row.amount > 0 ? '+' : '') + row.amount + ' 点' : '未入账 · ' + row.reason}
+            {row.ruleVersion === 4 && row.kind === 'usage' ? ' · 最近结算 ' : ' · 余额 ' + row.balance + ' 点 · '}{new Date(row.at).toLocaleString()}
             {restored && ' · 本机凭据'}</small>
         </li>;
       })}</ul>}

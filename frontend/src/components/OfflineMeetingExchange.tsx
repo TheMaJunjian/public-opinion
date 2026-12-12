@@ -23,12 +23,13 @@ import { prepareMeetingViewer } from '../utils/prepareMeetingViewer';
 import { createExportViewerState } from '../utils/exportViewerSession';
 import GitRepositoryIssues from './GitRepositoryIssues';
 import GitPointsWallet from './GitPointsWallet';
-import { GitPointsSetup } from './GitMeetingGuide';
+import { GitLiveSetup } from './GitMeetingGuide';
 import { dialogStyles } from './dialogStyles';
 import PromptModal from './PromptModal';
 import FeishuSetupDialog from './FeishuSetupDialog';
 
 type GitIssueAction = 'authorize' | 'open' | 'create';
+const gitStreamLabels = { connecting: '连接中', connected: '实时', reconnecting: '重连中' };
 
 function GitMeetingAccess({ git, meetingId }: { git: NonNullable<ReturnType<typeof useGitMeetingSync>>; meetingId?: string }) {
   const [token, setToken] = useState('');
@@ -99,7 +100,8 @@ function GitMeetingAccess({ git, meetingId }: { git: NonNullable<ReturnType<type
   return <>
     <strong>GitHub 讨论 · Issue #{git.source.issue}</strong>
     <a href={issueUrl} target="_blank" rel="noreferrer" style={{ overflowWrap: 'anywhere' }}>{issueUrl}</a>
-    {git.points ? <GitPointsWallet key={repository + ':' + (git.points.user?.id ?? '')} view={git.points} refresh={git.refreshPoints} /> : <GitPointsSetup />}
+    {git.points && <GitPointsWallet key={repository + ':' + (git.points.user?.id ?? '')} view={git.points} refresh={git.refreshPoints} />}
+    {!git.points?.policy.service && <GitLiveSetup />}
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
       <button type="button" style={dialogStyles.button} onClick={git.syncNow}>立即同步</button>
       <button type="button" style={dialogStyles.button} aria-expanded={browsing}
@@ -130,7 +132,8 @@ function GitMeetingAccess({ git, meetingId }: { git: NonNullable<ReturnType<type
     {browsing && createdIssue && !busy && <button type="button" style={dialogStyles.button}
       onClick={() => void switchIssue(createdIssue)}>进入已创建的 Issue #{createdIssue.issue}</button>}
     {notice && <small role="status">{notice}</small>}
-    {git.report && <small role={git.report.failed ? 'alert' : 'status'}>{git.report.message}</small>}
+    {git.report && <small role={git.report.failed ? 'alert' : 'status'}>{git.report.message}
+      {git.report.live && !git.authenticated && ' · 匿名只读'}</small>}
     {auth.enabled && <>
       <GitHubAccessField access={access} onChange={setAccess} disabled={busy} />
       <button type="button" style={dialogStyles.button} disabled={busy || !auth.ready} onClick={() => void connect()}>
@@ -186,6 +189,8 @@ export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey
   const mail = useMailMeetingSync(data,onSave);
   const sync = useMeetingDirectorySync(data, onSave, viewerInstanceKey, !git && !wps && !feishu && !mail);
   const report = mail?.report ?? feishu?.report ?? git?.report ?? wps ?? sync.report;
+  const syncLabel = report?.failed ? '待同步' : mail?.report.waiting ? '等待归档回信'
+    : git?.report?.live ? gitStreamLabels[git.report.live] : '自动';
   const feishuLink = feishu && feishuJoinLink(feishu.source, feishu.invite, feishuDocumentHost(feishu.source));
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
   const [error, setError] = useState(''), [notice, setNotice] = useState('');
@@ -208,7 +213,7 @@ export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey
   return <>
     <button ref={trigger} type="button" className="workbench-toolbar-action" style={dialogStyles.button}
       aria-haspopup="dialog" aria-expanded={open} aria-label="会议交换" title={mail?.report.message ?? feishu?.report.message ?? git?.report?.message ?? wps?.message ?? (sync.directory ? `${sync.directory.name} · ${sync.report?.message ?? '等待同步'}` : undefined)}
-      onClick={() => { setNotice(''); setError(''); setOpen(true); }}>{mail?.identity.owner ? '会议交换 · 邀请成员' : '会议交换'}{(mail || feishu || git || wps || sync.directory) && (report?.failed ? ' · 待同步' : mail?.report.waiting ? ' · 等待归档回信' : ' · 自动')}</button>
+      onClick={() => { setNotice(''); setError(''); setOpen(true); }}>{mail?.identity.owner ? '会议交换 · 邀请成员' : '会议交换'}{(mail || feishu || git || wps || sync.directory) && ' · ' + syncLabel}</button>
     {git?.points && !open && <small role="status">仓库贡献点 · 每条 {git.points.policy.fee} 点
       {git.points.balance && ' · 可用 ' + git.points.balance.available + ' 点'}
       {!!git.points.recovered?.size && ' · 已从本机凭据恢复 ' + git.points.recovered.size + ' 条记录'}

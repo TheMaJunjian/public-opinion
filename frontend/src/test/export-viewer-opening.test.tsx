@@ -49,6 +49,17 @@ async function sharedMeetingFolder() {
   return { folder, start, id };
 }
 
+it('keeps large live meeting setup in Git alongside the existing cloud document and mail choices', () => {
+  render(<MemoryRouter><Chooser /></MemoryRouter>);
+  const git = screen.getByRole('region', {name: 'Git 仓库'});
+  expect(within(git).getByText(/举办大规模实时会议/)).toBeVisible();
+  const setup = screen.getByText(/设置大规模实时讨论/, {selector: 'summary'});
+  expect(git).toContainElement(setup);
+  for (const name of ['云文档', '邮箱存储']) {
+    expect(screen.getByRole('region', {name})).not.toHaveTextContent('仓库贡献点');
+  }
+});
+
 it('offers WPS from the ordinary viewer without starting a connection until a document is selected', async () => {
   render(<MemoryRouter><Chooser /></MemoryRouter>);
   const cloud = screen.getByRole('region', { name: '云文档' });

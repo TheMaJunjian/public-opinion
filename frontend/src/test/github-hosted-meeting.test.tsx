@@ -64,6 +64,18 @@ async function clickAction(name: string | RegExp) {
   fireEvent.click(button);
 }
 
+it('offers the paid live setup directly in the Git chooser without starting a meeting or authorizing', async () => {
+  const { onOpen } = await openChooser();
+  fireEvent.click(screen.getByText(/设置大规模实时讨论/, { selector: 'summary' }));
+  expect(screen.getByText('每条文字或关系消耗 1 点。')).toBeVisible();
+  expect(screen.getByText('GONGLUN_PUBLIC_ORIGIN')).toBeVisible();
+  const download = screen.getByRole<HTMLAnchorElement>('link', { name: '下载贡献点工作流' });
+  expect(download.download).toBe('gonglun-points.yml');
+  expect(new URL(download.href).pathname).toMatch(/\/gonglun-points\.yml$/);
+  expect(onOpen).not.toHaveBeenCalled();
+  expect(authorizeGitHub).not.toHaveBeenCalled();
+});
+
 it('opens an explicitly read-only public discussion without authorizing or creating anything', async () => {
   const { onOpen } = await openChooser();
   fill('GitHub 仓库或讨论链接', invitation);

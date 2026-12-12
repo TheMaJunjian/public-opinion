@@ -6,6 +6,7 @@ import { schemaSql } from '../../server/src/schema.js';
 import { douyinSchema } from '../../server/src/douyin-schema.js';
 import { feishuInitializationSchema } from '../../server/src/feishu-initialization-schema.js';
 import { mailMeetingSchema, mailExchangeSchema } from '../../server/src/mail-meeting-schema.js';
+import { gitLiveSchema } from '../../server/src/git-live-schema.js';
 import { migrateReviewReasons } from './review-reasons.js';
 import { initializeProjections } from '../../server/src/projections.js';
 import { initializePersonal } from '../../server/src/personal-actions.js';
@@ -153,7 +154,8 @@ export function migrationsFor(store: Store): Migration[] {
   {version:54,name:'feishu-initialization-grant-hash',up:()=>store.db.exec(
     'ALTER TABLE feishu_meeting_initializations ADD COLUMN IF NOT EXISTS grant_hash TEXT'
   )}, {version:55,name:'mail-meeting-archives',up:()=>store.db.exec(mailMeetingSchema)},
-  {version:56,name:'mail-meeting-exchange',up:()=>store.db.exec(mailExchangeSchema)}];
+  {version:56,name:'mail-meeting-exchange',up:()=>store.db.exec(mailExchangeSchema)},
+  {version:57,name:'central-git-discussions',up:()=>store.db.exec(gitLiveSchema)}];
 }
 
 /** Runs under the cross-process write lock. Failed upgrades roll back together. */

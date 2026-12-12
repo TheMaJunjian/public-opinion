@@ -7,7 +7,7 @@ import { clearGitMeetingTokens, gitMeetingToken, setGitMeetingToken, type GitHub
 import { createGitHubRepository } from '../utils/githubRepository';
 import { useGitHubAuthorization } from '../hooks/useGitHubAuthorization';
 import { dialogStyles } from './dialogStyles';
-import GitMeetingGuide from './GitMeetingGuide';
+import GitMeetingGuide, { GitLiveSetup } from './GitMeetingGuide';
 import { GitHubAccessField, GitTokenField } from './GitHubAccessFields';
 import GitRepositoryIssues from './GitRepositoryIssues';
 
@@ -115,6 +115,7 @@ export default function GitMeetingChooser({ disabled, onOpen }: Props) {
   const submitLabel = createRepo ? '创建仓库和讨论' : creating ? (needsGrant ? '创建讨论' : '创建并进入讨论') : listRepository ? '查看仓库 Issues' : '进入讨论';
   return <details onToggle={event => { if (event.target === event.currentTarget) setExpanded(event.currentTarget.open); }}>
     <summary className="viewer-source-action">使用 GitHub 仓库</summary>
+    <GitLiveSetup />
     <GitMeetingGuide hosted={auth.enabled} />
     <form className="git-meeting-form" onSubmit={event => {
       event.preventDefault();

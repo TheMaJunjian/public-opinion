@@ -11,16 +11,22 @@ export function GitHubArchiveWorkflowLink() {
   return <a href={href} download="gonglun-archive.yml">下载讨论归档工作流</a>;
 }
 
-export function GitPointsSetup() {
+export function GitLiveSetup() {
   const base = import.meta.env.DEV ? location.origin : document.baseURI;
   const href = new URL(import.meta.env.BASE_URL + 'gonglun-points.yml', base).href;
-  return <details className="git-meeting-guide"><summary>启用仓库贡献点</summary>
-    <p>管理员下载工作流，提交到讨论仓库默认分支的 <code>.github/workflows/gonglun-points.yml</code>。
-      启用 GitHub Actions，允许工作流写入 Issues。首次运行会创建专用的计时 Issue。{' '}
-      <a href={href} download="gonglun-points.yml">下载贡献点工作流</a></p>
-    <p>初始化结束后点击“立即同步”。连接 GitHub 成员账号并打开讨论即可按使用时长积累贡献点。
-      当天每轮依次等待 1 秒、2 秒、3 秒，每轮获得 1 点。所有 Issue 共用计时与余额。每条发言记录收取 1 点。
-      公论直接核对 GitHub 记录的账号、时间和各场讨论的发言费用。</p>
+  return <details className="git-meeting-guide"><summary>设置大规模实时讨论 · 启用仓库贡献点</summary>
+    <p>管理员为仓库设置一次，所有讨论 Issue 共用同一套贡献点规则。参会者只需在登记的公论站点打开 Issue 链接。</p>
+    <p><strong>每条文字或关系消耗 1 点。</strong>成员登录 GitHub 后，每累计前台使用 1 分钟获得 1 点。
+      同一账号在多场讨论中的重叠时长只计一次。阅读不消耗贡献点。</p>
+    <ol>
+      <li>准备好启用 Issues 的仓库。在仓库的 Actions 变量 <code>GONGLUN_PUBLIC_ORIGIN</code> 填写部署了公论后端的 HTTPS 站点地址。
+        私有仓库还需设置仅可读取本仓库 Issues 的 Actions 密钥 <code>GONGLUN_ARCHIVE_READ_TOKEN</code>。</li>
+      <li><a href={href} download="gonglun-points.yml">下载贡献点工作流</a>，提交到默认分支的 <code>.github/workflows/gonglun-points.yml</code>。
+        允许初始化任务写入 Issues、归档任务提交到默认分支，确认工作流运行成功。</li>
+      <li>新建或进入讨论，已打开的讨论可点“会议交换 → 立即同步”。看到“会议交换 · 实时”后，点“复制加入信息”邀请成员。</li>
+    </ol>
+    <p>公论后端统一结算并推送发言，工作流按五分钟计划将新发言按 Issue 分批归档到 <code>gonglun/live/</code>。
+      升级旧版贡献点仓库时，后端会导入原有余额和已入账发言。</p>
   </details>;
 }
 
@@ -56,14 +62,14 @@ export default function GitMeetingGuide({ hosted }: { hosted: boolean }) {
         {hosted ? '要发言可点「GitHub 授权并进入讨论」。私有仓库需选择「公开和私有仓库」范围。只阅读公开讨论时可以点「只读进入公开讨论」。'
           : '需要发言或读取私有讨论时，填写自己的令牌。公开讨论可以留空直接阅读。'}</li>
     </ol>
-    <p>同一仓库可以开多场讨论，每场有独立的 Issue 链接。公论使用当前授权的 GitHub 用户名署名，将文字和关系保存在该 Issue 的评论里。
+    <p>同一仓库可以开多场讨论，每场有独立的 Issue 链接。公论使用当前授权的 GitHub 用户名署名。普通讨论逐条写入 Issue 评论，启用集中结算的讨论实时推送并批量归档到仓库。
       在「会议交换 → 查看仓库其他 Issues」可以按标题关键词或编号搜索，也可以点「新建讨论 Issue」在当前仓库开一场讨论。
       请保留 Issue 中的讨论信息。公论会自动签名发言，正文被手改后，消息图会在原位置显示提示。</p>
-    <GitPointsSetup />
     {hosted ? <details><summary>改用个人访问令牌</summary><PersonalTokenSteps /></details> : <PersonalTokenSteps />}
     <details>
       <summary>为讨论生成 JSONL 归档文件</summary>
-      <p>需要在仓库中保留一份讨论文件时，管理员可安装归档工作流。启用贡献点的仓库在发言入账后更新归档，已有归档工作流需重新下载安装。单个归档上限为 32 MiB。</p>
+      <p>需要在仓库中保留一份讨论文件时，管理员可安装归档工作流。启用集中结算的仓库请同时更新归档工作流。
+        私有仓库还需在 Actions 密钥中设置限本仓库、可读取 Issues 的 GONGLUN_ARCHIVE_READ_TOKEN。单个归档上限为 32 MiB。</p>
       <p>新版只归档签名中绑定了 GitHub 账号的发言。旧版仅用设备签名的发言可在原 Issue 评论或归档文件的 Git 提交历史中查看。</p>
       <ol>
         <li>下载工作流，在讨论仓库的默认分支提交为 <code>.github/workflows/gonglun-archive.yml</code>。

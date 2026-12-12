@@ -8,14 +8,21 @@ import { hasGitHubHostedAuth } from '../utils/githubHostedAuth';
 import { GitMeetingComments, gitMeetingIssueUrl, type GitMeetingCommentCursor, type GitMeetingReadPage } from '../utils/gitMeetingComments';
 import { getExportCacheReference, loadGitMeetingCheckpoint, saveGitMeetingCheckpoint } from '../utils/exportViewerCache';
 import { GitRepositoryPoints, type GitPointsPolicy, type GitPointsView } from '../utils/gitRepositoryPoints';
+import type { GitLiveConnection } from '../utils/gitLiveClient';
 import { forgetPendingGitDelta, gitMeetingPendingKey } from '../utils/gitMeetingRetry';
 import { PointHistoryConflict, publicationId } from '@gonglun/core';
 import { useGitUsageClock } from './useGitUsageClock';
 
 type Save = (next: ExportData, expected: ExportData) => Promise<void>;
 type Writer = (delta: GitMeetingDelta) => Promise<MeetingEditConfirmation>;
-type Status = { failed: boolean; message: string };
+type Status = { failed: boolean; message: string; live?: GitLiveConnection };
+const streamMessages = {
+  connecting: '正在连接 Git 实时推送…',
+  connected: 'Git 实时推送已连接',
+  reconnecting: '实时推送正在重连，期间从公论后端定期补读已结算的发言。',
+};
 const writers = new Map<string, Writer>();
+const policyKey = (policy?:GitPointsPolicy|null) => policy && [policy.version, policy.activatedAt, policy.service?.since].join('/');
 
 function requireWriteCredential(token: string) {
   if (!token) throw new Error(hasGitHubHostedAuth()
@@ -61,6 +68,9 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
     let policy: GitPointsPolicy | null = null;
     let displayedPolicy: string | undefined;
     let issueCreatedAt: string | undefined;
+    let liveStream=false;
+    let connection: GitLiveConnection = 'connecting';
+    let streamTimer:number|undefined;
     const sourceUrl = gitMeetingIssueUrl({repository, issue});
     const stop = new AbortController();
     const { signal } = stop;
@@ -70,8 +80,14 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
     let displayedProofs = ledger.recoveredProofs;
     let history: { baseline: ExportData; records: MeetingRecords;
       checkpoint?: GitMeetingCommentCursor; pages: number; hasMore: boolean } | undefined;
-    function status(message: string, failed = false) {
-      if (!signal.aborted) setReport(old => old?.message === message && old.failed === failed ? old : { message, failed });
+    function status(message: string, failed = false, live?: GitLiveConnection) {
+      if (!signal.aborted) setReport(old => old?.message === message && old.failed === failed && old.live === live ? old : { message, failed, live });
+    }
+    function streamStatus(next: GitLiveConnection) {
+      if (signal.aborted) return;
+      connection = next;
+      // Keep a pending history scan or a sync error visible until the next successful pull.
+      setReport(old => old?.live && old.live !== next ? { message: streamMessages[next], failed: false, live: next } : old);
     }
     const interval = token ? 10_000 : 150_000;
     let retry = interval, retryAfter = 0;
@@ -81,7 +97,7 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
       const active = await ledger.policy(signal);
       if (active) await ledger.refresh(signal, full);
       signal.throwIfAborted();
-      if (active?.activatedAt !== policy?.activatedAt) { history = undefined; nextAuditAt = 0; }
+      if (policyKey(active) !== policyKey(policy)) { history = undefined; nextAuditAt = 0; }
       policy = active;
       issueCreatedAt = room.issueCreatedAt;
       if (!active) { displayedPolicy = undefined; setPoints(undefined); }
@@ -101,8 +117,8 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
       const current = policy;
       if (!current) return;
       const next = await ledger.view(current, account, signal);
-      if (!signal.aborted && policy?.activatedAt === current.activatedAt) {
-        displayedPolicy = next.policy.activatedAt;
+      if (!signal.aborted && policyKey(policy) === policyKey(current)) {
+        displayedPolicy = policyKey(next.policy)!;
         setPoints(old => ({...next, latest: next.latest ?? (old?.client === ledger ? old.latest : undefined)}));
       }
     }
@@ -118,7 +134,16 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
         status('正在读取 GitHub 历史消息…');
         const baseline = latest.current.data;
         if (!ledgerChecked) await checkRoom(true);
-        if (policy && displayedPolicy !== policy.activatedAt) await updatePoints();
+        if (policy && displayedPolicy !== policyKey(policy)) await updatePoints();
+        const saved = await savedCursor as GitMeetingCommentCursor | undefined;
+        if (!cursor && ledger.live && baseline.messages.length && saved?.mode === 'points' &&
+            saved.source === sourceUrl && saved.meetingId === meeting!.id && saved.serviceSince === ledger.live.binding.since &&
+            Number.isSafeInteger(saved.page) && saved.page > 0 && Number.isSafeInteger(saved.offset) && saved.offset >= 0 && saved.offset < 25) {
+          ledger.live.resume((saved.page - 1) * 25 + saved.offset);
+          nextAuditAt = Infinity;
+          queued = true;
+          return saved;
+        }
         history = { baseline, records: { entries: [] }, pages: 0, hasMore: true };
       }
       // Retain verified pages across a timeout or rate-limit window. Only a complete
@@ -141,7 +166,7 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
       await applyRecords(scan.records, scan.baseline);
       displayedProofs = ledger.recoveredProofs;
       // Leave room in the request budget for incremental reads while a large Issue is open.
-      nextAuditAt = Date.now() + Math.max(300_000, (scan.pages + ledger.auditPages + 1) * interval);
+      nextAuditAt = ledger.live ? Infinity : Date.now() + Math.max(300_000, (scan.pages + ledger.auditPages + 1) * interval);
       history = undefined;
       return scan.checkpoint!;
     }
@@ -161,13 +186,13 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
         let hasMore = false;
         if (full) cursor = await readHistory();
         else {
-          const activation = policy?.activatedAt;
+          const activation = policyKey(policy);
           if (policy) await ledger.refresh(signal);
-          if (activation !== policy?.activatedAt) { queued = true; return; }
+          if (activation !== policyKey(policy)) { queued = true; return; }
           if (policy && displayedProofs !== ledger.recoveredProofs) cursor = await readHistory(true);
           else {
             const page = await readPage(previous);
-            if (activation !== policy?.activatedAt) { queued = true; return; }
+            if (activation !== policyKey(policy)) { queued = true; return; }
             if (page.delta.entries.length || page.delta.modified?.length || page.gitComments?.length)
               await applyRecords({ ...page.delta, gitComments: page.gitComments });
             cursor = page.checkpoint;
@@ -180,8 +205,18 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
         }
         queued ||= hasMore;
         await updatePoints();
+        if(ledger.live&&!liveStream&&!queued){
+          liveStream=true;
+          void ledger.live.listen(signal,()=>{
+            if (streamTimer === undefined) streamTimer = window.setTimeout(() => {
+              streamTimer = undefined; void pull();
+            }, 50);
+          }, streamStatus).catch(() => { liveStream = false; streamStatus('reconnecting'); });
+        }
         retry = interval;
-        status(hasMore ? '正在补读 GitHub 讨论…' : token ? 'GitHub 讨论已连接' : 'GitHub 讨论已连接 · 匿名只读');
+        if (hasMore) status('正在补读 GitHub 讨论…');
+        else if (ledger.live) status(streamMessages[connection], false, connection);
+        else status(token ? 'GitHub 讨论已连接' : 'GitHub 讨论已连接 · 匿名只读');
       } catch (error) {
         if (!signal.aborted && policy) { setPoints(undefined); displayedPolicy = undefined; nextAuditAt = 0; }
         retry = Math.min(15 * 60_000, retry * 2);
@@ -212,9 +247,10 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
       requireWriteCredential(token);
       if (!account) throw new Error('请重新连接 GitHub 账号后发言。');
       try {
-        await checkRoom();
+        // The live client can already exist when the initial wallet check failed.
+        if (!policy?.service) await checkRoom();
         const billing = policy;
-        if (billing && displayedPolicy !== billing.activatedAt) {
+        if (billing && displayedPolicy !== policyKey(billing)) {
           await updatePoints();
           throw new Error('本仓库已启用贡献点，每条文字或关系收取 ' + billing.fee + ' 点。请查看工作台费用后发送。');
         }
@@ -262,7 +298,7 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
     };
     writers.set(key, write);
     refresh.current = () => { nextAuditAt = 0; void pull(); };
-    refreshPoints.current = () => void pull();
+    refreshPoints.current = () => { ledger.live?.refreshWallet(); void pull(); };
     status('正在连接 GitHub 讨论…');
     const onVisibility = () => { if (document.hidden) window.clearTimeout(timer); else void pull(); };
     document.addEventListener('visibilitychange', onVisibility);
@@ -270,6 +306,7 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
     void pull();
     return () => {
       stop.abort();
+      window.clearTimeout(streamTimer);
       if (writers.get(key) === write) writers.delete(key);
       window.clearTimeout(timer);
       refresh.current = () => {};
@@ -280,7 +317,7 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
   }, [key, repository, issue, token, account]);
   const activePoints = points?.client.source.repository === repository && points?.client.source.issue === issue &&
     points?.user?.id === account?.id ? points : undefined;
-  const usage = useGitUsageClock(activePoints);
+  const usage = useGitUsageClock(activePoints,()=>refreshPoints.current());
   return binding && { source: binding.source, report, authenticated: !!token, syncNow: () => refresh.current(),
     points: activePoints && { ...activePoints, clockStatus:usage },
     refreshPoints: () => refreshPoints.current() };

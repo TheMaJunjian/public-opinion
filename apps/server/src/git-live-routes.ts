@@ -5,6 +5,7 @@ import { DomainError, type Store } from './db.js';
 import { GitLiveStore } from './git-live-store.js';
 import { GitLiveAccess, type GitRoomAccess } from './git-live-access.js';
 import { GitRoomStreams } from './git-live-stream.js';
+import { GitDisplayPages } from './git-live-pages.js';
 
 const number = z.coerce.number().int().safe().positive();
 const after = z.coerce.number().int().safe().nonnegative().default(0);
@@ -12,7 +13,10 @@ const part = z.string().regex(/^[a-z\d_-][a-z\d._-]{0,99}$/i);
 
 export function createGitLiveRouter(store: Store, readOnlyRehearsal = false) {
   const router = express.Router(), ledger = new GitLiveStore(store, readOnlyRehearsal);
-  const streams = new GitRoomStreams((repo, issue, cursor) => ledger.messages(repo, issue, cursor), (repo, issue) => ledger.tail(repo,issue));
+  const capacity=process.env.GONGLUN_GIT_STREAM_LIMIT?.trim();
+  const limit = capacity ? after.parse(capacity) : Infinity;
+  const streams = new GitRoomStreams((repo, issue, cursor) => ledger.messages(repo, issue, cursor), (repo, issue) => ledger.tail(repo,issue), ledger, limit);
+  const pages = new GitDisplayPages(ledger);
   const access = new GitLiveAccess(ledger);
   function repository(req: Request, archive: boolean) {
     const name = [part.parse(req.params.owner), part.parse(req.params.repository)].join('/').toLowerCase();
@@ -23,9 +27,24 @@ export function createGitLiveRouter(store: Store, readOnlyRehearsal = false) {
   }
   router.get('/:owner/:repository/archive-index', async (req, res, next) => {
     try {
-      const ctx = await repository(req, true);
-      res.json({repositoryId:ctx.policy.repositoryId, since:ctx.policy.service.since,
-        rooms:await ledger.archiveRooms(ctx.policy.repositoryId, after.parse(req.query.after))});
+      const ctx = await repository(req, true), id=ctx.policy.repositoryId, cursor=after.parse(req.query.after);
+      res.json({repositoryId:id, since:ctx.policy.service.since, rooms:req.query.proofs === '1'
+        ? await ledger.archive.rooms(id,cursor) : await ledger.archiveRooms(id,cursor)});
+    } catch (error) { next(error); }
+  });
+  router.get('/:owner/:repository/:issue/archive-proof', async (req,res,next) => {
+    try {
+      const ctx=await repository(req,true);
+      res.json(await ledger.archive.proof(ctx.policy.repositoryId,number.parse(req.params.issue),number.parse(req.query.at)));
+    } catch (error) { next(error); }
+  });
+  router.post('/:owner/:repository/:issue/archive-conflict',async (req,res,next) => {
+    try {
+      if (readOnlyRehearsal) throw new DomainError('当前数据库为只读模式。',503);
+      const hex=z.string().regex(/^[a-f0-9]{64}$/);
+      const proof=z.object({tail:number,digest:hex,seal:hex}).strict().parse(req.body);
+      const ctx=await repository(req,true);
+      res.json(await ledger.archive.report(ctx.policy.repositoryId,number.parse(req.params.issue),proof));
     } catch (error) { next(error); }
   });
   router.get('/:owner/:repository/:issue/archive', async (req, res, next) => {
@@ -39,7 +58,10 @@ export function createGitLiveRouter(store: Store, readOnlyRehearsal = false) {
   function route(method: 'get'|'post', path: string, handler: Handler) {
     router[method]('/:owner/:repository/:issue' + path, async (req, res, next) => {
       try {
-        const ctx = await access.room(await repository(req, false), number.parse(req.params.issue));
+        const repo = await repository(req, false);
+        if (res.destroyed || res.closed) return;
+        const ctx = await access.room(repo, number.parse(req.params.issue));
+        if (res.destroyed || res.closed) return;
         await handler(ctx, req, res);
       } catch (error) { next(error); }
     });
@@ -68,15 +90,23 @@ export function createGitLiveRouter(store: Store, readOnlyRehearsal = false) {
     const delta = await verifiedGitPublication(req.body, ctx.scope, carrier, user.id);
     if (!delta) throw new DomainError('无法验证发言的签名、费用或所属讨论。', 400);
     const receipt = await ledger.settle(ctx.policy, ctx.issue, {actor:user.id, login:user.login, comment:0, delta}, new Date().toISOString());
-    if (receipt.accepted) streams.wake(ctx.policy.repositoryId, ctx.issue);
+    if (receipt.accepted) {
+      pages.invalidate(ctx.policy.repositoryId,ctx.issue);
+      streams.localWrite(ctx.policy.repositoryId, ctx.issue);
+    }
     res.json(receipt);
   });
   const read: Handler = async (ctx, req, res) => {
-    res.json(await ledger.messages(ctx.policy.repositoryId, ctx.issue, after.parse(req.query.after)));
+    const repo=ctx.policy.repositoryId, cursor=after.parse(req.query.after);
+    if (req.query.compact === '1') {
+      const page=await pages.get(repo,ctx.issue,cursor,req.query.poll === '1');
+      res.type('json').set('Content-Length',String(page.byteLength)).end(page);
+    } else res.json(await ledger.messages(repo,ctx.issue,cursor));
   };
   route('get', '/messages', read);
   route('get', '/events', async (ctx, req, res) => {
-    streams.subscribe(ctx.policy.repositoryId, ctx.issue, after.parse(req.query.after), ctx.expires, res);
+    streams.subscribe(ctx.policy.repositoryId, ctx.issue, after.parse(req.query.after), ctx.expires, res, req.query.compact === '1',
+      ctx.isPublic ? access.renewPublic(ctx) : undefined);
   });
   return {router, close:() => streams.close()};
 }

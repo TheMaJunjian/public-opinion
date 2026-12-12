@@ -9,7 +9,7 @@ import {feedSchema,recommendedMembershipSchema} from './feed-schema.js';
 import {douyinSchema} from './douyin-schema.js';
 import {feishuInitializationSchema} from './feishu-initialization-schema.js';
 import {mailMeetingSchema,mailExchangeSchema} from './mail-meeting-schema.js';
-import {gitLiveSchema} from './git-live-schema.js';
+import {gitArchiveSchema,gitLiveSchema} from './git-live-schema.js';
 /** Fresh PostgreSQL schema with explicit insertion positions. */
 export const schemaSql = `
 ${notificationSchema}
@@ -46,4 +46,5 @@ CREATE TABLE IF NOT EXISTS requests("userId" TEXT NOT NULL,"requestId" TEXT NOT 
 CREATE TABLE IF NOT EXISTS command_requests("userId" TEXT NOT NULL,"requestId" TEXT NOT NULL,input TEXT NOT NULL,result TEXT NOT NULL,PRIMARY KEY("userId","requestId"));
 CREATE TABLE IF NOT EXISTS effects(key TEXT PRIMARY KEY,body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS escrows("messageId" TEXT PRIMARY KEY,"ownerId" TEXT NOT NULL,amount BIGINT NOT NULL,"recipientId" TEXT,"fulfillmentId" TEXT);
-` + querySchema + readingStateSchema + usagePointsSchema + accessSchema + agreementSchema + moderationSchema + feedSchema + recommendedMembershipSchema + douyinSchema + feishuInitializationSchema + mailMeetingSchema + mailExchangeSchema + gitLiveSchema;
+` + querySchema + readingStateSchema + usagePointsSchema + accessSchema + agreementSchema + moderationSchema + feedSchema + recommendedMembershipSchema + douyinSchema + feishuInitializationSchema + mailMeetingSchema + mailExchangeSchema + gitLiveSchema + gitArchiveSchema
+  + 'ALTER TABLE git_live_batches ALTER COLUMN digest SET NOT NULL;';

@@ -102,6 +102,10 @@ export async function createApp(options: {
             next(error);
         }
     });
+    // Git batches are verified against their own repository. Site moderation is keyed by
+    // local message IDs and must not rewrite signed Git data or open an unrelated read transaction.
+    const gitLive=createGitLiveRouter(store,readOnlyRehearsal);
+    app.use('/api/git-live',gitLive.router);
     app.use('/api',moderationHttp(store));
     const attempts = new Map<string, {
         at: number;
@@ -183,8 +187,6 @@ export async function createApp(options: {
     const exchange=mailConfig && new MailExchange(store,mailConfig,mailArchive);
     const stopMail=readOnlyRehearsal ? undefined : exchange?.start();
     app.use('/api/mail',createMailMeetingRouter(store,mailConfig,mailArchive,exchange));
-    const gitLive=createGitLiveRouter(store,readOnlyRehearsal);
-    app.use('/api/git-live',gitLive.router);
     app.use('/api/ui', createUiRouter(store, publish));
     get('/api/messages', async (req, res, next) => { try {
         res.json((await listMessages(store, query.parse(req.query))));
@@ -352,13 +354,13 @@ export async function createApp(options: {
             response.end();
         } }, 15000);
     heartbeat.unref();
-    let mailStopped:Promise<void>|undefined;
-    const stop=()=>{closed=true;gitLive.close();mailStopped??=stopMail?.();clearInterval(timer);clearInterval(heartbeat);for(const [response] of clients)response.end();clients.clear();};
+    let mailStopped:Promise<void>|undefined, gitStopped:Promise<void>|undefined;
+    const stop=()=>{closed=true;gitStopped??=gitLive.close();mailStopped??=stopMail?.();clearInterval(timer);clearInterval(heartbeat);for(const [response] of clients)response.end();clients.clear();};
     let closing:Promise<void>|undefined;
     const close = ():Promise<void> => {
         if(closing)return closing;
         stop();
-        closing=(async()=>{await Promise.allSettled([ticking,publishing,mailStopped]);await store.close();})();
+        closing=(async()=>{await Promise.allSettled([ticking,publishing,mailStopped,gitStopped]);await store.close();})();
         return closing;
     };
     app.locals.stop=stop;

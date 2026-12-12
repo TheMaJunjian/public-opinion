@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
-import { Pool, types, type PoolClient, type QueryResultRow } from 'pg';
+import { Client, Pool, types, type PoolClient, type QueryResultRow } from 'pg';
 import type { LedgerEntry } from '@gonglun/core';
 import { timeQuery } from './query-timing.js';
 
@@ -27,7 +27,7 @@ export class Postgres {
   private writerTail: Promise<void> = Promise.resolve();
   readonly schema: string;
 
-  constructor(databaseUrl: string, schema = 'public') {
+  constructor(private readonly databaseUrl: string, schema = 'public') {
     if (!databaseUrl) throw new Error('请设置 DATABASE_URL，连接 PostgreSQL 数据库');
     if (!/^[a-z_][a-z0-9_]{0,62}$/.test(schema)) throw new Error('数据库 schema 名称无效');
     this.schema = schema;
@@ -40,6 +40,50 @@ export class Postgres {
       types: { getTypeParser: (oid, format) => oid === 20 ? safeInteger : types.getTypeParser(oid, format) },
     });
     this.pool.on('error', error => console.error('PostgreSQL 空闲连接出错', error));
+  }
+
+  /** LISTEN is session state. Keep it off the query pool, including during reconnects. */
+  listen(channel: string, receive: (payload: string) => void, ready: () => void) {
+    if (!/^[a-z_][a-z0-9_]{0,62}$/.test(channel)) throw new Error('无效的通知频道');
+    let active: Client | undefined, stopped = false, connected = false, delay = 1000;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const connect = async () => {
+      if (stopped) return;
+      const client = new Client({connectionString:this.databaseUrl, connectionTimeoutMillis:10_000, keepAlive:true});
+      active = client;
+      const lost = () => {
+        if (stopped || active !== client) return;
+        connected = false;
+        active = undefined;
+        void client.end().catch(() => {});
+        timer = setTimeout(connect, delay).unref();
+        delay = Math.min(delay * 2, 30_000);
+      };
+      client.on('error', lost);
+      client.once('end', lost);
+      client.on('notification', event => {
+        if (!stopped && active === client && event.channel === channel && event.payload) receive(event.payload);
+      });
+      try {
+        await client.connect();
+        if (stopped || active !== client) return;
+        await client.query('LISTEN ' + channel);
+        if (stopped || active !== client) return;
+        delay = 1000;
+        connected = true;
+        ready();
+      } catch { lost(); }
+    };
+    void connect();
+    return {
+      connected: () => connected,
+      close: async () => {
+        stopped = true;
+        connected = false;
+        clearTimeout(timer);
+        await active?.end().catch(() => {});
+      },
+    };
   }
 
   private async query<R extends Row = Row>(sql: string, values: unknown[] = []) {

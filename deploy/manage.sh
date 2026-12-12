@@ -216,9 +216,27 @@ if ! "${compose[@]}" exec -T postgres pg_restore -U gonglun -d "$database" \
   --no-owner --no-acl --exit-on-error --single-transaction < "$dump_file"; then
   fail "恢复失败，应用仍使用原库。新建目标库 $database 已保留供检查；重试请使用另一个新库名。"
 fi
+# A backup can predate already archived sequence numbers. Fence only this new
+# database and leave the running database, archive, balances and receipts alone.
+if ! "${compose[@]}" exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U gonglun -d "$database" <<'SQL'
+DO $$
+DECLARE target record;
+BEGIN
+  FOR target IN SELECT table_schema FROM information_schema.tables
+    WHERE table_name='git_live_repositories' AND table_type='BASE TABLE'
+  LOOP
+    EXECUTE format('ALTER TABLE %I.git_live_repositories ADD COLUMN IF NOT EXISTS paused BOOLEAN NOT NULL DEFAULT FALSE',target.table_schema);
+    EXECUTE format('UPDATE %I.git_live_repositories SET paused=TRUE',target.table_schema);
+  END LOOP;
+END $$;
+SQL
+then
+  fail "恢复库 $database 未能暂停 Git 写入。应用仍使用原库，请勿切换到该恢复库。"
+fi
 "${compose[@]}" exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U gonglun -d "$database" \
   -c "SELECT current_database(), count(*) FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog', 'information_schema');"
 printf '\n恢复完成：%s（尚未切换网站）。\n' "$database"
+echo '恢复库中已登记的 Git 实时讨论已暂停发言和计时。升级到数据库版本 58 后，逐仓库用最新的 gonglun/live 目录执行 db:git-archive --check 和 --resume。'
 printf '核验恢复数据与应用版本兼容后，安排停写并对当前生产库再做一次备份。\n'
 printf '在 %s 中将 GONGLUN_DATABASE_NAME 设置为 %s，DATABASE_SCHEMA 设置为备份中的业务 schema。\n' "$env_file" "$database"
 printf '然后在仓库根目录执行：bash deploy/deploy.sh --production --env-file %q\n' "$env_file"

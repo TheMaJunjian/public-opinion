@@ -57,4 +57,5 @@ export const DATABASE_MIGRATIONS = [
   'mail-meeting-archives',
   'mail-meeting-exchange',
   'central-git-discussions',
+  'verified-git-archive-segments',
 ] as const;

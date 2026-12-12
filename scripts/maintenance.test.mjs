@@ -53,6 +53,7 @@ case "$1" in
       *" pg_restore "*) cat > "$MOCK_LOG.restored"; [ "$MOCK_RESTORE_FAIL" != 1 ] ;;
       *" SELECT 1 FROM pg_database "*) if [ "$MOCK_EXISTING" = 1 ]; then echo 1; fi ;;
       *" SELECT current_database()"*) echo 'restored|15' ;;
+      *" psql -X -qAt "*) cat > "$MOCK_LOG.fence"; [ "$MOCK_FENCE_FAIL" != 1 ] ;;
     esac ;;
 esac
 `, { mode: 0o755 });
@@ -119,6 +120,12 @@ test('restore works with offline API and uses a new database and one atomic tran
   assert.ok(create >= 0 && restore > create);
   assert.ok(result.commands[restore].includes('--single-transaction'));
   assert.ok(result.commands[restore].includes('--exit-on-error'));
+  const fence = result.commands[restore+1];
+  assert.ok(fence.includes('psql') && fence.includes('ON_ERROR_STOP=1'));
+  assert.equal(fence[fence.indexOf('-d')+1],'restored_target');
+  const sql=readFileSync(join(result.directory,'commands.log.fence'),'utf8');
+  assert.match(sql,/UPDATE %I\.git_live_repositories SET paused=TRUE/);
+  assert.doesNotMatch(sql,/DELETE FROM|TRUNCATE/);
   assert.ok(result.commands[create].includes('template0'));
   assert.match(result.stdout, /尚未切换网站/);
   assert.match(result.stdout, /GONGLUN_DATABASE_NAME 设置为 restored_target/);
@@ -213,6 +220,13 @@ for (const [name, env, target] of [
     assert.ok(!result.commands.some(args => args.includes('createdb')));
   });
 }
+
+test('a restored database is never advertised for use if pausing its Git ledger fails', t=>{
+  const result=maintain(t,'restore','\nbackup.dump\nnew_target\n',{MOCK_FENCE_FAIL:'1'});
+  assert.notEqual(result.status,0);
+  assert.match(result.stderr,/未能暂停 Git 写入/);
+  assert.doesNotMatch(result.stdout,/恢复完成|GONGLUN_DATABASE_NAME 设置为/);
+});
 
 test('failed restore reports failure without switching or deleting any database', t => {
   const result = maintain(t, 'restore', '\nbackup.dump\nnew_target\n', { MOCK_RESTORE_FAIL: '1' });

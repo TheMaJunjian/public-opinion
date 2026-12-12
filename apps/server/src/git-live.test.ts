@@ -49,7 +49,7 @@ it('settles one signed publication across simultaneous readers, charges once and
   await call(2,'start',a).expect(200);now.mockReturnValue(start+30000);await call(3,'start',b).expect(200);
   now.mockReturnValue(start+70000);expect((await call(2,'tick',a).expect(200)).body.available).toBe(1);
   now.mockReturnValue(start+100000);await call(3,'stop',b).expect(200);
-  now.mockReturnValue(start+130000);expect((await call(2,'stop',a).expect(200)).body).toEqual({available:2,duration:120000});
+  now.mockReturnValue(start+130000);expect((await call(2,'stop',a).expect(200)).body).toEqual({available:2,duration:120000,count:1});
   const grants=await request(app).get(base+'2/history?page=1').set('Authorization','Bearer speaker').expect(200);
   expect(grants.body).toMatchObject([{kind:'usage',ruleVersion:4,amount:2}]);
   await request(app).post(base+'2/usage').set('Authorization','Bearer reader').send({action:'start',session:a}).expect(403);
@@ -76,11 +76,27 @@ it('settles one signed publication across simultaneous readers, charges once and
   expect(rejected.body).toMatchObject({accepted:false,reason:'可用贡献点不足',balance:1,amount:0});
   const read=(issue:number,after:number)=>request(app).get(base+issue+'/messages?after='+after).set('Authorization','Bearer reader').expect(200);
   expect((await read(2,0)).body).toMatchObject([{seq:1,comment:0,delta:{entries:[{text:'同步发言'}]}}]);
+  const compact=await request(app).get(base+'2/messages?after=0&compact=1').set('Authorization','Bearer reader').expect(200);
+  expect(compact.body[0].delta.receipts).toBeUndefined();
+  expect(compact.body[0].delta.entries).toEqual(delta.entries);
+  const behind=await request(app).get(base+'2/messages?after=2&compact=1').set('Authorization','Bearer reader').expect(409);
+  expect(behind.body.code).toBe('GIT_HISTORY_BEHIND');
+  expect((await read(2,0)).body[0].delta.receipts).toEqual(delta.receipts);
   expect((await read(2,1)).body).toEqual([]);expect((await read(3,0)).body).toEqual([]);
   expect((await request(app).get(base+'3/wallet').set('Authorization','Bearer speaker').expect(200)).body.account.available).toBe(1);
   await request(app).get('/api/git-live/team/room/archive-index').expect(404);
   const archive=await request(app).get('/api/git-live/team/room/archive-index').set('Authorization','Bearer reader').expect(200);
   expect(archive.body).toEqual({repositoryId:33,since,rooms:[{issue:2,tail:1}]});
+  const index=await request(app).get(base+'archive-index?after=0&proofs=1').set('Authorization','Bearer reader').expect(200);
+  const proof=index.body.rooms[0].proof;
+  expect(proof).toMatchObject({tail:1,digest:expect.stringMatching(/^[a-f0-9]{64}$/),seal:expect.stringMatching(/^[a-f0-9]{64}$/)});
+  await request(app).get(base+'2/archive-proof?at=1').expect(404);
+  await request(app).get(base+'2/archive-proof?at=1').set('Authorization','Bearer reader').expect(200,proof);
+  await request(app).post(base+'2/archive-conflict').set('Authorization','Bearer reader')
+    .send({...proof,seal:'0'.repeat(64)}).expect(409);
+  await request(app).post(base+'2/archive-conflict').set('Authorization','Bearer reader').send(proof).expect(200,{paused:false});
+  await request(app).get(base+'2/messages?after=2&compact=1&poll=1').set('Authorization','Bearer reader')
+    .expect(409).expect(res=>expect(res.body.code).toBe('GIT_HISTORY_BEHIND'));
   expect((await request(app).get(base+'2/archive?after=0').set('Authorization','Bearer reader').expect(200)).body).toEqual((await read(2,0)).body);
   expect(remote.mock.calls.some(([url])=>url.includes('/issues/comments'))).toBe(false);
   expect(remote.mock.calls.every(([,init])=>!init.method||init.method==='GET')).toBe(true);

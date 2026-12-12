@@ -44,13 +44,18 @@ main() {
   export GONGLUN_IMAGE="gonglun:sha-$commit"
   [ "$(cat "$script_dir/.env.image")" = "$(printf 'GONGLUN_IMAGE=%s\nGONGLUN_DEPLOY_MODE=production' "$GONGLUN_IMAGE")" ] || { echo 'The deployment record does not match the requested production revision.' >&2; return 1; }
   local -a compose=(docker compose -f "$script_dir/docker-compose.prod.yml" --env-file "$script_dir/.env.prod")
+  local proxy=caddy
+  if [ -f "$script_dir/.env.prod.nginx" ]; then
+    proxy=nginx
+    compose=(docker compose -f "$script_dir/docker-compose.prod.yml" -f "$script_dir/docker-compose.nginx.yml" --env-file "$script_dir/.env.prod.nginx" --env-file "$script_dir/.env.prod")
+  fi
   "${compose[@]}" ps
-  for service in postgres api caddy; do
+  for service in postgres api "$proxy"; do
     container="$("${compose[@]}" ps -q "$service")"
     [ -n "$container" ] || { echo "Missing running service: $service" >&2; return 1; }
     state="$(docker inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$container")"
     case "$service:$state" in
-      postgres:running\ healthy|api:running\ healthy|caddy:running\ healthy|caddy:running\ none) ;;
+      postgres:running\ healthy|api:running\ healthy|caddy:running\ healthy|caddy:running\ none|nginx:running\ healthy) ;;
       *) echo "Service check failed: $service ($state)" >&2; return 1 ;;
     esac
     if [ "$service" = api ]; then api_id="$container"; fi

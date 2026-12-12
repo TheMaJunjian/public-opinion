@@ -17,6 +17,10 @@ services:
   api:
     image: ${GONGLUN_IMAGE:-gonglun:unconfigured}
     restart: unless-stopped
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     depends_on:
       postgres:
         condition: service_healthy
@@ -27,6 +31,7 @@ services:
       TRUST_PROXY: "1"
       GONGLUN_PUBLIC_ORIGIN: ${GONGLUN_PUBLIC_ORIGIN:-}
       GONGLUN_GITHUB_PUBLIC_READ_TOKEN: ${GONGLUN_GITHUB_PUBLIC_READ_TOKEN:-}
+      GONGLUN_GIT_STREAM_LIMIT: ${GONGLUN_GIT_STREAM_LIMIT:-}
       DATABASE_URL: postgresql://gonglun:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env.prod}@postgres:5432/${GONGLUN_DATABASE_NAME:-gonglun}
       DATABASE_SCHEMA: ${DATABASE_SCHEMA:-public}
       GONGLUN_LEGACY_FOUNDER_ID: ${GONGLUN_LEGACY_FOUNDER_ID:-}
@@ -43,6 +48,10 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     depends_on:
       api:
         condition: service_healthy
@@ -51,6 +60,7 @@ services:
       - "443:443"
     environment:
       DOMAIN: ${DOMAIN:?Set DOMAIN in deploy/.env.prod}
+      GOMEMLIMIT: ${GONGLUN_CADDY_MEMORY:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

@@ -30,6 +30,12 @@ if [ "$mode" = rehearsal ]; then
 fi
 cd "$SCRIPT_DIR"
 compose=(docker compose -f "$SCRIPT_DIR/docker-compose.prod.yml" --env-file "$env_file")
+proxy=caddy
+if [ "$mode" = production ] && [ -f "$env_file.nginx" ]; then
+  proxy=nginx
+  # Load the regular environment last so it remains authoritative for the database.
+  compose=(docker compose -f "$SCRIPT_DIR/docker-compose.prod.yml" -f "$SCRIPT_DIR/docker-compose.nginx.yml" --env-file "$env_file.nginx" --env-file "$env_file")
+fi
 if [ "$mode" = rehearsal ]; then
   export GONGLUN_MIGRATION_ENV_FILE="$migration_env"
   compose+=(-f "$SCRIPT_DIR/docker-compose.rehearsal.yml")
@@ -92,6 +98,10 @@ fi
 # Only query the target, in a disposable container with a read-only transaction.
 # Wrong/empty/legacy targets fail before the running API is replaced.
 "${compose[@]}" run --rm --no-deps -T api node scripts/start-existing.mjs --check
+if [ "$proxy" = nginx ]; then
+  # Catch broken certificates and templates before replacing any running service.
+  "${compose[@]}" run --rm --no-deps -T nginx nginx -t
+fi
 # Cover the image's five-minute migration grace plus failed health probes.
 "${compose[@]}" up -d --no-deps --no-build --pull never --wait --wait-timeout 360 api || {
   status=$?
@@ -99,7 +109,10 @@ fi
   "${compose[@]}" logs --no-color --tail 80 api >&2 || true
   exit "$status"
 }
-if [ "$mode" = production ]; then
+if [ "$proxy" = nginx ]; then
+  # Render the newly checked-out template, even when the image has not changed.
+  "${compose[@]}" up -d --no-deps --no-build --force-recreate --wait nginx
+elif [ "$mode" = production ]; then
   "${compose[@]}" up -d --no-deps --no-build --wait caddy
   # A checkout can replace the bind-mounted file while an existing proxy still serves the old routes.
   "${compose[@]}" exec -T caddy caddy reload --config - --adapter caddyfile < "$SCRIPT_DIR/Caddyfile"

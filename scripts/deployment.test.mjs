@@ -105,6 +105,7 @@ function deploy(t, flags = [], overrides = {}, entry = 'deploy.sh') {
   copyFileSync(resolve('deploy/update.sh'), join(deployment, 'update.sh'));
   copyFileSync(resolve('deploy/Caddyfile'), join(deployment, 'Caddyfile'));
   writeFileSync(join(deployment, '.env.prod'), 'POSTGRES_PASSWORD=keep-existing-password\nGONGLUN_DATABASE_NAME=existing-final\n');
+  if (overrides.MOCK_NGINX === '1') writeFileSync(join(deployment, '.env.prod.nginx'), 'GONGLUN_NGINX_TLS_DIR=/certs\n');
   writeFileSync(join(directory, '.env.migration'), 'MIGRATION_TARGET_DATABASE_URL=keep-existing-migrated-target\n');
   if (overrides.MOCK_PREVIOUS_DEPLOYMENT === '1') writeFileSync(join(deployment, '.env.image'), 'GONGLUN_IMAGE=gonglun:previous\nGONGLUN_DEPLOY_MODE=production\n');
   writeFileSync(join(bin, 'docker'), `#!/usr/bin/env bash
@@ -126,6 +127,8 @@ case "$1" in
       *" ps -q postgres "*) [ "$MOCK_NO_DATABASE" = 1 ] || echo original-postgres-container ;;
       *" ps -q api "*) [ "$MOCK_MISSING_API" = 1 ] || echo current-api-container ;;
       *" ps -q caddy "*) echo current-caddy-container ;;
+      *" ps -q nginx "*) echo current-nginx-container ;;
+      *" nginx nginx -t "*) [ "$MOCK_BAD_TLS" != 1 ] ;;
       *" run "*) [ "$MOCK_BAD_TARGET" != 1 ] ;;
       *" exec "*"/api/health"*) [ "$MOCK_HEALTH_FAILURE" != 1 ] ;;
       *" up "*" api "*) [ "$MOCK_STARTUP_FAILURE" != 1 ] ;;
@@ -167,6 +170,26 @@ shift 3; export PATH="$bin:$PATH" DOCKER_TEST_LOG="$log"; exec bash "$script" "$
   const marker = existsSync(join(deployment, '.env.image'));
   return { ...result, commands, marker, markerContents: marker ? readFileSync(join(deployment, '.env.image'), 'utf8') : undefined };
 }
+
+test('only an explicit TLS configuration selects Nginx, checks it and verifies its health',t=>{
+  const result=deploy(t,[],{MOCK_NGINX:'1'},'update.sh');
+  assert.equal(result.status,0,result.stdout+result.stderr);
+  const updates=result.commands.filter(args=>args.includes('up'));
+  assert.deepEqual(updates.map(args=>args.at(-1)),['api','nginx']);
+  assert.ok(updates[1].includes('--force-recreate'));
+  const validate=result.commands.findIndex(args=>args.slice(-3).join(' ')==='nginx nginx -t');
+  assert.ok(validate>=0 && validate<result.commands.indexOf(updates[0]));
+  assert.ok(result.commands.some(args=>args.includes('current-nginx-container')));
+  assert.ok(result.commands.filter(args=>args[0]==='compose').every(args=>args.some(arg=>arg.endsWith('docker-compose.nginx.yml'))));
+  assert.ok(!result.commands.some(args=>args.includes('caddy')));
+  const invalid=deploy(t,[],{MOCK_NGINX:'1',MOCK_BAD_TLS:'1'});
+  assert.notEqual(invalid.status,0);
+  assert.ok(!invalid.marker);
+  assert.ok(!invalid.commands.some(args=>args.includes('up')));
+  const rehearsal=deploy(t,['--rehearsal'],{MOCK_NGINX:'1'});
+  assert.equal(rehearsal.status,0,rehearsal.stdout+rehearsal.stderr);
+  assert.ok(!rehearsal.commands.flat().some(arg=>arg.includes('nginx')));
+});
 
 test('download, checksum and load precede read-only preflight and detached API replacement', t => {
   const result = deploy(t, ['--rehearsal']);

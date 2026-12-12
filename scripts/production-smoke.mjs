@@ -1,10 +1,10 @@
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import https from 'node:https';
-import { gunzipSync } from 'node:zlib';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import { Pool } from 'pg';
 import { hash } from 'bcryptjs';
@@ -14,7 +14,10 @@ import { decodeWorkbenchSnapshot } from '../packages/core/src/snapshot-transport
 
 // Own Compose project and volumes; never reads deployment credentials.
 for (const key of ['DOUYIN_CLIENT_KEY', 'DOUYIN_CLIENT_SECRET', 'DOUYIN_REDIRECT_URI',
-  'FEISHU_APP_ID', 'FEISHU_APP_SECRET', 'MAIL_MEETING_KEY', 'MAIL_MEETING_SERVERS']) {
+  'DOMAIN', 'POSTGRES_PASSWORD', 'GONGLUN_IMAGE', 'GONGLUN_DATABASE_NAME','DATABASE_SCHEMA',
+  'GONGLUN_GIT_STREAM_LIMIT','GONGLUN_CADDY_MEMORY','GONGLUN_GITHUB_PUBLIC_READ_TOKEN',
+  'GONGLUN_PUBLIC_ORIGIN','GONGLUN_NGINX_TLS_DIR','COMPOSE_PROFILES',
+  'FEISHU_APP_ID', 'FEISHU_APP_SECRET', 'FEISHU_MEETING_SIGNING_KEY','MAIL_MEETING_KEY', 'MAIL_MEETING_SERVERS']) {
   delete process.env[key];
 }
 const directory = mkdtempSync(join(tmpdir(), 'gonglun-release-'));
@@ -28,9 +31,27 @@ writeFileSync(env, `DOMAIN=localhost\nPOSTGRES_PASSWORD=${password}\nGONGLUN_IMA
 writeFileSync(caddy, readFileSync(resolve('deploy/Caddyfile'), 'utf8').replace('{$DOMAIN} {', 'localhost {\n    tls internal'));
 writeFileSync(override, `services:\n  postgres:\n    ports:\n      - "127.0.0.1:54331:5432"\n  caddy:\n    ports: !override\n      - "127.0.0.1:54443:443"\n    volumes: !override\n      - ${JSON.stringify(caddy.replaceAll('\\', '/') + ':/etc/caddy/Caddyfile:ro')}\n      - caddy_data:/data\n      - caddy_config:/config\n`);
 const args = ['compose', '-p', project, '-f', resolve('deploy/docker-compose.prod.yml'), '-f', resolve('deploy/docker-compose.build.yml'), '-f', override, '--env-file', env];
+const proxy=process.argv.includes('--nginx')?'nginx':'caddy';
+function useNginx() {
+  const tls=join(directory,'tls');
+  mkdirSync(tls);
+  const openssl=process.platform==='win32'
+    ? resolve(execFileSync('git',['--exec-path'],{encoding:'utf8'}).trim(),'../../../usr/bin/openssl.exe') : 'openssl';
+  execFileSync(openssl,['req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:P-256','-nodes','-days','1',
+    '-subj','/CN=localhost','-keyout',join(tls,'privkey.pem'),'-out',join(tls,'fullchain.pem')],{windowsHide:true});
+  process.env.GONGLUN_NGINX_TLS_DIR=tls;
+  args.splice(7,0,'-f',resolve('deploy/docker-compose.nginx.yml'));
+  writeFileSync(override,'services:\n  postgres:\n    ports:\n      - "127.0.0.1:54331:5432"\n  nginx:\n    ports: !override\n      - "127.0.0.1:54443:443"\n');
+}
 function compose(...command) {
   const result = spawnSync('docker', [...args, ...command], {stdio:'inherit'});
   if (result.status !== 0) throw new Error(`Compose ${command[0]} failed`);
+}
+function imageTool(file, toolArgs, input, mounts=[]) {
+  const result=spawnSync('docker',[...args,'run','--rm','--no-deps','-T',...mounts,'--entrypoint','node',
+    'api',`apps/migrate/dist/${file}.js`,...toolArgs],{encoding:'utf8',input,maxBuffer:16*1024*1024});
+  assert.equal(result.status,0,`${file}: ${result.stdout}\n${result.stderr}`);
+  return JSON.parse(result.stdout);
 }
 function request(path, method = 'GET', body, headers = {}) {
   return new Promise((resolveRequest, reject) => {
@@ -39,7 +60,8 @@ function request(path, method = 'GET', body, headers = {}) {
       const chunks = []; res.on('data', chunk => chunks.push(chunk));
       res.on('end', () => {
         try {
-          const bytes = Buffer.concat(chunks), text = (res.headers['content-encoding']==='gzip'?gunzipSync(bytes):bytes).toString('utf8');
+          const bytes = Buffer.concat(chunks), coding = res.headers['content-encoding'];
+          const text = (coding==='gzip'?gunzipSync(bytes):coding==='br'?brotliDecompressSync(bytes):bytes).toString('utf8');
           resolveRequest({status:res.statusCode,headers:res.headers,body:(res.headers['content-type']??'').includes('application/json')?JSON.parse(text):text});
         } catch(error) { reject(error); }
       });
@@ -49,6 +71,59 @@ function request(path, method = 'GET', body, headers = {}) {
   });
 }
 
+async function checkGitRestorePause() {
+  const script=readFileSync(resolve('deploy/manage.sh'),'utf8').replaceAll('\r','');
+  const sql=script.match(/<<'SQL'\n(DO \$\$[\s\S]*?git_live_repositories[\s\S]*?END \$\$;)\nSQL/);
+  assert.ok(sql,'Missing restore protection');
+  const pool=new Pool({connectionString:databaseUrl});
+  const client=await pool.connect();
+  try {
+    // Only this throwaway Compose database. Roll back both the fixtures and the actual restore SQL.
+    await client.query('BEGIN');
+    await client.query(`CREATE SCHEMA before_upgrade;
+      CREATE TABLE before_upgrade.git_live_repositories(repo bigint primary key);
+      INSERT INTO before_upgrade.git_live_repositories VALUES(1);
+      INSERT INTO public.git_live_repositories(repo,journal,since) VALUES(2,3,'2026-12-01T00:00:00.000Z')`);
+    await client.query(sql[1]);
+    await client.query(sql[1]);
+    const result=await client.query(`SELECT repo,paused FROM before_upgrade.git_live_repositories
+      UNION ALL SELECT repo,paused FROM public.git_live_repositories ORDER BY repo`);
+    assert.deepEqual(result.rows,[{repo:'1',paused:true},{repo:'2',paused:true}]);
+    console.log('PASS: Git writes are paused after restore across both pre-58 and current schemas');
+  } finally {
+    await client.query('ROLLBACK');
+    client.release();
+    await pool.end();
+  }
+}
+async function checkPackagedGitArchive() {
+  // Use an independent digest fixture and a read-only mount just like the documented recovery command.
+  const repo=17, issue=2, since='2026-12-01T00:00:00.000Z';
+  const batch={actor:5,login:'fixture',comment:0,delta:{entries:[{id:'local:'+randomUUID(),type:'text',text:'归档演练'}]}};
+  const hash=createHash('sha256').update(JSON.stringify([batch.actor,batch.login,batch.comment,batch.delta])).digest();
+  const digest=createHash('sha256').update(Buffer.alloc(32)).update(hash).digest();
+  const live=join(directory,'live');
+  mkdirSync(join(live,String(issue)),{recursive:true});
+  writeFileSync(join(live,'index.json'),JSON.stringify({
+    format:'gonglun-live-1',repositoryId:repo,since,lastIssue:issue,rooms:{[issue]:1},
+  }));
+  writeFileSync(join(live,String(issue),'1-1.jsonl'),JSON.stringify({...batch,seq:1})+'\n');
+  const archive=(action,...extra)=>imageTool('git-archive-cli',[action,'/archive',...extra],undefined,
+    ['-v',live.replaceAll('\\','/')+':/archive:ro']);
+  const pool=new Pool({connectionString:databaseUrl});
+  try {
+    await pool.query('INSERT INTO public.git_live_repositories(repo,journal,since,paused) VALUES($1,1,$2,true)',[repo,since]);
+    await pool.query('INSERT INTO public.git_live_rooms(repo,issue,tail,digest) VALUES($1,$2,1,$3)',[repo,issue,digest]);
+    await pool.query('INSERT INTO public.git_live_batches(repo,issue,seq,batch,digest) VALUES($1,$2,1,$3,$4)',[repo,issue,batch,digest]);
+    const checked=archive('--check');
+    assert.deepEqual([checked.repo,checked.verified,checked.pending,checked.paused],[repo,1,0,true]);
+    assert.equal(archive('--resume').paused,false);
+    assert.equal(archive('--compact','0').compacted,1);
+    const restored=archive('--check');
+    assert.deepEqual([restored.verified,restored.pending,restored.paused],[1,0,false]);
+    console.log('PASS: packaged Git archive tool checks a paused repository, resumes, compacts and verifies cold history');
+  } finally { await pool.end(); }
+}
 async function checkFailedUpgrade(databaseUrl,label){
   const checking=new Pool({connectionString:databaseUrl});
   const badId='smoke-invalid-correction';
@@ -98,7 +173,14 @@ async function checkFailedUpgrade(databaseUrl,label){
   console.log(`PASS: ${label} failed upgrade rolls back, shows a stable report over HTTPS, stays unhealthy and recovers after repair`);
 }
 try {
+  if (proxy==='nginx') {
+    useNginx();
+    compose('run','--rm','--no-deps','-T','nginx','nginx','-t');
+    console.log('PASS: Nginx renders its template and verifies TLS before the API is deployed');
+  }
   compose('up','-d','--build','--wait','--wait-timeout','120');
+  await checkGitRestorePause();
+  await checkPackagedGitArchive();
   // Migrations run before the HTTP listener opens. Keep the real entrypoint
   // unavailable past the old health deadline, then require Compose to finish.
   const delayedStartup=join(directory,'delayed-startup.yml');
@@ -120,10 +202,22 @@ try {
   const entryModule=entry.body.match(/<script[^>]*src="([^"]+)"/)[1].replace(/^\.\//,'/');
   const client=await request(entryModule);
   assert.equal(client.status,200);assert.ok(client.headers['cache-control'].includes('immutable'));
-  assert.ok(client.body.includes(version.body.id),'Client and deployment manifest must identify the same build');
+  for (const [accept,coding] of [['gzip, deflate, br','br'],['gzip','gzip']]) {
+    const encoded=await request(entryModule,'GET',undefined,{'Accept-Encoding':accept});
+    assert.equal(encoded.status,200);
+    assert.equal(encoded.headers['content-encoding'],coding);
+    assert.match(encoded.headers.vary,/accept-encoding/i);
+    assert.equal(encoded.body,client.body,'Decoded release script differs from the original');
+  }
+  console.log('PASS: '+proxy+' serves identical precompressed Brotli and gzip scripts over HTTPS');
+  assert.ok(entry.body.includes('name="gonglun-build" content="'+version.body.id+'"'),'Entry and deployment manifest must identify the same build');
+  assert.ok(!client.body.includes(version.body.id),'The deployment nonce must not invalidate JS chunks');
   assert.equal((await request('/assets/missing.js')).status,404);
   assert.deepEqual((await request('/api/auth/douyin/status')).body, {enabled:false});
-  assert.equal((await request('/api/auth/login')).status, 409);
+  const legacy=await request('/api/auth/login');
+  assert.equal(legacy.status,409);
+  assert.equal(legacy.body.code,'CLIENT_UPDATE_REQUIRED');
+  assert.equal(legacy.headers['clear-site-data'],'"cache"');
   const setup = (await request('/api/setup')).body;
   assert.equal(setup.founderKeyRequired,false);
   assert.equal(setup.agreementVersion,PARTICIPATION_AGREEMENT_VERSION);
@@ -136,6 +230,11 @@ try {
   assert.ok(registered.headers['set-cookie'][0].includes('Secure'));
   const cookie=registered.headers['set-cookie'][0].split(';')[0];
   const headers={cookie,'x-csrf-token':registered.body.csrf};
+  const ids=Array.from({length:100},(_,i)=>String(i).padStart(100,'x')).join(',');
+  const marks=await request('/api/me/marks?ids='+encodeURIComponent(ids),'GET',undefined,headers);
+  assert.equal(marks.status,200);
+  assert.deepEqual(marks.body.personalStates,[]);
+  console.log('PASS: '+proxy+' forwards a full page of long message IDs');
   assert.equal((await request('/api/admin/accounts','GET',undefined,headers)).status,404);
   assert.equal(registered.body.account.available,0);
   assert.equal((await request('/api/messages','POST',{requestId:randomUUID(),parts:[{id:'text',type:'text',text:'blocked'}]},{cookie})).status,403);
@@ -170,7 +269,7 @@ try {
   assert.ok(context.body.messages.some(message=>message.id===created.body.message.id));
   assert.equal((await request('/api/session','GET',undefined,{cookie})).body.user.id,registered.body.user.id);
   assert.equal((await request('/api/login','POST',{name:'smoke-user',password:'smoke-password'})).status,200);
-  console.log('PASS: PostgreSQL → API → Caddy HTTPS, static page, agreement acceptance, Secure cookie, CSRF, write, restart persistence, session and login');
+  console.log('PASS: PostgreSQL → API → '+proxy+' HTTPS, static page, agreement acceptance, Secure cookie, CSRF, write, restart persistence, session and login');
   // Exercise the actual migration CLI and then run its result through the
   // built production image. All data is synthetic in this owned project.
   const pool=new Pool({connectionString:databaseUrl});
@@ -200,7 +299,7 @@ try {
   const migrated=spawnSync(process.execPath,[resolve('node_modules/tsx/dist/cli.mjs'),resolve('apps/migrate/src/migrate-legacy-cli.ts'),'--founder-id','legacy-user','--apply','--accept-checkpoint'],{stdio:'inherit',env:{...process.env,LEGACY_DATABASE_URL:databaseUrl,LEGACY_DATABASE_SCHEMA:'legacy_fixture',MIGRATION_TARGET_DATABASE_URL:databaseUrl,MIGRATION_TARGET_SCHEMA:'migrated_fixture'}});
   assert.equal(migrated.status,0);
   writeFileSync(override,readFileSync(override,'utf8')+'  api:\n    environment:\n      DATABASE_SCHEMA: migrated_fixture\n');
-  compose('up','-d','--wait','api','caddy');
+  compose('up','-d','--wait','api',proxy);
   for(let attempt=0;;attempt++) {
     try {assert.equal((await request('/api/health')).status,200);break;}
     catch(error){if(attempt>=40)throw error;await new Promise(r=>setTimeout(r,500));}
@@ -290,11 +389,6 @@ try {
   assert.equal((await request('/api/messages','POST',{requestId:randomUUID(),parts:[{id:'body',type:'text',text:'must remain read only'}]})).status,503);
   // The shipped tools must inspect without running migrations, then retire an
   // already imported Topic without replacing its messages or touching balances.
-  const imageTool=(file,toolArgs,input)=>{
-    const result=spawnSync('docker',[...args,'run','--rm','--no-deps','-T','api','node',`apps/migrate/dist/${file}.js`,...toolArgs],{encoding:'utf8',input,maxBuffer:16*1024*1024});
-    assert.equal(result.status,0,`${file}: ${result.stdout}\n${result.stderr}`);
-    return JSON.parse(result.stdout);
-  };
   const retirementPlan=imageTool('retire-legacy-topics-cli',[]);
   assert.equal(retirementPlan.topics,1);
   const beforeRetirement=imageTool('topic-retirement-audit',['capture','-']);
@@ -308,7 +402,7 @@ try {
   assert.ok(retiredRoot.body.messages.some(message=>message.id==='legacy-message'&&message.content==='Legacy message preserved'));
   console.log('PASS: packaged read-only retirement preflight, incremental upgrade, SQL/replay/all-viewer verification, idempotent rerun');
   console.log('PASS: prebuilt rehearsal image, empty target rejected, same PostgreSQL container/start time/volume, preserved login/balance/messages, read-only writes blocked');
-  console.log('PASS: actual Prisma migration CLI → production image → Caddy HTTPS → bcrypt login, preserved message and balance, new write');
+  console.log('PASS: actual Prisma migration CLI → production image → '+proxy+' HTTPS → bcrypt login, preserved message and balance, new write');
   await checkFailedUpgrade(databaseUrl,'prebuilt existing-database launcher');
 } finally {
   try { compose('down','--volumes','--remove-orphans'); }

@@ -1,0 +1,36 @@
+# Explicit alternative for hosts with their own certificate renewal process.
+# Merge this with docker-compose.prod.yml. Caddy and its data volumes are preserved.
+services:
+  caddy:
+    profiles: ["builtin-caddy"]
+  nginx:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN to a bare hostname}
+      NGINX_ENVSUBST_FILTER: "^DOMAIN"
+      NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
+    volumes:
+      - ./nginx.conf.template:/etc/nginx/templates/nginx.conf.template:ro
+      - type: bind
+        source: ${GONGLUN_NGINX_TLS_DIR:?Set GONGLUN_NGINX_TLS_DIR to a certificate directory outside the checkout}
+        target: /etc/nginx/tls
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "nginx", "-t", "-q"]
+      timeout: 5s
+      interval: 30s
+      start_period: 10s
+      retries: 3

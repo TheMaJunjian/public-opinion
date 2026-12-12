@@ -1,0 +1,67 @@
+# Optional for a small host with an independently managed TLS certificate.
+# The nginx image substitutes only the registered domain before starting.
+worker_processes 1;
+worker_rlimit_nofile 65536;
+events { worker_connections 50000; }
+http {
+    access_log off;
+    server_tokens off;
+    client_max_body_size 2m;
+    # The marks API accepts a list of up to 100 IDs in an 11,000-character query.
+    large_client_header_buffers 2 16k;
+    keepalive_timeout 65s;
+    ssl_session_cache shared:tls:2m;
+    ssl_buffer_size 2k;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    gzip on;
+    gzip_min_length 512;
+    gzip_vary on;
+    gzip_types application/json application/javascript text/javascript text/css image/svg+xml;
+
+    upstream application {
+        # Docker Compose can assign a different address on API replacement.
+        zone application 64k;
+        resolver 127.0.0.11 valid=5s ipv6=off;
+        resolver_timeout 3s;
+        server api:3000 resolve;
+        keepalive 128;
+        keepalive_timeout 3s;
+    }
+    server {
+        listen 80;
+        server_name ${DOMAIN};
+        if ($host != "${DOMAIN}") { return 421; }
+        return 308 https://${DOMAIN}$request_uri;
+    }
+    server {
+        listen 443 ssl;
+        http2 on;
+        server_name ${DOMAIN};
+        if ($host != "${DOMAIN}") { return 421; }
+        ssl_certificate /etc/nginx/tls/fullchain.pem;
+        ssl_certificate_key /etc/nginx/tls/privkey.pem;
+
+        # Match the legacy session response from Caddy, preserving browser storage.
+        location ~ ^/api/auth/(?!douyin/) {
+            add_header Cache-Control no-store always;
+            add_header Clear-Site-Data '"cache"' always;
+            default_type application/json;
+            return 409 '{"error":"系统已升级，请刷新本页后重新登录，无需清除浏览器数据。","message":"系统已升级，请刷新本页后重新登录，无需清除浏览器数据。","code":"CLIENT_UPDATE_REQUIRED"}';
+        }
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+        location /api/git-live/ {
+            proxy_buffer_size 2k;
+            proxy_pass http://application;
+        }
+        location / {
+            proxy_pass http://application;
+        }
+    }
+}

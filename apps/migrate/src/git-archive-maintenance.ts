@@ -3,7 +3,7 @@ import { lstat, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
-import { extendDigest, firstDigest, parseLiveManifest, verifySegments, type ArchiveRow } from '../../../packages/core/src/git-archive.js';
+import { archiveFiles, extendDigest, firstDigest, parseLiveManifest, verifySegments, type ArchiveRow } from '../../../packages/core/src/git-archive.js';
 import type { Store } from '../../server/src/db.js';
 import { GitLiveArchive, maxSegmentBytes, unpackSegment } from '../../server/src/git-live-archive.js';
 
@@ -78,8 +78,10 @@ export async function maintainGitArchive(store:Store, directory:string, mode:Mod
     throw new Error('归档目录与进度表不匹配。');
   for (const [id,tail] of Object.entries(state.rooms)) {
     const issue=Number(id), dir=join(directory,id);
-    const files=await readdir(dir);
-    const git=await verifySegments(files,tail,path=>readLocal(join(dir,path)));
+    const files=await archiveFiles(dir,async path=>(await readdir(path,{withFileTypes:true})).map(entry=>({
+      name:entry.name,ref:join(path,entry.name),kind:entry.isDirectory()?'directory':entry.isFile()?'file':'other',
+    })));
+    const git=await verifySegments([...files.keys()],tail,path=>readLocal(files.get(path)!));
     const proof=state.proofs?.[id];
     if (proof?.tail===tail && proof.digest!==git) throw new Error('Git 文件与归档摘要不一致，讨论 #'+issue);
     const room=await store.db.prepare('SELECT tail FROM git_live_rooms WHERE repo=$1 AND issue=$2').get<{tail:number}>(repo,issue);

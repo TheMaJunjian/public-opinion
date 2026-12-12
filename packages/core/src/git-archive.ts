@@ -41,12 +41,46 @@ export function checkArchiveRow(row: ArchiveRow, seq: number) {
     throw new Error('Invalid publication sequence at ' + seq);
 }
 
+/** A segment is filed by its starting sequence. Keep short discussions flat,
+ * then limit each leaf to at most 1,000 distinct starting positions. */
+export function archiveSegmentPath(start:number, end:number) {
+  const name = start+'-'+end+'.jsonl';
+  const bucket = Math.floor((start-1)/1000);
+  return bucket ? 'parts-'+Math.floor(bucket/1000)+'/'+(bucket%1000)+'/'+name : name;
+}
+
+/** Walk only the two supported levels, using either Git tree IDs or local paths.
+ * A link to another directory must never serve as an archive subtree. */
+export async function archiveFiles(root:string, list:(directory:string)=>Promise<{
+  name:string; ref:string; kind:'file'|'directory'|'other';
+}[]>) {
+  const files = new Map<string,string>();
+  async function walk(directory:string, prefix:string, depth:number) {
+    for (const {name,ref,kind} of await list(directory)) {
+      if (name.endsWith('.jsonl')) {
+        if (kind!=='file' || files.has(prefix+name)) throw new Error('Invalid archive segment file');
+        files.set(prefix+name,ref);
+      } else if ((depth===0 && /^parts-(?:0|[1-9]\d*)$/.test(name)) ||
+          (depth===1 && /^(?:0|[1-9]\d{0,2})$/.test(name))) {
+        if (kind!=='directory') throw new Error('Invalid archive subdirectory');
+        await walk(ref,prefix+name+'/',depth+1);
+      } else if (depth>0 && kind!=='file') throw new Error('Unexpected archive subdirectory');
+    }
+  }
+  await walk(root,'',0);
+  return files;
+}
+
 /** Used once for unsigned legacy indexes and independently during offline recovery. */
 export async function verifySegments(paths: string[], tail: number, read: (path:string) => Promise<string>) {
   const segments = paths.filter(name => name.endsWith('.jsonl')).map(name => {
-    const match = /^([1-9]\d*)-([1-9]\d*)\.jsonl$/.exec(name);
+    const base = name.slice(name.lastIndexOf('/')+1);
+    const match = /^([1-9]\d*)-([1-9]\d*)\.jsonl$/.exec(base);
     if (!match) throw new Error('Invalid archive segment name');
-    return {name,start:Number(match[1]),end:Number(match[2])};
+    const start = Number(match[1]), end = Number(match[2]);
+    // Earlier releases wrote all segments directly in the Issue directory.
+    if (name!==base && name!==archiveSegmentPath(start,end)) throw new Error('Invalid archive segment location');
+    return {name,start,end};
   }).sort((a,b) => a.start - b.start);
   let cursor = 0, digest: Uint8Array = firstDigest();
   for (const {name,start,end} of segments) {

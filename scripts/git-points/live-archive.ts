@@ -2,15 +2,16 @@ import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { positiveId } from '../../packages/core/src/git-points.js';
 import { serviceOrigin } from '../../packages/core/src/git-live.js';
-import { checkArchiveRow, extendDigest, firstDigest, parseLiveManifest, validProof, verifySegments,
+import { archiveFiles, archiveSegmentPath, checkArchiveRow, extendDigest, firstDigest, parseLiveManifest, validProof, verifySegments,
   type ArchiveRow, type ArchiveProof, type LiveManifest } from '../../packages/core/src/git-archive.js';
 
 const root = 'gonglun/live', manifestPath = root + '/index.json';
 type Room = {issue:number; tail:number; proof:ArchiveProof};
 type File = {path:string; content:string; type:'blob'; mode:'100644'};
-type TreeEntry = {path:string; sha:string; type:string};
+type TreeEntry = {path:string; sha:string; type:string; mode?:string};
 const file = (path:string, content:string): File => ({path, content, type:'blob', mode:'100644'});
 const limit = 4 * 1024 * 1024;
+const fileTarget = 1_000_000;
 
 export async function archiveGitDiscussions(repo: string, repoId: number, branch: string, origin: string, githubToken: string, readToken?: string) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !positiveId(repoId) || !branch || !githubToken) throw new Error('Invalid repository configuration');
@@ -112,7 +113,9 @@ export async function archiveGitDiscussions(repo: string, repoId: number, branch
         }
         const directory = legacyDirectories.find(entry => entry.type === 'tree' && entry.path === id);
         if (!directory) throw new Error('Missing Git archive for Issue ' + id);
-        const files = new Map((await treeEntries(directory.sha)).filter(entry => entry.type === 'blob').map(entry => [entry.path,entry.sha]));
+        const files = await archiveFiles(directory.sha,async sha=>(await treeEntries(sha)).map(entry=>({
+          name:entry.path,ref:entry.sha,kind:entry.type==='tree'?'directory':entry.type==='blob'&&entry.mode!=='120000'?'file':'other',
+        })));
         const digest = await verifySegments([...files.keys()],tail,path => blob(files.get(path)!));
         if (digest !== verified.digest) return conflict(issue,prior);
       } else if (prior.digest !== verified.digest) return conflict(issue,prior);
@@ -128,24 +131,35 @@ export async function archiveGitDiscussions(repo: string, repoId: number, branch
       const start = active.findIndex(room => room.issue > state.lastIssue);
       const ordered = start > 0 ? [...active.slice(start), ...active.slice(0,start)] : active;
       for (const room of ordered) {
-        const first = (state.rooms[room.issue] ?? 0) + 1;
-        let cursor = first - 1;
+        let cursor = state.rooms[room.issue] ?? 0;
         let digest: Uint8Array = cursor ? Buffer.from(proofs[room.issue].digest,'hex') : firstDigest();
         const lines:string[] = [];
+        let partBytes=0;
+        const finishFile=()=>{
+          const path=archiveSegmentPath(cursor-lines.length+1,cursor);
+          files.push(file(root+'/'+room.issue+'/'+path,lines.join('')));
+          lines.length=0;
+          partBytes=0;
+        };
         do {
           const rows = await read('/' + room.issue + '/archive?after=' + cursor) as ArchiveRow[];
           if (!Array.isArray(rows) || !rows.length || rows.length > 100) throw new Error('Missing publication page');
           for (const row of rows) {
             checkArchiveRow(row,cursor+1);
             const line = JSON.stringify(row) + '\n';
-            lines.push(line); bytes += Buffer.byteLength(line); cursor++;
+            const size=Buffer.byteLength(line);
+            if (lines.length && partBytes+size>fileTarget) {
+              finishFile();
+              if (files.length===50) break;
+            }
+            lines.push(line); partBytes+=size; bytes+=size; cursor++;
             digest = extendDigest(digest,row);
             if (cursor >= room.tail || bytes >= limit) break;
           }
-        } while (cursor < room.tail && bytes < limit && ordered.length === 1);
+        } while (cursor < room.tail && bytes < limit && ordered.length === 1 && files.length<50);
         const proof = await checkpoint(room,cursor);
         if (proof.digest !== Buffer.from(digest).toString('hex')) throw new Error('Publication payload failed verification for Issue ' + room.issue);
-        files.push(file(root + '/' + room.issue + '/' + first + '-' + cursor + '.jsonl', lines.join('')));
+        if (lines.length) finishFile();
         state.rooms[room.issue] = cursor;
         proofs[room.issue] = proof;
         state.lastIssue = room.issue;

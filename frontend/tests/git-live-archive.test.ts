@@ -1,8 +1,33 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { archiveGitDiscussions } from '../../scripts/git-points/live-archive';
-import { extendDigest, firstDigest, type ArchiveRow } from '../../packages/core/src/git-archive';
+import { archiveFiles, archiveSegmentPath, extendDigest, firstDigest, verifySegments, type ArchiveRow } from '../../packages/core/src/git-archive';
 
 afterEach(()=>vi.unstubAllGlobals());
+
+it('reads old flat and new bucketed archives in sequence and rejects missing, misplaced or linked parts',async()=>{
+  expect(archiveSegmentPath(1000,1012)).toBe('1000-1012.jsonl');
+  expect(archiveSegmentPath(1001,1012)).toBe('parts-0/1/1001-1012.jsonl');
+  expect(archiveSegmentPath(1_000_001,1_000_002)).toBe('parts-1/0/1000001-1000002.jsonl');
+  const rows=Array.from({length:1002},(_,i)=>JSON.stringify({actor:8,seq:i+1,delta:{entries:[{id:String(i)}]}}));
+  const paths=await archiveFiles('root',async dir=>{
+    if(dir==='root')return [
+      {name:'parts-0',kind:'directory',ref:'parts'},
+      {name:'1-1000.jsonl',kind:'file',ref:'first'},
+    ];
+    if(dir==='parts')return [{name:'1',kind:'directory',ref:'leaf'}];
+    expect(dir).toBe('leaf');
+    return [{name:'1001-1002.jsonl',kind:'file',ref:'last'}];
+  });
+  const read=async(name:string)=>paths.get(name)==='first' ? rows.slice(0,1000).join('\n') : rows.slice(1000).join('\n');
+  const digest=await verifySegments([...paths.keys()],1002,read);
+  const flat=['1-1000.jsonl','1001-1002.jsonl'];
+  expect(await verifySegments(flat,1002,read)).toBe(digest);
+  await expect(verifySegments([...paths.keys(),flat[1]],1002,read)).rejects.toThrow('overlapping');
+  await expect(verifySegments(['parts-0/1/1001-1002.jsonl'],1002,read)).rejects.toThrow('Missing');
+  await expect(verifySegments(['parts-1/1/1001-1002.jsonl'],1002,read)).rejects.toThrow('location');
+  await expect(archiveFiles('root',async()=>[{name:'parts-0',kind:'other',ref:'link'}])).rejects.toThrow('subdirectory');
+  await expect(archiveFiles('root',async()=>[{name:'1-1.jsonl',kind:'other',ref:'link'}])).rejects.toThrow('segment file');
+});
 
 it('bootstraps an old cursor only after checking every segment of the frozen commit',async()=>{
   const repo='org/legacy', api='https://api.github.com/repos/'+repo, origin='https://discussion.example';
@@ -58,7 +83,8 @@ it('archives incrementally across rooms, retries branch contention and keeps Git
   const writes:{path:string;content:string}[][]=[], cursors:[number,number][]=[];
   let pending:{path:string;content:string}[]=[], conflict=true, revision=0, report=0, fork=false, corrupt=false;
   const publication=(issue:number,seq:number)=>({actor:37,seq,login:'member',comment:0,delta:{entries:[
-    {id:'entry-'+issue+'-'+seq+(fork && issue===3 && seq===98?'-fork':'')}]}} as ArchiveRow);
+    {id:'entry-'+issue+'-'+seq+(fork && issue===3 && seq===98?'-fork':''),
+      ...(issue===9 && {text:'归档'.repeat(400)})}]}} as ArchiveRow);
   const checkpoint=(issue:number,tail:number)=>{
     let digest:Uint8Array=firstDigest();
     for(let i=1;i<=tail;i++)digest=extendDigest(digest,publication(issue,i));
@@ -131,4 +157,15 @@ it('archives incrementally across rooms, retries branch contention and keeps Git
   await expect(run()).rejects.toThrow('paused writes');
   expect(writes).toHaveLength(successful);
   expect(report).toBe(4);
+  tails.set(3,105);tails.set(8,3);tails.set(9,1550);
+  await run();
+  const parts=[...files.keys()].filter(path=>path.startsWith('gonglun/live/9/'));
+  expect(parts.length).toBeGreaterThan(3);
+  expect(parts.some(path=>path.includes('/parts-0/1/'))).toBe(true);
+  expect(parts.every(path=>Buffer.byteLength(files.get(path)!)<=1_000_000)).toBe(true);
+  const prefix='gonglun/live/9/';
+  expect(await verifySegments(parts.map(path=>path.slice(prefix.length)),1550,async name=>files.get(prefix+name)!))
+    .toBe(state().proofs[9].digest);
+  const after=writes.length;
+  await run();expect(writes).toHaveLength(after);
 });

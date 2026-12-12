@@ -302,7 +302,7 @@ describe('viewport message rendering with measured browser geometry', () => {
     const liveOverlay = render(<></>);
     const request = { current: 0 };
     let pulse: { messageId: string; element: HTMLElement; rect: DOMRect } | null = null;
-    const pulseDependencies: Parameters<typeof showMessagePulse>[0] = { scrollRequestIdRef: request, messagePulseTimerRef: { current: null as number | null },
+    const pulseDependencies: Parameters<typeof showMessagePulse>[0] = { scrollRequestIdRef: request, cancelPulseExpiryRef: { current: null },
       messagePulseRafRef: { current: null as number | null }, leftPanelRef: { current: host as HTMLDivElement }, findMessageElements,
       setMessagePulse: value => {
         pulse = typeof value === 'function' ? value(pulse) : value;

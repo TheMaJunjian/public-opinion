@@ -601,12 +601,12 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     const stopGuide = () => {
       guideTargetIdRef.current = null;
       setGuideActive(false);
-      if (messagePulseTimerRef.current) clearTimeout(messagePulseTimerRef.current);
+      cancelPulseExpiryRef.current?.();
       if (messagePulseRafRef.current) cancelAnimationFrame(messagePulseRafRef.current);
       setMessagePulse(null);
     };
     const clearGuideVisuals = () => {
-      if (messagePulseTimerRef.current) clearTimeout(messagePulseTimerRef.current);
+      cancelPulseExpiryRef.current?.();
       if (messagePulseRafRef.current) cancelAnimationFrame(messagePulseRafRef.current);
       setMessagePulse(null);
     };
@@ -657,7 +657,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   useEffect(() => () => {
     pendingScrollCompletionRef.current?.(false,true);
     pendingReadingLoadRef.current?.reject(new DOMException('消息页面已关闭','AbortError'));
-    if (messagePulseTimerRef.current) clearTimeout(messagePulseTimerRef.current);
+    cancelPulseExpiryRef.current?.();
     if (messagePulseRafRef.current) cancelAnimationFrame(messagePulseRafRef.current);
   }, []);
   const [traceDepths,setTraceDepths]=useState<TraceDepths>(()=>({...DEFAULT_TRACE_DEPTHS}));
@@ -1689,7 +1689,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     return loadMoreDiscussion();
   }, [leftPanelRef, readingAnchorId, lastClickedMessageId, loadMoreDiscussion]);
   const [messagePulse, setMessagePulse] = useState<{ messageId: string; element: HTMLElement; rect: DOMRect } | null>(null);
-  const messagePulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelPulseExpiryRef = useRef<(() => void) | null>(null);
   const messagePulseRafRef = useRef<number | null>(null);
   const prevTraceLenRef = useRef(0);
   const lastAddedFragmentRef = useRef<{ messageId: string; unit: UnitSelection; time: number } | null>(null);
@@ -1732,8 +1732,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     viewNavigationTimerRef.current = null;
     if (messagePulseRafRef.current !== null) cancelAnimationFrame(messagePulseRafRef.current);
     messagePulseRafRef.current = null;
-    if (messagePulseTimerRef.current !== null) clearTimeout(messagePulseTimerRef.current);
-    messagePulseTimerRef.current = null;
+    cancelPulseExpiryRef.current?.();
     setMessagePulse(null);
     leftPanelRef.current?.dispatchEvent(new CustomEvent(REVEAL_VIRTUAL_MESSAGE, { detail: { ids: [] } }));
   }
@@ -1761,7 +1760,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
       if (viewNavigationTimerRef.current !== null) clearTimeout(viewNavigationTimerRef.current);
       viewNavigationTimerRef.current = null;
       if (messagePulseRafRef.current !== null) cancelAnimationFrame(messagePulseRafRef.current);
-      if (messagePulseTimerRef.current !== null) clearTimeout(messagePulseTimerRef.current);
+      cancelPulseExpiryRef.current?.();
     };
   }, [preloadedData, scopeMessageId]);
 
@@ -1788,7 +1787,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   const viewTargetMessageIds = useMemo(() => new Set([...highlightedMessageIds, ...notificationFocusIds]), [highlightedMessageIds, notificationFocusIds]);
 
   function showMessagePulse(targetId: string, element: HTMLElement, requestId = scrollRequestIdRef.current, onShown?: (shown: boolean) => void): void {
-    return runShowMessagePulse({ task: positioningTaskRef.current, scrollRequestIdRef, messagePulseTimerRef, messagePulseRafRef, leftPanelRef, findMessageElements, setMessagePulse }, targetId, element, requestId, onShown);
+    return runShowMessagePulse({ task: positioningTaskRef.current, scrollRequestIdRef, cancelPulseExpiryRef, messagePulseRafRef, leftPanelRef, findMessageElements, setMessagePulse }, targetId, element, requestId, onShown);
   }
 
 

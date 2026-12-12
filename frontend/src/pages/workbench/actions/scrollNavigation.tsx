@@ -43,7 +43,7 @@ interface ShowMessagePulseDependencies {
   task?: WorkbenchDrawingTask | null;
   releaseVirtualMessage?: boolean;
   scrollRequestIdRef: React.MutableRefObject<number>;
-  messagePulseTimerRef: React.MutableRefObject<number | null>;
+  cancelPulseExpiryRef: React.MutableRefObject<(() => void) | null>;
   messagePulseRafRef: React.MutableRefObject<number | null>;
   leftPanelRef: React.MutableRefObject<HTMLDivElement | null>;
   findMessageElements: (container: HTMLElement, messageId: string) => HTMLElement[];
@@ -62,8 +62,8 @@ export function showMessagePulse(dependencies: ShowMessagePulseDependencies, tar
     if (!detail.handled) onShown?.(false);
     return;
   }
-  const { scrollRequestIdRef, messagePulseTimerRef, messagePulseRafRef, leftPanelRef, findMessageElements, setMessagePulse } = dependencies;
-  if (messagePulseTimerRef.current) clearTimeout(messagePulseTimerRef.current);
+  const { scrollRequestIdRef, cancelPulseExpiryRef, messagePulseRafRef, leftPanelRef, findMessageElements, setMessagePulse } = dependencies;
+  cancelPulseExpiryRef.current?.();
   if (messagePulseRafRef.current) cancelAnimationFrame(messagePulseRafRef.current);
   messagePulseRafRef.current = requestAnimationFrame(() => {
     const show = () => {
@@ -96,12 +96,22 @@ export function showMessagePulse(dependencies: ShowMessagePulseDependencies, tar
       }, pulseElement.getBoundingClientRect());
       const { rect } = getMessageJumpDisplay(pulseElement, targetId, targetRect);
       setMessagePulse({ messageId: targetId, element: pulseElement, rect });
-      messagePulseTimerRef.current = setTimeout(() => {
+      const expire = () => {
+        cancelPulseExpiryRef.current = null;
         if (requestId !== scrollRequestIdRef.current) return;
         setMessagePulse(current => current?.element === pulseElement ? null : current);
-        messagePulseTimerRef.current = null;
         if (dependencies.releaseVirtualMessage !== false) leftPanelRef.current?.dispatchEvent(new CustomEvent(REVEAL_VIRTUAL_MESSAGE, { detail: { ids: [] } }));
-      }, MESSAGE_PULSE_DURATION_MS);
+      };
+      // Commit the mask now, but give it its full lifetime once the user can see it.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const start = () => { timer = setTimeout(expire, MESSAGE_PULSE_DURATION_MS); };
+      const unsubscribe = dependencies.task?.whenInteractive?.(start);
+      if (!unsubscribe) start();
+      cancelPulseExpiryRef.current = () => {
+        unsubscribe?.();
+        clearTimeout(timer);
+        cancelPulseExpiryRef.current = null;
+      };
       onShown?.(true);
     };
     if (dependencies.task?.afterLayout) dependencies.task.afterLayout(show);

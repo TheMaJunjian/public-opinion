@@ -91,7 +91,9 @@ it('locates the explicit absence notice when there is no surviving context', () 
   expect(manager.pending).toBe(0);
   expect(pulse).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'removed', element: notice }));
   const release = vi.fn(); viewport.addEventListener(REVEAL_VIRTUAL_MESSAGE, release);
+  manager.setBlocking(false);
   vi.advanceTimersByTime(500);
+  expect(pulse).toHaveBeenCalledTimes(2);
   expect(release).not.toHaveBeenCalled();
 });
 
@@ -109,6 +111,8 @@ it('shows no prompt before layout or for a cancelled target, and clears the curr
   const prompts = pulse.mock.calls.map(([value]) => value).filter((value): value is MessagePulse => !!value && typeof value !== 'function');
   expect(prompts).toHaveLength(1); expect(prompts[0]).toMatchObject({ messageId: 'second', element: second });
   cancelSecond(); expect(pulse).toHaveBeenLastCalledWith(null);
+  manager.setBlocking(false);
+  expect(vi.getTimerCount()).toBe(0);
   const calls = pulse.mock.calls.length; vi.advanceTimersByTime(600);
   expect(pulse).toHaveBeenCalledTimes(calls);
 });

@@ -34,6 +34,7 @@ export interface WorkbenchDrawingTask {
   run(work: () => void): void;
   onCancel(cleanup: () => void): void;
   afterLayout?(work: () => void): void;
+  whenInteractive?(work: () => void): () => void;
 }
 
 /** Tasks belong to one mounted workbench; stale completions only release their own ticket. */
@@ -45,6 +46,18 @@ export function createWorkbenchDrawingTasks() {
   let blocking = true;
   let failure: DrawingFailure | null = null;
   const changed = () => { revision++; listeners.forEach(listener => listener()); };
+  // A highlight may outlive its positioning task. Waiting for the dialog to close
+  // must not itself keep a drawing task pending.
+  const whenInteractive = (work: () => void) => {
+    const ready = () => {
+      if (blocking) return;
+      listeners.delete(ready);
+      work();
+    };
+    listeners.add(ready);
+    ready();
+    return () => { listeners.delete(ready); };
+  };
   const abort = (next: DrawingFailure) => {
     if (!failure) failure = next;
     const cancelled = [...pending.values()];
@@ -70,6 +83,7 @@ export function createWorkbenchDrawingTasks() {
       changed();
       const registration = {
         release,
+        whenInteractive,
         get active() { return pending.has(id); },
         cancel() { if (pending.has(id)) { cancel(); changed(); } },
         fail(error: unknown) { if (pending.has(id)) abort({ kind, reason: 'error', error }); },
@@ -192,6 +206,7 @@ export function useWorkbenchDrawingTask(kind: DrawingTaskKind, foreground = fals
         try { work(); } catch (error) { registration.fail(error); }
       },
       onCancel: registration.onCancel,
+      whenInteractive: registration.whenInteractive,
       afterLayout(work) {
         registration.afterLayout(() => {
           if (done || !registration.active) return;

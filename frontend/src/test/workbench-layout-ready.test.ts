@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { createWorkbenchDrawingTasks, WORKBENCH_DRAWING_TIMEOUT_MS } from '../context/WorkbenchDrawingContext';
-import { findMessageElements, scrollMsgToCenter, showMessagePulse } from '../pages/workbench/actions/scrollNavigation';
+import { findMessageElements, MESSAGE_PULSE_DURATION_MS, scrollMsgToCenter, showMessagePulse } from '../pages/workbench/actions/scrollNavigation';
 import { REVEAL_VIRTUAL_MESSAGE } from '../hooks/useVirtualMessageMounts';
 
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
@@ -106,11 +106,11 @@ it('does not announce the new-message mask until card measurement and layout hav
   document.body.appendChild(panel);
   vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 120, 240, 80));
   const setMessagePulse = vi.fn(), onShown = vi.fn();
-  const timer = { current: null as ReturnType<typeof setTimeout> | null };
+  const cancelPulseExpiryRef = { current: null as (() => void) | null };
   try {
     showMessagePulse({
       task: { ...positioning, complete: positioning.release, run: work => work() },
-      scrollRequestIdRef: { current: 1 }, messagePulseTimerRef: timer, messagePulseRafRef: { current: null },
+      scrollRequestIdRef: { current: 1 }, cancelPulseExpiryRef, messagePulseRafRef: { current: null },
       leftPanelRef: { current: panel }, findMessageElements: () => [card], setMessagePulse,
     }, 'sent-message', card, 1, onShown);
     vi.advanceTimersByTime(1000);
@@ -124,8 +124,19 @@ it('does not announce the new-message mask until card measurement and layout hav
     vi.advanceTimersByTime(34);
     expect(setMessagePulse).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'sent-message', element: card }));
     expect(onShown).toHaveBeenCalledWith(true);
+    positioning.release();
+    expect(tasks.pending).toBe(0);
+    vi.advanceTimersByTime(1000);
+    expect(setMessagePulse).toHaveBeenCalledOnce();
+    tasks.setBlocking(false);
+    vi.advanceTimersByTime(MESSAGE_PULSE_DURATION_MS - 1);
+    expect(setMessagePulse).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(1);
+    expect(setMessagePulse).toHaveBeenCalledTimes(2);
+    expect(cancelPulseExpiryRef.current).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
   } finally {
-    clearTimeout(timer.current ?? undefined);
+    cancelPulseExpiryRef.current?.();
     positioning.cancel();
     panel.remove();
   }
@@ -139,8 +150,8 @@ it('does not let an old mask expiry clear the next navigation or its revealed ca
   vi.spyOn(next, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 220, 240, 80));
   const revealed = vi.fn(), setMessagePulse = vi.fn();
   panel.addEventListener(REVEAL_VIRTUAL_MESSAGE, revealed);
-  const request = { current: 1 }, timer = { current: null as ReturnType<typeof setTimeout> | null };
-  const dependencies = { scrollRequestIdRef: request, messagePulseTimerRef: timer, messagePulseRafRef: { current: null },
+  const request = { current: 1 };
+  const dependencies = { scrollRequestIdRef: request, cancelPulseExpiryRef: { current: null }, messagePulseRafRef: { current: null },
     leftPanelRef: { current: panel }, findMessageElements: (_panel: HTMLElement, id: string) => [id === 'first' ? first : next], setMessagePulse };
   try {
     showMessagePulse(dependencies, 'first', first, 1);

@@ -30,7 +30,7 @@ export function comparisonNavigationTarget(id: string, messages: DemoMessage[], 
 export function navigateComparisonPane(viewport: HTMLDivElement, messageId: string, edges: DemoEdge[],
   startPositioning: () => WorkbenchDrawingTask, missing = false, setPulse?: Dispatch<SetStateAction<MessagePulse | null>>) {
   const request = { current: 0 }, raf = { current: null as number | null };
-  const pulseRaf = { current: null as number | null }, pulseTimer = { current: null as number | null };
+  const pulseRaf = { current: null as number | null }, cancelPulseExpiryRef = { current: null as (() => void) | null };
   let task: WorkbenchDrawingTask | undefined;
   const cancelRaf = () => { if (raf.current !== null) cancelAnimationFrame(raf.current); raf.current = null; };
   const findElements = missing ? (container: HTMLElement) => Array.from(container.querySelectorAll<HTMLElement>('[data-comparison-missing]')) : findMessageElements;
@@ -45,7 +45,7 @@ export function navigateComparisonPane(viewport: HTMLDivElement, messageId: stri
     findMessageElements: findElements,
     relationsRef: { current: [] }, edgesRef: { current: edges },
     showMessagePulse: (id, element, requestId, done) => setPulse ? showMessagePulse({
-      task, releaseVirtualMessage: false, scrollRequestIdRef: request, messagePulseRafRef: pulseRaf, messagePulseTimerRef: pulseTimer,
+      task, releaseVirtualMessage: false, scrollRequestIdRef: request, messagePulseRafRef: pulseRaf, cancelPulseExpiryRef,
       leftPanelRef: { current: viewport }, findMessageElements: findElements, setMessagePulse: setPulse,
     }, id, element, requestId, done) : done?.(true),
     cancelScrollRafs: cancelRaf,
@@ -53,7 +53,7 @@ export function navigateComparisonPane(viewport: HTMLDivElement, messageId: stri
   return () => {
     request.current++; cancelRaf(); task?.cancel();
     if (pulseRaf.current !== null) cancelAnimationFrame(pulseRaf.current);
-    if (pulseTimer.current !== null) clearTimeout(pulseTimer.current);
+    cancelPulseExpiryRef.current?.();
     setPulse?.(null);
   };
 }

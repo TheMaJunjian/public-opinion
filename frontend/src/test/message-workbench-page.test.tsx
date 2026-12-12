@@ -14,6 +14,7 @@ import * as leaderboardMetrics from '../utils/leaderboardMetrics';
 import { LEADERBOARD_PREFERENCES_KEY } from '../utils/leaderboardPreferences';
 import GestureShortcutManager from '../components/GestureShortcutManager';
 import { WORKBENCH_DRAWING_TIMEOUT_MS } from '../context/WorkbenchDrawingContext';
+import { MESSAGE_PULSE_DURATION_MS } from '../pages/workbench/actions/scrollNavigation';
 import {bodyVersion,messageReadingKey,structureSnapshot,DEFAULT_MODERATION_POLICY,reviewContextPart,reviewReasonPart,type NativeMessageView} from '@gonglun/core';
 import {discussionMessages,discussionEdges} from './discussion-fixture';
 import {convertMessagesToDemoModel, type DemoEdge} from '../utils/modelBridge';
@@ -6786,19 +6787,24 @@ describe('MessageWorkbenchPage composer refresh', () => {
     mockApi.getRelations.mockResolvedValue({ data: [current] });
     mockApi.createMessage.mockResolvedValueOnce(sent);
     const geometry = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 120, 600, 400));
+    const view = render(<MessageWorkbenchPage />);
+    const tick = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
     try {
-      render(<MessageWorkbenchPage />);
-      await screen.findByPlaceholderText('输入一条新文本消息（支持自由换行）');
+      const input = await screen.findByPlaceholderText('输入一条新文本消息（支持自由换行）');
+      await waitForWorkbenchIdle();
       await act(async () => mockGraphView.mock.lastCall![0].onMessageDoubleClick({ button: 0, stopPropagation: vi.fn() }, current.id));
       fireEvent.click(screen.getByRole('button', { name: '切换为消息表' }));
-      fireEvent.change(screen.getByPlaceholderText('输入一条新文本消息（支持自由换行）'), { target: { value: sent.content } });
-      await act(async () => fireEvent.click(screen.getByRole('button', { name: '发送' })));
+      await waitForWorkbenchIdle();
+      vi.useFakeTimers();
+      fireEvent.change(input, { target: { value: sent.content } });
+      fireEvent.click(screen.getByRole('button', { name: '发送' }));
+      for (let frame = 0; frame < 3; frame++) await tick(16);
       // The optimistic text is present in data, but its membership has not arrived.
-      await act(async () => { await new Promise(resolve => setTimeout(resolve, 1200)); });
+      await tick(1200);
       expect(screen.queryByText('已定位目标消息')).toBeNull();
       // Retrying placement must not expose an interactive gap before the new-message mask.
       expect(screen.getByRole('dialog', { name: '正在发送' })).toHaveTextContent('正在完成消息绘制和新消息定位');
-      const workbench = screen.getByPlaceholderText('输入一条新文本消息（支持自由换行）').closest<HTMLElement>('[aria-busy]')!;
+      const workbench = input.closest<HTMLElement>('[aria-busy]')!;
       expect(workbench).toHaveAttribute('aria-busy', 'true');
       expect(workbench.inert).toBe(true);
       const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true });
@@ -6810,15 +6816,28 @@ describe('MessageWorkbenchPage composer refresh', () => {
           relSourceId: join.sourceMessageId, targetRefs: join.targetRefs }],
         relations: [join], users: [], stakes: {}, tagCounts: {}, attentionUsers: {},
       }] })));
-      await waitFor(() => expect(document.querySelector('[data-message-jump-target="delayed-text"]')).not.toBeNull());
+      const highlight = () => document.querySelector('[data-message-jump-target="delayed-text"]');
+      for (let frame = 0; frame < 60 && !highlight(); frame++) await tick(16);
+      expect(highlight()).not.toBeNull();
       expect(document.querySelector<HTMLElement>('[data-workbench-left-panel] [data-msgid="delayed-text"]')?.style.visibility).toBe('');
       expect(screen.getByText('已定位目标消息')).toBeInTheDocument();
-      await waitFor(() => expect(screen.queryByRole('dialog', { name: '正在发送' })).toBeNull());
-      expect(document.querySelector('[data-message-jump-target="delayed-text"]')).not.toBeNull();
+      // A slow final layout must not spend the highlight's lifetime behind the progress dialog.
+      let finishMeasurement!: () => void;
+      act(() => { finishMeasurement = graphRendering.tasks!.begin('measurement').release; });
+      await tick(MESSAGE_PULSE_DURATION_MS + 200);
+      expect(workbench.inert).toBe(true);
+      act(finishMeasurement);
+      await waitForWorkbenchIdle();
+      expect(screen.queryByRole('dialog', { name: '正在发送' })).toBeNull();
+      expect(highlight()).not.toBeNull();
       expect(workbench).toHaveAttribute('aria-busy', 'false');
       expect(workbench.inert).toBe(false);
       expect(screen.getByRole('button', { name: '退出分类' }).parentElement).toHaveTextContent('当前分类');
+      await tick(MESSAGE_PULSE_DURATION_MS);
+      expect(highlight()).toBeNull();
     } finally {
+      view.unmount();
+      vi.useRealTimers();
       geometry.mockRestore();
     }
   });

@@ -116,14 +116,14 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
       const position = (value.page-1)*25 + value.offset;
       return Number.isSafeInteger(position) ? position : undefined;
     }
-    async function readPage(stored: unknown): Promise<GitMeetingReadPage> {
+    async function readPage(stored: unknown, fullScan = false): Promise<GitMeetingReadPage> {
       if (!policy) return transport.readSince(meeting!, stored, signal);
       const initial = { source: sourceUrl, meetingId: meeting!.id, mode: 'points' as const, page: 1, offset: 0 };
       const cursor = stored as GitMeetingCommentCursor | undefined;
       if (cursor?.mode === 'points' && cursor.source === sourceUrl && cursor.meetingId === meeting!.id &&
           Number.isSafeInteger(cursor.page) && cursor.page > 0 && Number.isSafeInteger(cursor.offset) && cursor.offset >= 0)
-        return ledger.readPaid(meeting!, cursor, signal);
-      if (issueCreatedAt && Date.parse(issueCreatedAt) >= Date.parse(policy.activatedAt)) return ledger.readPaid(meeting!, initial, signal);
+        return ledger.readPaid(meeting!, cursor, signal, fullScan);
+      if (issueCreatedAt && Date.parse(issueCreatedAt) >= Date.parse(policy.activatedAt)) return ledger.readPaid(meeting!, initial, signal, fullScan);
       const legacy = await transport.readSince(meeting!, stored, signal, policy.activatedAt);
       return legacy.hasMore ? legacy : { ...legacy, checkpoint: initial, hasMore: true };
     }
@@ -184,7 +184,7 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
       while (scan.hasMore) {
         signal.throwIfAborted();
         status('正在读取 GitHub 历史消息，第 ' + (scan.pages + 1) + ' 页…');
-        const page = await readPage(scan.checkpoint);
+        const page = await readPage(scan.checkpoint, true);
         if (history !== scan) return readHistory();
         scan.records.entries.push(...page.delta.entries);
         if (page.delta.modified?.length) (scan.records.modified ??= []).push(...page.delta.modified);

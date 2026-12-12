@@ -286,10 +286,10 @@ export class GitRepositoryPoints {
     this.timeAnchor = {server: at, local: performance.now()};
     return {at, comment: data.id};
   }
-  async readPaid(meeting: {id: string; baseHash: string}, cursor: Extract<GitMeetingCommentCursor, {mode: 'points'}>, signal: AbortSignal) {
+  async readPaid(meeting: {id: string; baseHash: string}, cursor: Extract<GitMeetingCommentCursor, {mode: 'points'}>, signal: AbortSignal, fullScan = false) {
     signal.throwIfAborted();
     if(this.live){
-      const start=(cursor.page-1)*25+cursor.offset,rows=await this.live.messages(start,signal);
+      const start=(cursor.page-1)*25+cursor.offset,rows=await this.live.messages(start,signal,fullScan);
       const delta:MeetingDelta={format:'gonglun-meeting-delta',version:1,meetingId:meeting.id,baseHash:meeting.baseHash,entries:[]};
       const gitComments:GitCommentObservation[]=[];
       for(const row of rows){

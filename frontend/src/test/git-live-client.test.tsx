@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { gitUsagePointMs, gitUsageReportMs } from '@gonglun/core';
 import { useGitUsageClock } from '../hooks/useGitUsageClock';
-import { GitLiveClient } from '../utils/gitLiveClient';
+import { GitHistoryBehind, GitLiveClient } from '../utils/gitLiveClient';
 import type { GitPointsView } from '../utils/gitRepositoryPoints';
 
 afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();vi.unstubAllGlobals();});
@@ -14,6 +14,7 @@ it('catches up while streams are full and reconnects with the updated cursor aft
   const requests=vi.fn()
     .mockResolvedValueOnce(new Response(null,{status:429,headers:{'X-Gonglun-Stream-Mode':'poll','Retry-After':'180'}}))
     .mockResolvedValueOnce(Response.json([{seq:1}]))
+    .mockResolvedValueOnce(Response.json([{seq:1},{seq:2}]))
     .mockImplementationOnce(async (_url:string,init:RequestInit)=>new Response(new ReadableStream({start(controller){
       controller.enqueue(new TextEncoder().encode(': connected\n\n'));
       init.signal!.addEventListener('abort',()=>controller.close(),{once:true});
@@ -26,12 +27,16 @@ it('catches up while streams are full and reconnects with the updated cursor aft
   expect(state).toHaveBeenCalledWith('polling');
   expect(await client.messages(0,stop.signal)).toEqual([{seq:1}]);
   expect(requests.mock.calls[1][0]).toContain('&poll=1');
+  expect(await client.messages(0,stop.signal,true)).toEqual([{seq:1},{seq:2}]);
+  expect(requests.mock.calls[2][0]).not.toContain('poll=1');
   await vi.advanceTimersByTimeAsync(158_999);
-  expect(requests).toHaveBeenCalledTimes(2);
+  expect(requests).toHaveBeenCalledTimes(3);
   await vi.advanceTimersByTimeAsync(1);
-  expect(requests.mock.calls[2][0]).toContain('events?after=1');
+  expect(requests.mock.calls[3][0]).toContain('events?after=2');
   expect(state).toHaveBeenLastCalledWith('connected');
-  expect(await client.messages(1,stop.signal)).toEqual([]);
+  expect(await client.messages(2,stop.signal)).toEqual([]);
+  requests.mockResolvedValueOnce(Response.json({code:'GIT_HISTORY_BEHIND',error:'缺少历史'},{status:409}));
+  await expect(client.messages(2,stop.signal,true)).rejects.toBeInstanceOf(GitHistoryBehind);
   stop.abort();
   await listening;
   expect(vi.getTimerCount()).toBe(0);

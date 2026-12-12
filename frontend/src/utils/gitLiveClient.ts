@@ -103,14 +103,16 @@ export class GitLiveClient {
     for (const seq of this.records.keys()) if (seq <= after) this.records.delete(seq);
   }
 
-  async messages(after: number, signal: AbortSignal) {
-    if (this.connected && after === this.tail) return [];
-    if (this.records.has(after + 1)) {
+  async messages(after: number, signal: AbortSignal, fullScan = false) {
+    // An explicit history check must also see a restored server that has
+    // fallen behind the live cursor, even while the socket still looks healthy.
+    if (!fullScan && this.connected && after === this.tail) return [];
+    if (!fullScan && this.records.has(after + 1)) {
       const result:Publication[] = [];
       for (let n = after + 1; result.length < 100 && this.records.has(n); n++) result.push(this.records.get(n)!);
       if (result.length === 100 || result[result.length-1].seq === this.tail) return result;
     }
-    const page = await this.request<Publication[]>('/messages?after=' + after + '&compact=1' + (this.polling?'&poll=1':''), signal);
+    const page = await this.request<Publication[]>('/messages?after=' + after + '&compact=1' + (this.polling && !fullScan ? '&poll=1' : ''), signal);
     if (!Array.isArray(page) || page.some((row,i) => row.seq !== after+i+1)) throw new Error('讨论消息游标不连续，请重新同步。');
     // During catch-up the stream is connected before the last page has been read.
     if (page.length < 100) this.resume(after + page.length);

@@ -42,7 +42,7 @@ const customServer = z
 function customServers(): Record<string, z.infer<typeof customServer>> {
   if (!process.env.MAIL_MEETING_SERVERS?.trim()) return {};
   try {
-    return z.record(customServer).parse(JSON.parse(process.env.MAIL_MEETING_SERVERS));
+    return z.record(z.string(),customServer).parse(JSON.parse(process.env.MAIL_MEETING_SERVERS));
   } catch {
     throw new DomainError('站点的自定义邮箱服务器配置无效。', 503);
   }

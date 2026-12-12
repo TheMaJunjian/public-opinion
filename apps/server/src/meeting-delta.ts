@@ -12,8 +12,8 @@ const common = {
     .refine((value) => !!value.trim()),
   at: z.string().refine((value) => Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value),
 };
-export const historyModified = z.object({ ...common, type: z.enum(['text', 'reply']), currentText: z.string().optional() }).strict();
-export const meetingDeltaSchema = z
+const historyModified = z.object({ ...common, type: z.enum(['text', 'reply']), currentText: z.string().optional() }).strict();
+const delta = z
   .object({
     format: z.literal('gonglun-meeting-delta'),
     version: z.literal(1),
@@ -37,14 +37,20 @@ export const meetingDeltaSchema = z
       )
       .nonempty(),
   })
-  .strict()
-  .refine(
-    ({ entries }) =>
-      new Set(entries.map((entry) => entry.id)).size === entries.length &&
-      entries.every(
-        (entry) =>
-          entry.type !== 'reply' ||
-          (!entry.targets.includes(entry.source) && new Set(entry.targets).size === entry.targets.length),
-      ),
-    '发言或回复编号重复',
-  );
+  .strict();
+
+// History can describe edits alone. New posts still require unique, nonempty entries.
+export const historyDeltaSchema = delta.extend({
+  entries: z.array(delta.shape.entries.element),
+  modified: z.array(historyModified).optional(),
+});
+export const meetingDeltaSchema = delta.refine(
+  ({ entries }) =>
+    new Set(entries.map((entry) => entry.id)).size === entries.length &&
+    entries.every(
+      (entry) =>
+        entry.type !== 'reply' ||
+        (!entry.targets.includes(entry.source) && new Set(entry.targets).size === entry.targets.length),
+    ),
+  '发言或回复编号重复',
+);

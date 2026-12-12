@@ -1,6 +1,6 @@
 import express, {type Request, type Response} from 'express';
 import { z } from 'zod';
-import { serviceOrigin, verifiedGitPublication } from '@gonglun/core';
+import { pointUuid, serviceOrigin, verifiedGitPublication } from '@gonglun/core';
 import { DomainError, type Store } from './db.js';
 import { GitLiveStore } from './git-live-store.js';
 import { GitLiveAccess, type GitRoomAccess } from './git-live-access.js';
@@ -10,6 +10,10 @@ import { GitDisplayPages } from './git-live-pages.js';
 const number = z.coerce.number().int().safe().positive();
 const after = z.coerce.number().int().safe().nonnegative().default(0);
 const part = z.string().regex(/^[a-z\d_-][a-z\d._-]{0,99}$/i);
+const hex = z.string().regex(/^[a-f0-9]{64}$/);
+const archiveProof = z.object({tail:number, digest:hex, seal:hex}).strict();
+const usageReport = z.object({session:z.string().regex(pointUuid), action:z.enum(['start','tick','stop'])}).strict();
+const receiptId = z.string().max(100);
 
 export function createGitLiveRouter(store: Store, readOnlyRehearsal = false) {
   const router = express.Router(), ledger = new GitLiveStore(store, readOnlyRehearsal);
@@ -41,8 +45,7 @@ export function createGitLiveRouter(store: Store, readOnlyRehearsal = false) {
   router.post('/:owner/:repository/:issue/archive-conflict',async (req,res,next) => {
     try {
       if (readOnlyRehearsal) throw new DomainError('当前数据库为只读模式。',503);
-      const hex=z.string().regex(/^[a-f0-9]{64}$/);
-      const proof=z.object({tail:number,digest:hex,seal:hex}).strict().parse(req.body);
+      const proof=archiveProof.parse(req.body);
       const ctx=await repository(req,true);
       res.json(await ledger.archive.report(ctx.policy.repositoryId,number.parse(req.params.issue),proof));
     } catch (error) { next(error); }
@@ -74,14 +77,14 @@ export function createGitLiveRouter(store: Store, readOnlyRehearsal = false) {
     res.json({member:ctx.member, account:ctx.user ? await ledger.account(ctx.policy.repositoryId, ctx.user.id) : undefined});
   });
   route('post', '/usage', async (ctx, req, res) => {
-    const input = z.object({session:z.string().uuid(), action:z.enum(['start','tick','stop'])}).strict().parse(req.body);
+    const input = usageReport.parse(req.body);
     res.json(await ledger.usage(ctx.policy, member(ctx).id, input.session, input.action));
   });
   route('get', '/history', async (ctx, req, res) => {
     res.json(await ledger.history(ctx.policy.repositoryId, member(ctx).id, number.parse(req.query.page)));
   });
   route('get', '/receipt', async (ctx, req, res) => {
-    res.json(await ledger.receipt(ctx.policy.repositoryId, member(ctx).id, z.string().max(100).parse(req.query.id)) ?? null);
+    res.json(await ledger.receipt(ctx.policy.repositoryId, member(ctx).id, receiptId.parse(req.query.id)) ?? null);
   });
   route('post', '/messages', async (ctx, req, res) => {
     const user = member(ctx);

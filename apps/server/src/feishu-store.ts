@@ -17,7 +17,7 @@ export const feishuSource = z.object({
   tableId:z.string().max(50).regex(/^tbl[a-zA-Z0-9]+$/),
   invite:z.union([uuid, z.literal('')]).optional(),
 }).strict();
-const rowSchema = z.object({record_id:z.string().regex(/^rec[a-zA-Z0-9]+$/), fields:z.record(z.unknown())});
+const rowSchema = z.object({record_id:z.string().regex(/^rec[a-zA-Z0-9]+$/), fields:z.record(z.string(),z.unknown())});
 const pageSchema = z.object({items:z.array(rowSchema).optional(), has_more:z.boolean(), page_token:z.string().nullish()});
 const field = {kind:'公论类型', id:'公论编号', data:'公论内容'} as const;
 const grantKind = '会议邀请', deltaKind = '会议增量';

@@ -61,7 +61,8 @@ it('commits overlapping retries from separate database connections only once', a
   expect(registration.status, registration.text).toBe(201);
   const user = registration.body.user;
   const other = await createTestStore(app.store.db.schema);
-  const messageId = randomUUID();
+  // A persisted command can contain a legacy GUID without the RFC UUID variant.
+  const messageId = '12345678-1234-1234-1234-123456789012';
   const input: CommandEnvelope = { requestId: randomUUID(), commands: [
     { id: messageId, method: 'POST', path: '/messages', body: { content: '并发重试仅创建一次', recommendation:1 } },
     { id: randomUUID(), method: 'POST', path: '/relations', body: { wager:1, relationType: 'AGREE', targetRefs: [{ kind: 'message', messageId }] } },

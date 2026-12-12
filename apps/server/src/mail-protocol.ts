@@ -2,7 +2,7 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import type { MeetingDelta } from '@gonglun/core';
 import { displayName, emailAddress, type MailConfig } from './mail-meeting-access.js';
-import { historyModified, meetingDeltaSchema, meetingUuid } from './meeting-delta.js';
+import { historyDeltaSchema, meetingDeltaSchema, meetingUuid } from './meeting-delta.js';
 
 export const mailTitle = z
   .string()
@@ -41,10 +41,7 @@ const bodySchema = z.discriminatedUnion('kind', [
       after: mailCursor.nullable(),
       cursor: mailCursor,
       more: z.boolean(),
-      deltas: z.array(meetingDeltaSchema.innerType().extend({
-        entries: z.array(meetingDeltaSchema.innerType().shape.entries.element),
-        modified: z.array(historyModified).optional(),
-      })).max(4),
+      deltas: z.array(historyDeltaSchema).max(4),
     })
     .strict(),
   z.object({ kind: z.literal('post'), delta: meetingDeltaSchema }).strict(),

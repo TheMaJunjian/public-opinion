@@ -46,6 +46,9 @@ it('settles one signed publication across simultaneous readers, charges once and
   vi.stubGlobal('fetch',remote);
   const call=(issue:number,action:string,session:string)=>request(app).post(base+issue+'/usage').set('Authorization','Bearer speaker').send({action,session});
   const a=randomUUID(),b=randomUUID();
+  // Reject unsupported session versions before the ledger starts a transaction.
+  await call(2,'start','invalid').expect(400);
+  await call(2,'start','12345678-1234-1234-9234-123456789012').expect(400);
   await call(2,'start',a).expect(200);now.mockReturnValue(start+30000);await call(3,'start',b).expect(200);
   now.mockReturnValue(start+70000);expect((await call(2,'tick',a).expect(200)).body.available).toBe(1);
   now.mockReturnValue(start+100000);await call(3,'stop',b).expect(200);

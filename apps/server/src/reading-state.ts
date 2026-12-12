@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS reading_confirmation_events(position BIGINT GENERATED
 
 const markSchema = z.object({
   format:z.literal(3),version:bodyVersionSchema.optional(),eventId:z.string().min(1).max(1000).optional(),resultKey:z.string().max(1000).optional(),
-  state:z.enum(['READ','UNREAD']).optional(),selection:z.object({versionKey:z.string().max(60000),outcomes:z.record(z.string().max(100)),signature:z.string().max(200)}).strict().optional(),
+  state:z.enum(['READ','UNREAD']).optional(),selection:z.object({versionKey:z.string().max(60000),outcomes:z.record(z.string(),z.string().max(100)),signature:z.string().max(200)}).strict().optional(),
   messageId:z.string().min(1).max(200), scope:z.enum(['message','original','influence','comparison']),
   key:z.string().max(60000), signature:z.string().max(200).optional(), bodySignature:z.string().max(60000).optional(),
   confirmation:z.object({kind:z.enum(['direct','included']),messageId:z.string().min(1).max(200)}).strict().optional(),

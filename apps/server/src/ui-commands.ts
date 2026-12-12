@@ -23,7 +23,7 @@ export interface CommandContext {
     messageId?: string;
     signature?: Signature;
 }
-const object = z.record(z.unknown());
+const object = z.record(z.string(), z.unknown());
 const stanceCorrectionsSchema = z.record(z.string().max(100), z.array(z.string().max(100)).max(200));
 const number = (value: unknown) => { if (value === undefined)
     return 0; if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
@@ -284,7 +284,7 @@ async function executeWithinTransaction(context: CommandContext, method: string,
     }
     throw new DomainError('不支持的操作', 404);
 }
-export const batchSchema = z.object({ requestId: z.string().min(1).max(100), commands: z.array(z.object({ id: z.string().uuid(), method: z.enum(['POST', 'PATCH']), path: z.string().startsWith('/').max(300), body: object })).min(1).max(100) }).strict();
+export const batchSchema = z.object({ requestId: z.string().min(1).max(100), commands: z.array(z.object({ id: z.guid(), method: z.enum(['POST', 'PATCH']), path: z.string().startsWith('/').max(300), body: object })).min(1).max(100) }).strict();
 /** Project a real execution, then roll back every business write before returning. */
 export async function previewBatch(store: Store, user: User, input: unknown, parents: string[] = ['root']) {
     const body = batchSchema.parse(input);

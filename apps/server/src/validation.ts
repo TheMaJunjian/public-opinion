@@ -14,7 +14,7 @@ const part=z.discriminatedUnion('type',[
   z.object({id:identifier,type:z.literal('text'),text:z.string().max(30000)}).strict(),
   z.object({id:identifier,type:z.literal('web'),url:z.string().url().max(2000).refine(s=>/^https?:\/\//.test(s)),excerpt:z.string().max(30000)}).strict(),
   z.object({id:identifier,type:z.literal('code'),language:z.string().max(80),source:z.string().max(30000)}).strict(),
-  z.object({id:identifier,type:z.literal('relation'),relation:z.string().min(1).max(80),reason:z.enum(['YES','NO']).optional(),roles:z.record(z.array(binding).max(100)).refine(r=>Object.keys(r).length<=20&&new Set(Object.values(r).flat().map(b=>b.id)).size===Object.values(r).flat().length,'关系成员 ID 必须唯一')}).strict(),
+  z.object({id:identifier,type:z.literal('relation'),relation:z.string().min(1).max(80),reason:z.enum(['YES','NO']).optional(),roles:z.record(z.string(),z.array(binding).max(100)).refine(r=>Object.keys(r).length<=20&&new Set(Object.values(r).flat().map(b=>b.id)).size===Object.values(r).flat().length,'关系成员 ID 必须唯一')}).strict(),
   z.object({id:identifier,type:z.literal('display'),relationPartId:identifier,layout:z.enum(['flow','columns','row','summary','relation']),target:reference.optional(),order:z.array(identifier).max(100).optional()}).strict(),
   z.object({id:identifier,type:z.literal('data'),value:z.unknown()}).strict(),
 ]);

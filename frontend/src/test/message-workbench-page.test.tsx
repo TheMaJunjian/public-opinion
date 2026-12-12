@@ -128,6 +128,7 @@ const { mockApi, mockNavigate, mockGraphView, graphRendering, viewerRoute } = vi
   return { mockApi, mockNavigate: vi.fn(), mockGraphView: vi.fn(), graphRendering: { actual: false,
     tasks: null as ReturnType<typeof import('../context/WorkbenchDrawingContext')['createWorkbenchDrawingTasks']> | null,
   }, viewerRoute: { archive: null as ExportData | null, key: '', query: '', nativeRouter: false, anonymous: false,
+    exchangeLoading: null as Promise<void> | null,
     navigation: null as import('../utils/exportViewerCache').ExportNavigation | null } };
 });
 
@@ -155,6 +156,13 @@ vi.mock('../data/catalogClient', async () => {
 });
 
 vi.mock('../api', () => ({ api: mockApi }));
+vi.mock('../components/OfflineMeetingExchange', async importOriginal => {
+  const { default: Exchange } = await importOriginal<typeof import('../components/OfflineMeetingExchange')>();
+  return { default: (props: React.ComponentProps<typeof Exchange>) => {
+    if (viewerRoute.exchangeLoading) throw viewerRoute.exchangeLoading;
+    return <Exchange {...props} />;
+  } };
+});
 vi.mock('../context/AuthContext', () => ({
   useOptionalAuth:()=>({user:{id:'user-1',username:'tester',createdAt:'2024-01-01T00:00:00.000Z'}}),
   useAuth: () => ({
@@ -373,6 +381,8 @@ describe('rejected child container boundaries and single-side comparison',()=>{
     const geometry = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 120, 600, 400));
     const account = await authenticatedGitHubAccount('test-token', signal);
     setGitMeetingToken(source.repository, 'test-token', account);
+    let finishLoading!: () => void;
+    if (!metered) viewerRoute.exchangeLoading = new Promise<void>(resolve => { finishLoading = resolve; });
     let view = await open('test-token');
     try {
       expect(await screen.findByLabelText('GitHub 用户名')).toHaveValue('git-speaker');
@@ -383,25 +393,28 @@ describe('rejected child container boundaries and single-side comparison',()=>{
         fireEvent(window,new Event('online'));
       }
       for (const type of ['引用', '赞同', '分类', '更正']) expect(screen.getByRole('button', { name: new RegExp(type + '$') })).toBeEnabled();
-      for (const content of ['第一条发言', '第二条发言']) {
+      for (const [index, content] of ['第一条发言', '第二条发言'].entries()) {
         await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());
         fireEvent.change(screen.getByPlaceholderText('输入一条新文本消息（支持自由换行）'), { target: { value: content } });
         const send = screen.getByRole('button', { name: '发送' });
+        if (viewerRoute.exchangeLoading) {
+          expect(send).toBeDisabled();
+          await act(async () => { viewerRoute.exchangeLoading = null; finishLoading(); });
+        }
         await waitFor(() => expect(send).toBeEnabled());
         fireEvent.click(send);
+        await waitFor(() => expect(posts).toHaveLength(index + 1));
+        const post = posts[index];
         if(metered){
           await screen.findByText(/1 笔待核对/);
           expect((mockGraphView.mock.lastCall?.[0].messages ?? []).some((m:Message)=>m.content===content)).toBe(false);
-          const post=posts.at(-1)!;
           expect(post.body.startsWith(pointsMarker)).toBe(true);
           github.rows.push(post);
           fireEvent(window,new Event('online'));
         }
-        await waitFor(() => {
-          const request = JSON.parse(posts.at(-1)!.body.split('\n')[1]);
-          const id = (metered ? request.delta : request).entries[0].id;
-          expect(latest().messages.some((m: Message) => m.content === content && m.id === id)).toBe(true);
-        });
+        const request = JSON.parse(post.body.split('\n')[1]);
+        const id = (metered ? request.delta : request).entries[0].id;
+        await waitFor(() => expect(latest().messages.some((m: Message) => m.content === content && m.id === id)).toBe(true));
       }
       await waitForWorkbenchIdle();
       expect(posts).toHaveLength(2);
@@ -414,6 +427,7 @@ describe('rejected child container boundaries and single-side comparison',()=>{
       await waitFor(() => expect(latest().messages.map((m: Message) => m.content)).toEqual(expect.arrayContaining(['第一条发言', '第二条发言'])));
       expect(posts).toHaveLength(2);
     } finally {
+      viewerRoute.exchangeLoading = null;
       view.unmount(); clearGitMeetingTokens(); viewerRoute.archive = null; viewerRoute.key = ''; viewerRoute.anonymous = false;
       localStorage.removeItem('gonglun:git-room:' + source.repository + '/issues/' + source.issue);
       graphRendering.actual = false; geometry.mockRestore(); vi.unstubAllGlobals();

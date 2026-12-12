@@ -804,7 +804,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   stakeAmountRef.current = typeof stakeAmount === 'number' ? stakeAmount : 0;
   relStakeRef.current = typeof relStakeAmount === 'number' ? relStakeAmount : 0;
   const [onlineAvailablePoints, setAvailablePoints] = useState(100);
-  const [gitFee, setGitFee] = useState<import('../components/OfflineMeetingExchange').GitFeeQuote>();
+  const [gitComposer, setGitComposer] = useState<import('../components/OfflineMeetingExchange').GitComposerState>();
   const availablePoints = localMessageData ? Number.MAX_SAFE_INTEGER : onlineAvailablePoints; // Phase 2: balance cap
   const [sendError, setSendErrorState] = useState<string | null>(null);
   const setSendError = useCallback<React.Dispatch<React.SetStateAction<string | null>>>(error => {
@@ -821,6 +821,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     : meetingReference?.archiveId.startsWith('mail-meeting:') ? 'mail'
     : feishuSourceFromArchiveId(meetingReference?.archiveId) ? 'feishu'
     : configuredWpsMeetingUrl(localMessageData.meeting, meetingReference) ? 'wps' : 'local';
+  const activeGitComposer = gitComposer?.archiveId === meetingReference?.archiveId ? gitComposer : undefined;
   const replyOnlyMeeting = !!localMessageData?.meeting && sendDestination !== 'github';
   const sendingProgress = useWorkbenchSendingProgress(sendInFlight, sendDestination);
   const sendInFlightRef = useRef(false);
@@ -2797,7 +2798,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   const hasTextContent = !joinOnlyAction && newMessageContent.trim().length > 0;
   const singleButtonEnabled = !annotationOppositionError && deriveSingleButtonEnabled({ local: !!localMessageData, relationType, newMessageContent, hasTextContent, stakeAmount, joinOnlyAction, relStakeAmount, effectiveMinStake, totalConsumption, availablePoints, draftUnits, targetUnits, hasInvalidCorrectTarget, hasInvalidContainerSource, hasInvalidJoinTarget, hasCrossLinkValidationError, hasOrphanContainerLabel, hasClassifyCycle, hasInvalidDelegationFormat, hasInvalidProposalFormat, hasCorrectionRelationTarget, isClassifyType, sourceUnits, relations, hasTargetsAvailable, isSummaryType, isMergeType, secondaryRelationType, effectiveTargetUnits, isGovernanceOrOpsType, msgMap, isTagWithInlineBadge, subType, subTypeCustomLabel, isTagWithQuickAnnotate, isAgreeDisagreeType, isArrangeType, isNotifyType, hasAttentionNotifyTarget });
   const canSubmitDraft = singleButtonEnabled && !sendInFlight && sentMessageTargets.length === 0
-    && (sendDestination !== 'github' || !!viewerUser)
+    && (sendDestination !== 'github' || (!!viewerUser && !!activeGitComposer))
     && !comparisonReviewed && (!isPreloaded || !!localMessageData) && !isPreviewMode;
 
   // Dynamic label describing what the send button will do
@@ -3850,7 +3851,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                 meetingExchange={localMessageData && <React.Suspense fallback={null}><OfflineMeetingExchange
                   key={typeof viewerDocument === 'string' ? viewerDocument : undefined} data={localMessageData}
                   accountName={user?.username}
-                  onGitFee={setGitFee}
+                  onGitComposerChange={setGitComposer}
                   viewerInstanceKey={location.state?.viewerInstanceKey}
                   onSave={(next, expected = localMessageData) => persistMeetingExport(next, expected)} /></React.Suspense>}
                 exportData={loadedExport ?? preloadedData} exportUsername={displayUser?.username ?? null}
@@ -4097,7 +4098,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                   publish={publishForMailInvitation} />
               </React.Suspense>}
               localMeetingTitle={localMessageData?.meeting ? localMessageData.scope.title : undefined}
-              gitFee={sendDestination === 'github' && gitFee?.meetingId === localMessageData?.meeting?.id ? gitFee : undefined}
+              gitFee={activeGitComposer?.quote}
               onViewerUsernameChange={username => {
                 const normalized = username.trim();
                 if (normalized) {

@@ -318,7 +318,7 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
   const activePoints = points?.client.source.repository === repository && points?.client.source.issue === issue &&
     points?.user?.id === account?.id ? points : undefined;
   const usage = useGitUsageClock(activePoints,()=>refreshPoints.current());
-  return binding && { source: binding.source, report, authenticated: !!token, syncNow: () => refresh.current(),
+  return binding && { ...binding, report, authenticated: !!token, syncNow: () => refresh.current(),
     points: activePoints && { ...activePoints, clockStatus:usage },
     refreshPoints: () => refreshPoints.current() };
 }

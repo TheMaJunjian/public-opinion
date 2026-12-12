@@ -74,7 +74,9 @@ else
     release="https://github.com/$repository/releases/download/server-$commit"
     echo "Downloading the GitHub-built $arch image for $commit..."
     if ! curl --fail --show-error --location --retry 3 --output "$download_dir/SHA256SUMS" "$release/SHA256SUMS"; then
-      echo 'The image release is not available. Wait for GitHub Actions to finish; running services have not been replaced.' >&2
+      echo "Could not download $release/SHA256SUMS. Running services have not been replaced." >&2
+      echo "Check GitHub Actions at https://github.com/$repository/commit/$commit/checks" >&2
+      echo 'Resolve any failed checks and retry after "Publish verified server images" succeeds.' >&2
       exit 1
     fi
     curl --fail --show-error --location --retry 3 --output "$download_dir/$archive" "$release/$archive"

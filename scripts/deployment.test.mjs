@@ -255,6 +255,10 @@ test('one-command update preserves the previous deployment record when the image
   assert.notEqual(result.status, 0, result.stdout + result.stderr);
   assert.ok(!result.commands.some(args => args.includes('up') || args.includes('exec')));
   assert.equal(result.markerContents, 'GONGLUN_IMAGE=gonglun:previous\nGONGLUN_DEPLOY_MODE=production\n');
+  const revision = '0'.repeat(40);
+  assert.ok(result.stderr.includes(`https://github.com/owner/repository/releases/download/server-${revision}/SHA256SUMS`));
+  assert.ok(result.stderr.includes(`https://github.com/owner/repository/commit/${revision}/checks`));
+  assert.match(result.stderr, /Publish verified server images/);
   assert.match(result.stderr, /failed during: deploying production/);
 });
 

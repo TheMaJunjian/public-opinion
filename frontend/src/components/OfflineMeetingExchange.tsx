@@ -174,16 +174,19 @@ function ActiveMeetingSetup({ retry }: { retry: () => Promise<void> | undefined 
   </>;
 }
 
-export type GitFeeQuote = { meetingId: string; fee: number; available?: number };
-export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey, accountName, onGitFee }: {
+export type GitComposerState = { archiveId: string; quote?: { fee: number; available?: number } };
+export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey, accountName, onGitComposerChange }: {
   data: ExportData; onSave(data: ExportData, expected?: ExportData): Promise<void>; viewerInstanceKey?: string; accountName?: string;
-  onGitFee?(quote?: GitFeeQuote): void;
+  onGitComposerChange?(state?: GitComposerState): void;
 }) {
   const git = useGitMeetingSync(data, onSave);
-  const fee = git?.points?.policy.fee, available = git?.points?.balance?.available, meetingId = data.meeting?.id;
+  const archiveId = git?.key, fee = git?.points?.policy.fee, available = git?.points?.balance?.available;
+  // The sync hook registers the writer in its layout effect, including for unmetered Issues.
   useLayoutEffect(() => {
-    onGitFee?.(fee && meetingId ? { meetingId, fee, available } : undefined);
-  }, [fee, available, meetingId, onGitFee]);
+    if (!archiveId || !onGitComposerChange) return;
+    onGitComposerChange({ archiveId, quote: fee ? { fee, available } : undefined });
+    return () => onGitComposerChange(undefined);
+  }, [archiveId, fee, available, onGitComposerChange]);
   const wps = useWpsMeetingSync(data, onSave);
   const feishu = useFeishuMeetingSync(data, onSave, accountName);
   const mail = useMailMeetingSync(data,onSave);

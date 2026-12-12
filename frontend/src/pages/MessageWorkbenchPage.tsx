@@ -1011,10 +1011,15 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     setAlertMessage(message);
   }, []);
 
+  // A background discussion refresh can replace an optimistic row before the
+  // command returns. Pin only the confirmed target at the head of the queue,
+  // even when it is outside the current page of replies.
+  const sentDiscussionTarget = discussionPage ? sentMessageTargets[0] : undefined;
+  const navigationAnchor = sentDiscussionTarget ?? lastClickedMessageId;
   const requestedViewerScope = {
     classificationId: classifyRelMsgId,
     ...(onDemand && !isPreloaded ? { viewMode, bodyPaging: !recordCategory && !joinFilterTargetId && !correctionFilterTargetId } : {}),
-    ...(onDemand && !isPreloaded ? { pinnedIds: [...(lastClickedMessageId ? [lastClickedMessageId] : []), ...(restoringMessageId ? [restoringMessageId] : []), ...sendPreviewMessageIds ?? []] } : {}),
+    ...(onDemand && !isPreloaded ? { pinnedIds: [...(navigationAnchor ? [navigationAnchor] : []), ...(restoringMessageId ? [restoringMessageId] : []), ...sendPreviewMessageIds ?? []] } : {}),
     ...(traceEntries.length ? { trace: { ids: traceEntries.at(-1)!.ids, depths: traceDepths,
       expandedIds: [...traceExpandedFrameIds].sort() } } : {}),
     full: cleanMode || homeFilterMode !== null || comparisonMode || comparisonReviewed
@@ -1030,7 +1035,11 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     if (!viewerStructure) return;
     // The first projection has already loaded the saved navigation. Wait for
     // its restore above to install the category state before requesting a layer.
-    if (scopedViewerSource.current !== loadedExport) { scopedViewerSource.current = loadedExport; return; }
+    if (scopedViewerSource.current !== loadedExport) {
+      scopedViewerSource.current = loadedExport;
+      // The refreshed page and send confirmation may commit together.
+      if (!sentDiscussionTarget || appliedScopeKey === requestedViewerScopeKey) return;
+    }
     void loadViewerScope(requestedViewerScope).catch(error => showAlert(error instanceof Error ? error.message : '分类加载失败'));
   }, [loadedExport, viewerStructure, requestedViewerScopeKey, loadViewerScope, showAlert]);
 

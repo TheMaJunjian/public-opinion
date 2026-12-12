@@ -6777,6 +6777,72 @@ describe('MessageWorkbenchPage composer refresh', () => {
     }
   });
 
+  it('loads the committed text when a discussion refresh replaced its optimistic row before confirmation', async () => {
+    const previousUrl = window.location.href, token = localStorage.getItem('token');
+    const original = mockApi.getDiscussionSnapshot.getMockImplementation()!;
+    const focus = makeMessage('linked-origin', '打开的讨论');
+    const sent = makeMessage('standalone-text', '不在原分页内的新发言');
+    let updated = false, committed = false, confirm!: () => void;
+    mockApi.getDiscussionSnapshot.mockImplementation(async ({ extraIds }: { extraIds?: string[] }) => {
+      const messages = [updated ? { ...focus, content: '已刷新的讨论' } : focus];
+      if (committed && extraIds?.includes(sent.id)) messages.push(sent);
+      return { regionId: 'send-refresh', sequence: committed ? 3 : updated ? 2 : 1, scope: { messageId: null, title: '当前讨论' },
+        messages, relations: [], users: [makeUser()], stakes: {}, tagCounts: {}, attentionUsers: {},
+        discussion: { focusId: focus.id, pageIds: [], expandedIds: messages.map(row => row.id), nextCursor: null, memberCounts: {} } };
+    });
+    mockApi.createMessage.mockResolvedValueOnce(sent);
+    mockApi.withCommandBatch.mockImplementationOnce(async (work, onCommitted) => {
+      await work();
+      await new Promise<void>(resolve => { confirm = resolve; });
+      committed = true;
+      onCommitted?.(1);
+      window.dispatchEvent(new Event('gonglun:committed'));
+    });
+    localStorage.setItem('token', 'test-token');
+    window.history.replaceState(null, '', '/messages?msg=' + focus.id);
+    viewerRoute.nativeRouter = true;
+    graphRendering.actual = true;
+    const geometry = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 120, 600, 400));
+    const view = render(<BrowserRouter><Routes><Route path="/messages" element={<MessageWorkbenchPage />} /></Routes></BrowserRouter>);
+    const tick = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+    try {
+      await screen.findByPlaceholderText('输入一条新文本消息（支持自由换行）');
+      await waitForWorkbenchIdle();
+      fireEvent.click(screen.getByRole('button', { name: '清空' }));
+      await waitForWorkbenchIdle();
+      const input = screen.getByPlaceholderText('输入一条新文本消息（支持自由换行）');
+      fireEvent.change(input, { target: { value: sent.content } });
+      const send = screen.getByRole('button', { name: '发送' });
+      await waitFor(() => expect(send).toBeEnabled());
+      vi.useFakeTimers();
+      fireEvent.click(send);
+      for (let frame = 0; frame < 5; frame++) await tick(16);
+      expect(confirm).toBeDefined();
+      updated = true;
+      window.dispatchEvent(new Event('gonglun:reload'));
+      await tick(300);
+      expect(messageCanvas().getByText('已刷新的讨论')).toBeInTheDocument();
+      expect(messageCanvas().queryByText(sent.content)).toBeNull();
+      expect(mockApi.getDiscussionSnapshot.mock.calls.every(([query]) => !query.extraIds?.includes(sent.id))).toBe(true);
+      await act(async () => confirm());
+      for (let frame = 0; frame < 24; frame++) await tick(16);
+      expect(mockApi.getDiscussionSnapshot.mock.lastCall?.[0]).toMatchObject({ focusId: focus.id, extraIds: [sent.id] });
+      expect(messageCanvas().getByText(sent.content)).toBeInTheDocument();
+      expect(document.querySelector('[data-message-jump-target="standalone-text"]')).not.toBeNull();
+      expect(input.closest('[aria-busy]')).toHaveAttribute('aria-busy', 'false');
+      expect(mockApi.createMessage).toHaveBeenCalledOnce();
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+      geometry.mockRestore();
+      mockApi.getDiscussionSnapshot.mockImplementation(original);
+      viewerRoute.nativeRouter = false;
+      graphRendering.actual = false;
+      window.history.replaceState(null, '', previousUrl);
+      if (token === null) localStorage.removeItem('token'); else localStorage.setItem('token', token);
+    }
+  });
+
   it('waits for delayed placement JOINs before locating a text sent inside a classification', async () => {
     localStorage.setItem('token', 'test-token');
     const current: Relation = { ...makeRelation(), id: 'current', relationType: 'CLASSIFY', sourceMessageId: null,

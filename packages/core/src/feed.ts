@@ -12,6 +12,7 @@ export interface FeedPreview {
   hasCorrections: boolean;
 }
 export interface FeedItem extends FeedPreview {
+  version?: string;
   reasons: string[];
   updates: FeedPreview[];
 }
@@ -19,4 +20,7 @@ export interface FeedPage {
   items: FeedItem[];
   nextCursor: string | null;
   mode: FeedMode;
+  /** Only refreshes which supplied corresponding item versions can receive a delta. */
+  order?: string[];
+  unchanged?: boolean;
 }

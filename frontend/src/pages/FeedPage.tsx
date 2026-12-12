@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { FeedItem, FeedMode, FeedPreview } from '@gonglun/core';
 import { api } from '../api';
@@ -9,12 +9,13 @@ const tabs: Array<{ mode: FeedMode; label: string }> = [
   { mode: 'recommended', label: '推荐' }, { mode: 'following', label: '关注' }, { mode: 'latest', label: '最新' },
 ];
 const linkTo = (id: string) => `/messages?msg=${encodeURIComponent(id)}&locate=1`;
+const shortDate = new Intl.DateTimeFormat('zh-CN', { month:'short', day:'numeric' });
 const date = (value: string) => {
   const parsed = new Date(value);
-  return Number.isNaN(parsed.valueOf()) ? '' : parsed.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' });
+  return Number.isNaN(parsed.valueOf()) ? '' : shortDate.format(parsed);
 };
 
-function Preview({ item, update = false }: { item: FeedPreview; update?: boolean }) {
+const Preview = memo(function Preview({ item, update = false }: { item: FeedPreview; update?: boolean }) {
   // Final server-side moderation can redact content between candidate selection and delivery.
   if (!item.excerpt) return null;
   return <div className={update ? 'feed-update' : 'feed-preview'}>
@@ -22,7 +23,7 @@ function Preview({ item, update = false }: { item: FeedPreview; update?: boolean
     <Link className="feed-content" to={linkTo(item.id)}>{item.excerpt}</Link>
     {item.hasCorrections && <p className="feed-correction">原文摘要 · 此消息有更正记录，进入讨论查看版本</p>}
   </div>;
-}
+});
 
 /** Discovery has no dependency on the workbench, its catalog worker or graph model. */
 export default function FeedPage() {
@@ -51,6 +52,8 @@ export default function FeedPage() {
   const readyTiming = useRef<(() => void) | null>(null);
   const busy = useRef(false);
   const actualMode = useRef(mode);
+  const pollDelay = useRef(15_000);
+  const schedulePoll = useRef<() => void>(()=>{});
 
   async function load(next?: string, live = false) {
     if (busy.current) return;
@@ -63,8 +66,13 @@ export default function FeedPage() {
     try {
       let page;
       // A refresh retries the selected tab; only pagination stays on a fallback batch.
+      const previous = currentItems.current;
+      const retain = live ? previous.slice(0,400) : [];
+      const versions = retain.length && previous.length <= 400 && actualMode.current === mode && retain.every(item=>item.version)
+        ? retain.map(item=>item.version!) : undefined;
       try { page = live ? await api.getFeed(mode, undefined, controller.signal, {
-        limit: Math.min(400, Math.max(20, currentItems.current.length)), retain: currentItems.current.slice(0, 400).map(item => item.id),
+        limit: Math.min(400, Math.max(20, previous.length)), retain: retain.map(item => item.id),
+        ...(versions && {versions}),
       }) : await api.getFeed(actualMode.current, next, controller.signal); }
       catch (failure) {
         const status = (failure as { status?: number }).status;
@@ -72,6 +80,22 @@ export default function FeedPage() {
         page = await api.getFeed('latest', undefined, controller.signal);
       }
       if (live) {
+        if (controller.signal.aborted || current !== generation.current || pointerDown.current || !root.current?.isConnected) return;
+        if (versions && page.unchanged) {
+          pollDelay.current = Math.min(60_000,pollDelay.current*2);
+          setCursor(page.nextCursor);
+          setError(''); setExpired(false);
+          setChanges(old=>old.startsWith('暂时无法更新')?'':old);
+          return;
+        }
+        if (page.order) {
+          const cards = new Map([...retain,...page.items].map(item=>[item.id,item]));
+          page = {...page,items:page.order.map(id=>{
+            const item = cards.get(id);
+            if (!item) throw new Error('推荐增量缺少卡片。');
+            return item;
+          })};
+        }
         // The read endpoint is bounded, but a reader may already have loaded more
         // than one window. Follow its new cursor instead of truncating that list.
         const expected = currentItems.current.length;
@@ -89,7 +113,6 @@ export default function FeedPage() {
       // Never move an action while a pointer is pressed. The next update retries.
       if (live && (pointerDown.current || !root.current?.isConnected)) return;
       if (live) {
-        const previous = currentItems.current;
         const cards = Array.from(root.current!.querySelectorAll<HTMLElement>('[data-feed-id]'));
         const focused = document.activeElement?.closest<HTMLElement>('[data-feed-id]');
         const inViewport = (card: HTMLElement) => { const bounds = card.getBoundingClientRect(); return bounds.bottom > 0 && bounds.top < window.innerHeight; };
@@ -103,27 +126,35 @@ export default function FeedPage() {
           if (before === undefined) added++;
           else if (before !== index) moved[item.id] = before - index;
         });
-        const removed = previous.filter(item => !page.items.some(next => next.id === item.id)).length;
+        const kept = new Set(page.items.map(item=>item.id));
+        const removed = previous.filter(item => !kept.has(item.id)).length;
         if (added || removed || Object.keys(moved).length) {
           setMovements(moved);
           setChanges(`推荐已更新：${added ? `${added} 条新内容，` : ''}${Object.keys(moved).length} 条位置变化${removed ? `，${removed} 条移出当前列表` : ''}。`);
         }
         setError(''); setExpired(false);
       }
+      pollDelay.current = 15_000;
       actualMode.current = page.mode;
       setFallback(mode === 'recommended' && page.mode === 'latest');
       setItems(previous => next ? [...new Map([...previous, ...page.items].map(item => [item.id, item])).values()] : page.items);
       setCursor(page.nextCursor);
     } catch (failure) {
       if (controller.signal.aborted || current !== generation.current) return;
-      if (live) setChanges('暂时无法更新排序，当前内容仍可操作。可以点击刷新重试。');
+      if (live) {
+        pollDelay.current=Math.min(60_000,pollDelay.current*2);
+        setChanges('暂时无法更新排序，当前内容仍可操作。可以点击刷新重试。');
+      }
       else {
         setExpired((failure as { code?: string }).code === 'FEED_EXPIRED');
         setError(failure instanceof Error ? failure.message : '内容加载失败，请重试');
       }
     } finally {
       finishRequest();
-      if (!controller.signal.aborted && current === generation.current) { busy.current = false; setLoading(false); setUpdating(false); }
+      if (!controller.signal.aborted && current === generation.current) {
+        schedulePoll.current();
+        busy.current = false; setLoading(false); setUpdating(false);
+      }
     }
   }
 
@@ -149,18 +180,29 @@ export default function FeedPage() {
   liveLoad.current = () => { if (!loading && !saving && !pointerDown.current && root.current?.isConnected && document.visibilityState !== 'hidden') void load(undefined, true); };
   useEffect(() => {
     const update = () => liveLoad.current();
-    const timer = window.setInterval(update, 15_000);
+    let timer: number;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      if (document.visibilityState !== 'hidden') timer=window.setTimeout(()=>{
+        schedule();
+        update();
+      },pollDelay.current);
+    };
+    schedulePoll.current=schedule;
+    schedule();
+    const visibility=()=>{schedule();update();};
     const release = () => { pointerDown.current = false; };
     window.addEventListener('focus', update);
     window.addEventListener('gonglun:reload', update);
-    document.addEventListener('visibilitychange', update);
+    document.addEventListener('visibilitychange', visibility);
     window.addEventListener('pointerup', release);
     window.addEventListener('pointercancel', release);
     return () => {
-      window.clearInterval(timer);
+      schedulePoll.current=()=>{};
+      window.clearTimeout(timer);
       window.removeEventListener('focus', update);
       window.removeEventListener('gonglun:reload', update);
-      document.removeEventListener('visibilitychange', update);
+      document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('pointerup', release);
       window.removeEventListener('pointercancel', release);
     };
@@ -203,7 +245,7 @@ export default function FeedPage() {
     {mode === 'recommended' && <details className="feed-explanation"><summary>推荐如何选择内容</summary>
       <p>每条内容独立参与推荐，根目录与各层分类使用相同规则。优先展示你关注的消息、分类及与你参与有关的近期讨论，再参考更新时间和已阅记录，并保留发现新内容的位置。</p>
       <p>关注分类默认包含子分类，范围按大家的支持与反对计算出的推荐归属确定；对某个子分类取消关注可排除该分支。个人分类选择保留在讨论中。</p>
-      <p>浏览期间每 15 秒更新排序，保留正在阅读的卡片位置，并标出名次变化。</p>
+      <p>浏览时每 15 秒检查一次更新，内容不变时逐步延长到 1 分钟。切回页面会立即检查，并保留正在阅读的卡片位置。</p>
       <p>推荐不代表赞同或真假判断。你可以隐藏某条讨论，或切换“最新”按时间浏览。浏览摘要不会自动确认已阅。</p>
     </details>}
     {changes && <div className="feed-notice feed-live-notice" role="status">{changes}

@@ -133,6 +133,25 @@ it('keeps the current list operable when an automatic update fails', async () =>
   await waitFor(() => expect(screen.queryByText('讨论正文 one')).toBeNull());
 });
 
+it('backs off on identical results and merges a sparse refresh in the authorized order',async()=>{
+  vi.useFakeTimers();
+  const a={...item('one'),version:'a'.repeat(16)}, b={...item('two'),version:'b'.repeat(16)};
+  getFeed.mockResolvedValueOnce(page([a,b],'first'))
+    .mockResolvedValueOnce({...page([],'same'),unchanged:true})
+    .mockResolvedValueOnce({...page([item('three')],'last'),order:['three','one']});
+  await act(async()=>{mount();});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(15_000);});
+  expect(getFeed).toHaveBeenLastCalledWith('recommended',undefined,expect.any(AbortSignal),
+    {limit:20,retain:['one','two'],versions:[a.version,b.version]});
+  expect(screen.getByText('讨论正文 two')).toBeVisible();
+  await act(async()=>{await vi.advanceTimersByTimeAsync(29_999);});
+  expect(getFeed).toHaveBeenCalledTimes(2);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(1);});
+  expect(Array.from(document.querySelectorAll<HTMLElement>('[data-feed-id]')).map(card=>card.dataset.feedId)).toEqual(['three','one']);
+  expect(screen.queryByText('讨论正文 two')).toBeNull();
+  expect(screen.getByText('讨论正文 one')).toBeVisible();
+});
+
 it('does not resurrect hidden content from an in-flight live update', async () => {
   mount(); await screen.findByText('讨论正文 one');
   let resolve!: (page: Page) => void;

@@ -1,9 +1,10 @@
+import { currentBuildId as buildId } from './buildId';
+
 export type OfflineViewerState = 'preparing' | 'ready' | 'unavailable' | 'failed' | 'preview';
 let state: OfflineViewerState = import.meta.env.PROD ? 'preparing' : 'preview';
 const subscribers = new Set<() => void>();
 let starting: Promise<void> | null = null;
 let generation = 0;
-const buildId = typeof __APP_BUILD_ID__ === 'string' ? __APP_BUILD_ID__ : '';
 function publish(value: OfflineViewerState) {
   if (state === value) return;
   state = value;
@@ -21,7 +22,7 @@ function workerReady(worker: ServiceWorker): Promise<boolean | 'updating'> {
     const finish = (ready: boolean | 'updating') => { clearTimeout(timer); channel.port1.close(); resolve(ready); };
     const timer = setTimeout(() => { channel.port1.close(); reject(new Error('未收到离线缓存状态')); }, 6000);
     channel.port1.onmessage = event => finish(event.data?.version !== buildId ? 'updating' : event.data.ready === true);
-    worker.postMessage({ type: 'OFFLINE_VIEWER_STATUS' }, [channel.port2]);
+    worker.postMessage({ type: 'OFFLINE_VIEWER_STATUS', version: buildId }, [channel.port2]);
   });
 }
 

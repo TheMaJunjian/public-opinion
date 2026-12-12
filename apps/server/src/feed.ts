@@ -1,24 +1,24 @@
-import { randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { FeedItem, FeedMode, FeedPage, FeedPreview } from '@gonglun/core';
 import { DomainError, type Store } from './db.js';
 import { inaccessibleMessages } from './moderation-visibility.js';
 import { retiredOrganizationIds } from './retired-organizations.js';
 import { recommendedAncestors } from './recommended-memberships.js';
+import { FeedSessions } from './feed-sessions.js';
 
 export const feedQuerySchema = z.object({ mode: z.enum(['recommended', 'following', 'latest']).default('recommended'),
   limit: z.coerce.number().int().min(1).max(30).default(20), cursor: z.string().max(1000).optional() }).strict();
 export const feedRefreshSchema = feedQuerySchema.omit({ cursor: true }).extend({
   limit: z.number().int().min(1).max(400).default(20), retain: z.array(z.string().min(1).max(200)).max(400).default([]),
+  versions: z.array(z.string().regex(/^[A-Za-z0-9_-]{16}$/)).max(400).optional(),
 });
 export const feedHiddenSchema = z.object({ messageId: z.string().min(1).max(200), hidden: z.boolean() }).strict();
-type Query = z.infer<typeof feedQuerySchema> & { retain?: string[] };
+type Query = z.infer<typeof feedQuerySchema> & { retain?: string[]; versions?: string[] };
 interface Entry extends FeedPreview { authorId: string; sequence: number; groupId: string }
 interface Signals { followed: Set<string>; related: Set<string>; hidden: Set<string>; read: Set<string>; ancestors: Map<string, string[]> }
-interface Group { id: string; updates: string[]; score: number; sequence: number; authorId: string }
-interface Session { userId: string; mode: FeedMode; expires: number; groups: Group[] }
-const sessions = new WeakMap<Store, Map<string, Session>>();
-const SESSION_TTL = 10 * 60_000;
+interface Group { id: string; score: number; sequence: number; authorId: string }
+const sessions = new WeakMap<Store,FeedSessions>();
 const CANDIDATES = 180;
 
 const select = `SELECT e.*,COALESCE(mm."parentId",e."contextId",e.id) AS "groupId",COALESCE(u.name,'与会者') AS username,
@@ -82,7 +82,7 @@ const reasons = (row: Entry, state: Signals, mode: FeedMode): string[] => mode =
   : [follows(row, state) ? '你关注的消息或分类' : relevant(row, state) ? '与你的参与有关' : '近期讨论，发现新的内容'];
 
 /** Every content message competes independently, regardless of classification depth. */
-async function createSession(store: Store, userId: string, mode: FeedMode, retained: string[] = []): Promise<Session> {
+async function createSession(store: Store, userId: string, mode: FeedMode, retained: string[] = []) {
   const recent = mode === 'following' ? [] : entries(await store.db.prepare(`${select} ORDER BY e.sequence DESC,e.id DESC LIMIT $1`).all(CANDIDATES));
   const followed = await store.db.prepare(`WITH RECURSIVE watched AS (
     SELECT "targetId" FROM personal_marks WHERE "authorId"=$1 AND family='follow' AND action='follow' ORDER BY sequence DESC LIMIT 200
@@ -107,7 +107,7 @@ async function createSession(store: Store, userId: string, mode: FeedMode, retai
     if (!available.has(row.id) || mode === 'following' && !follows(row, state)) continue;
     const age = Math.max(0, (Date.now() - Date.parse(row.updatedAt)) / 86400000);
     const score = (follows(row, state) ? 60 : 0) + (relevant(row, state) ? 30 : 0) + (!state.read.has(row.id) ? 8 : 0) + 14 / (1 + (Number.isFinite(age) ? age : 0));
-    groups.set(row.id, { id: row.id, updates: [], score, sequence: row.sequence, authorId: row.authorId });
+    groups.set(row.id, { id: row.id, score, sequence: row.sequence, authorId: row.authorId });
   }
   const remaining = [...groups.values()].sort((a, b) => (mode === 'recommended' ? b.score - a.score : 0) || b.sequence - a.sequence || b.id.localeCompare(a.id));
   const ordered: Group[] = [];
@@ -119,44 +119,61 @@ async function createSession(store: Store, userId: string, mode: FeedMode, retai
     const index = differentAuthor >= 0 ? differentAuthor : discovery >= 0 ? discovery : 0;
     ordered.push(remaining.splice(index, 1)[0]!);
   }
-  return { userId, mode, expires: Date.now() + SESSION_TTL, groups: ordered };
-}
-function remember(store: Store, session: Session): string {
-  let cache = sessions.get(store);
-  if (!cache) { cache = new Map(); sessions.set(store, cache); }
-  for (const [key, value] of cache) if (value.expires <= Date.now()) cache.delete(key);
-  while (cache.size >= 128) cache.delete(cache.keys().next().value!);
-  const key = randomUUID(); cache.set(key, session); return key;
+  return { ids:ordered.map(group=>group.id), available, state };
 }
 
 export async function feedPage(store: Store, userId: string, query: Query): Promise<FeedPage> {
   if (query.mode === 'latest') return latestPage(store, userId, query);
-  let session: Session, key: string, offset = 0;
-  if (query.cursor) {
-    const match = /^([a-f0-9-]{36}):(\d{1,4})$/.exec(query.cursor);
-    const cached = match ? sessions.get(store)?.get(match[1]!) : undefined;
-    if (!cached || cached.userId !== userId || cached.mode !== query.mode || cached.expires <= Date.now())
-      throw new DomainError('这批推荐已更新，请刷新后继续浏览', 409, 'FEED_EXPIRED');
-    session = cached; key = match![1]!; offset = Number(match![2]);
-    if (offset > session.groups.length) throw new DomainError('分页游标无效');
-  } else { session = await createSession(store, userId, query.mode, query.retain); key = remember(store, session); }
+  let cache = sessions.get(store);
+  if (!cache) sessions.set(store,cache=new FeedSessions());
   const items: FeedItem[] = [];
-  // The cached order contains only IDs. Every page rechecks current preferences and readability.
-  while (offset < session.groups.length && items.length < query.limit) {
-    const batch = session.groups.slice(offset, offset + query.limit - items.length);
-    const rows = await loadEntries(store, [...new Set(batch.flatMap(group => [group.id, ...group.updates]))]);
+  if (!query.cursor) {
+    // Ranking already loaded and authorized the first window in this same read snapshot.
+    const {ids,available,state} = await createSession(store,userId,query.mode,query.retain);
+    for (const id of ids.slice(0,query.limit)) {
+      const row = available.get(id)!;
+      items.push({...preview(row),reasons:reasons(row,state,query.mode),updates:[]});
+    }
+    const nextCursor = ids.length > items.length ? cache.remember(userId,query.mode,ids)+':'+items.length : null;
+    return {mode:query.mode,items,nextCursor};
+  }
+  const match = /^([A-Za-z0-9_-]{43}):(\d{1,4})$/.exec(query.cursor);
+  const ids = match && cache.find(userId,query.mode,match[1]);
+  if (!ids) throw new DomainError('这批推荐已更新，请刷新后继续浏览', 409, 'FEED_EXPIRED');
+  let offset = Number(match[2]);
+  if (offset > ids.length) throw new DomainError('分页游标无效');
+  // Every subsequent page rechecks current preferences and readability.
+  let scan = Math.max(20,query.limit);
+  while (offset < ids.length && items.length < query.limit) {
+    // Blocking or hiding a whole branch can leave a long prefix of stale IDs.
+    // Authorize them in batches, advancing only as far as the last consumed row.
+    const batch = ids.slice(offset, offset + scan).map(id=>id.value);
+    scan = Math.min(CANDIDATES,scan*2);
+    const rows = await loadEntries(store, batch);
     const state = await signals(store, userId, rows), blocked = await inaccessibleMessages(store, rows.map(row => row.id), userId);
     const available = new Map(rows.filter(row => !blocked.has(row.id) && !excluded(row, state)).map(row => [row.id, row]));
-    for (const group of batch) {
+    for (const id of batch) {
       offset++;
-      const root = available.get(group.id); if (!root) continue;
-      const updates = group.updates.flatMap(id => { const row = available.get(id); return row && row.groupId === root.id ? [row] : []; });
-      if (query.mode === 'following' && ![root, ...updates].some(row => follows(row, state))) continue;
-      const reason = [root, ...updates].find(row => follows(row, state)) ?? [root, ...updates].find(row => relevant(row, state)) ?? root;
-      items.push({ ...preview(root), reasons: reasons(reason, state, query.mode), updates: updates.map(preview) });
+      const row = available.get(id);
+      if (!row || query.mode === 'following' && !follows(row,state)) continue;
+      items.push({ ...preview(row), reasons: reasons(row,state,query.mode), updates: [] });
+      if (items.length===query.limit) break;
     }
   }
-  return { mode: query.mode, items, nextCursor: offset < session.groups.length ? `${key}:${offset}` : null };
+  return { mode: query.mode, items, nextCursor: offset < ids.length ? match[1]+':'+offset : null };
+}
+
+/** Hash only the final, user-visible previews. A client hint never authorizes or ranks a row. */
+export function feedResponse(page:FeedPage, query:Query):FeedPage {
+  const retain = query.retain ?? [];
+  const known = query.versions && query.versions.length === retain.length
+    ? new Map(retain.map((id,i)=>[id,query.versions![i]])) : undefined;
+  const items = page.items.map(item=>({...item,version:createHash('sha256').update(JSON.stringify(item)).digest('base64url').slice(0,16)}));
+  if (!known) return {...page,items};
+  const changed=items.filter(item=>known.get(item.id)!==item.version);
+  if (!changed.length && items.length===retain.length && items.every((item,i)=>item.id===retain[i]))
+    return {...page,items:[],unchanged:true};
+  return {...page,items:changed,order:items.map(item=>item.id)};
 }
 
 const latestCursor = z.object({ through: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),

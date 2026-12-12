@@ -8,11 +8,24 @@ import { Mutation, Store } from './db.js';
 import { migrateDiscoveryFeed } from '../../migrate/src/discovery-feed.js';
 import { financialFingerprint } from '../../migrate/src/financial-fingerprint.js';
 import { feedEntry, indexFeedMessages } from './feed-index.js';
+import { FeedSessions } from './feed-sessions.js';
 import { convertMessagesToDemoModel } from '../../../frontend/src/utils/modelBridge.js';
 import { deriveContainerEffect } from '../../../frontend/src/pages/workbench/model/containerEffect.js';
 import { recommendedClassificationPath } from './recommended-memberships.js';
 
 afterEach(cleanupTestDatabases);
+
+it('retains orders for 10,000 readers without invalidating a cursor during repeated refreshes',()=>{
+  const sessions=new FeedSessions(), ids=Array.from({length:180},()=>randomUUID());
+  const first=sessions.remember('alice','recommended',ids);
+  for(let n=0;n<10_000;n++)sessions.remember('user-'+n,'recommended',ids);
+  expect(sessions.find('alice','recommended',first)?.map(ref=>ref.value)).toEqual(ids);
+  const later=sessions.remember('alice','recommended',[...ids].reverse());
+  for(let n=0;n<250;n++)expect(sessions.remember('alice','recommended',[...ids].reverse())).toBe(later);
+  expect(sessions.find('alice','recommended',first)?.map(ref=>ref.value)).toEqual(ids);
+  expect(sessions.find('alice','following',first)).toBeUndefined();
+  expect(sessions.find('other','recommended',first)).toBeUndefined();
+});
 type App = Awaited<ReturnType<typeof createTestApp>>;
 async function actor(app: App, name: string) {
   const agent = request.agent(app);
@@ -97,6 +110,24 @@ it('keeps recommendation pagination stable during new publications and binds cur
   expect(ids).toHaveLength(25); expect(new Set(ids).size).toBe(25); expect(ids).not.toContain(later.id);
   expect((await page(alice, { mode: 'latest' })).items[0]?.id).toBe(later.id);
 });
+
+it('sends only changed, currently readable cards and preserves the old page during a hundred and twenty-eight refreshes',async()=>{
+  const app=await createTestApp(), alice=await actor(app,'alice');
+  await seed(app,alice,25);
+  const first=await page(alice);
+  const query={mode:'recommended',limit:20,retain:first.items.map(item=>item.id),versions:first.items.map(item=>item.version)};
+  const update=async()=> (await alice.agent.post('/api/ui/feed/refresh').send(query).expect(200)).body;
+  for(let i=0;i<128;i++) expect(await update()).toEqual({mode:'recommended',items:[],unchanged:true,nextCursor:first.nextCursor});
+  expect((await page(alice,{cursor:first.nextCursor})).items).toHaveLength(5);
+  const hidden=first.items[1].id;
+  await alice.agent.post('/api/ui/feed/hidden').set('x-csrf-token',alice.session.csrf).send({messageId:hidden,hidden:true}).expect(200);
+  const delta=await update();
+  expect(delta.order).toHaveLength(20);
+  expect(delta.order).not.toContain(hidden);
+  expect(delta.items).toHaveLength(1);
+  expect(query.retain).not.toContain(delta.items[0].id);
+  expect(delta.order).toContain(delta.items[0].id);
+},30_000);
 
 it('includes every classification depth and more than three siblings, with explicit child exclusions', async () => {
   const app = await createTestApp(), alice = await actor(app, 'alice'), bob = await actor(app, 'bob');

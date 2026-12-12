@@ -40,7 +40,6 @@ export default defineConfig({
       },
     },
   },
-  define: { __APP_BUILD_ID__: JSON.stringify(buildId) },
   plugins: [react(), publicDocsPlugin(), gitPointsWorkflowPlugin(), offlineViewerPlugin(buildId), {
     name: 'public-text-encoding',
     configureServer: addPublicTextEncoding,
@@ -48,6 +47,11 @@ export default defineConfig({
   }, {
     name: 'app-build-version',
     apply: 'build',
+    // Keep the deployment nonce out of the JS module graph so an unchanged
+    // release preserves the content-addressed lazy chunks and their imports.
+    transformIndexHtml() {
+      return [{ tag: 'meta', attrs: { name: 'gonglun-build', content: buildId }, injectTo: 'head' }]
+    },
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: 'build.json', source: JSON.stringify({ id: buildId }) })
     },

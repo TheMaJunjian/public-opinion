@@ -110,7 +110,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const getReadingState = () => request<{marks:ReadingMark[]}>('/reading-state');
-export const getFeed = (mode: FeedMode, cursor?: string, signal?: AbortSignal, window?: { limit: number; retain: string[] }) => {
+export const getFeed = (mode: FeedMode, cursor?: string, signal?: AbortSignal, window?: { limit: number; retain: string[]; versions?: string[] }) => {
   if (window) return request<FeedPage>('/feed/refresh', { method: 'POST', body: JSON.stringify({ mode, ...window }), signal });
   const query = new URLSearchParams({ mode, limit: '20' });
   if (cursor) query.set('cursor', cursor);

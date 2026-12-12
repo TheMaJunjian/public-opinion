@@ -11,7 +11,7 @@ import { executeBatch, executeCommand, previewBatch } from './ui-commands.js';
 import { sendSnapshot } from './snapshot-response.js';
 import { windowSnapshot } from './window-snapshot.js';
 import { discussionSnapshot } from './discussion-snapshot.js';
-import { feedPage, feedQuerySchema, feedRefreshSchema, feedHiddenSchema, hideFeedMessage } from './feed.js';
+import { feedPage, feedQuerySchema, feedRefreshSchema, feedHiddenSchema, feedResponse, hideFeedMessage } from './feed.js';
 import { measureQueries } from './query-timing.js';
 import {bodyVersionSchema} from './reference-schema.js';
 import {validateBodyVersion} from './validation.js';
@@ -42,7 +42,8 @@ export function createUiRouter(store: Store, publish: () => Promise<void>) {
         const measured = await measureQueries(async()=>{
             const session=await requireSession(store,req);
             const page=await feedPage(store,session.user.id,query);
-            return res.locals.reviewSanitize ? await res.locals.reviewSanitize(page) : page;
+            const visible = res.locals.reviewSanitize ? await res.locals.reviewSanitize(page) : page;
+            return feedResponse(visible,query);
         });
         res.set('Cache-Control','private, no-store')
             .set('Server-Timing',`feed;dur=${(performance.now()-started).toFixed(1)}, db;dur=${measured.ms.toFixed(1)};desc="${measured.count} queries"`)

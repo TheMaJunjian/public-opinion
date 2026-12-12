@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import PromptModal from './PromptModal';
 
-const currentBuildId = typeof __APP_BUILD_ID__ === 'string' ? __APP_BUILD_ID__ : '';
+import { currentBuildId } from '../utils/buildId';
 
 export default function AppUpdateNotice({ buildId = currentBuildId, enabled = import.meta.env.PROD,
   onRefresh = () => window.location.reload() }: { buildId?: string; enabled?: boolean; onRefresh?: () => void }) {

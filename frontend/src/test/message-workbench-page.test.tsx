@@ -5399,6 +5399,66 @@ describe('MessageWorkbenchPage composer refresh', () => {
     }finally{view.unmount();geometry.mockRestore();graphRendering.actual=false;}
   });
 
+  it('shares box and Shift range selections, skips attached records and allows explicit checkboxes', async () => {
+    const time = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString();
+    const bodies = ['first', 'middle', 'last'].map((id, index) => ({ ...makeMessage(id, id), createdAt: time(index * 2) }));
+    mockApi.getScope.mockResolvedValue({ messageId: 'classification-1', title: '多选' });
+    mockApi.getMessages.mockResolvedValue({ data: [bodies[2], bodies[0], bodies[1]] });
+    mockApi.getRelations.mockResolvedValue({ data: ['AGREE', 'RECOMMEND'].map((relationType, index) => ({
+      ...makeRelation(), id: relationType.toLowerCase(), relationType, sourceMessageId: null,
+      targetRefs: [{ kind: 'message', messageId: 'first' }], createdAt: time(2 * index + 1),
+    })) });
+    graphRendering.actual = true;
+    const view = render(<MessageWorkbenchPage />);
+    try {
+      fireEvent.click(await screen.findByRole('button', { name: '框选' }));
+      await waitForWorkbenchIdle();
+      const surface = view.container.querySelector<HTMLElement>('.graph-box-select-surface')!;
+      const card = view.container.querySelector<HTMLElement>('[data-graph-cards] [data-msgid="first"]')!;
+      const left = parseFloat(card.style.left), top = parseFloat(card.style.top);
+      const pointer = (type: string, x: number, y: number) => fireEvent(surface,
+        Object.assign(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y }), { pointerId: 1 }));
+      const drag = () => { pointer('pointerdown', left - 5, top - 5); pointer('pointermove', left + 12, top + 12); };
+      drag();
+      expect(view.container.querySelector('[data-box-selection-preview="first"]')).toBeInTheDocument();
+      expect(card).not.toHaveAttribute('data-whole-selected');
+      fireEvent.keyDown(window, { key: 'Escape' });
+      pointer('pointerup', left + 12, top + 12);
+      expect(card).not.toHaveAttribute('data-whole-selected');
+      drag(); pointer('pointerup', left + 12, top + 12);
+      drag(); pointer('pointerup', left + 12, top + 12);
+      expect(mockGraphView.mock.lastCall![0].draftUnits).toEqual([{ messageId: 'first', selection: { kind: 'whole' } }]);
+
+      fireEvent.click(screen.getByRole('button', { name: '切换为消息表' }));
+      await waitForWorkbenchIdle();
+      const checkbox = (id: string) => screen.getByRole('checkbox', { name: `选择消息 ${id}` });
+      expect(checkbox('first')).toBeChecked();
+      fireEvent.click(checkbox('last'));
+      fireEvent.click(checkbox('first'), { shiftKey: true });
+      expect(checkbox('middle')).toBeChecked();
+      expect(checkbox('agree')).not.toBeChecked();
+      expect(checkbox('recommend')).not.toBeChecked();
+      expect(screen.getByText('上次批量选择略过 2 条附属记录')).toBeInTheDocument();
+      fireEvent.click(checkbox('recommend'));
+      expect(checkbox('recommend')).toBeChecked();
+      fireEvent.click(checkbox('middle'));
+      fireEvent.click(screen.getByRole('button', { name: '切换为消息图' }));
+      await waitForWorkbenchIdle();
+      expect(mockGraphView.mock.lastCall![0].draftUnits.map((unit: { messageId: string }) => unit.messageId))
+        .toEqual(['first', 'last', 'recommend']);
+      fireEvent.click(screen.getByRole('button', { name: '加入来源集合' }));
+      fireEvent.click(screen.getByRole('button', { name: '切换为消息表' }));
+      await waitForWorkbenchIdle();
+      fireEvent.click(checkbox('agree'));
+      fireEvent.click(checkbox('first'), { shiftKey: true });
+      expect(checkbox('agree')).toBeChecked();
+      expect(checkbox('first')).not.toBeChecked();
+      expect(screen.getByText(/批量选择略过.*1 条已在来源集合中的消息/)).toBeInTheDocument();
+    } finally {
+      view.unmount(); graphRendering.actual = false;
+    }
+  });
+
   it('shares one staging area and source/target collections when entering, editing and exiting trace', async () => {
     render(<MessageWorkbenchPage/>);
     await screen.findByPlaceholderText('输入一条新文本消息（支持自由换行）');await waitForWorkbenchIdle();

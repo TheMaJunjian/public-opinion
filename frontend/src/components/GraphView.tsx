@@ -64,6 +64,8 @@ import MessageTypeDetails from './MessageTypeDetails';
 import MessageMemberCount from './MessageMemberCount';
 import type { ContainerOwnership } from '../pages/workbench/model/ownership';
 import ClassificationCard from './graph/ClassificationCard';
+import GraphBoxSelection, { type SelectableCard } from './graph/GraphBoxSelection';
+import type { BulkMessageSelection } from '../pages/workbench/useBulkMessageSelection';
 import { COMPACT_FRAME_HEADER_HEIGHT } from '../utils/layout';
 import OrganizationFrameHeader from './graph/OrganizationFrameHeader';
 import HomeFilterBadge from './HomeFilterBadge';
@@ -137,6 +139,7 @@ export interface GraphViewProps extends ReviewVoteDecorationProps {
   homeContextRoleByMessageId?: Map<string, 'source' | 'target' | 'source-target'>;
   invalidCorrectionIds?: Set<string>;
   draftUnits: UnitSelection[];
+  bulkSelection?: BulkMessageSelection;
   activeTextSelectId: string | null;
   showJoinRecords?: boolean;
   lastClickedMessageId: string | null;
@@ -1061,6 +1064,25 @@ function GraphViewCanvas(props: GraphViewProps) {
     (!isTraceWindow || !['classify', 'summary'].includes(frame.relType)
       || traceExpandedFrameIds.has(frame.relMsgId)),
   ), [renderedGroupFrames, effectiveHideMessageIds, isTraceWindow, traceExpandedFrameIds]);
+  const selectableCards = useMemo(() => {
+    const cards: SelectableCard[] = [];
+    if (!props.bulkSelection) return cards;
+    const ids = new Set(visibleNormalIds.filter(id => !effectiveHideMessageIds.has(id)
+      && !hiddenTargetIds.has(id) && !traceExpandedFrameIds.has(id)));
+    // An expanded container contributes its visible header. Its outline can
+    // surround many independently selectable cards.
+    for (const frame of visibleGroupFrames) {
+      const hasHeader = (frame.relType === 'classify' || frame.relType === 'summary') && !hiddenFrameHeaderIds.has(frame.relMsgId);
+      if (hasHeader || frame.relType === 'merge') ids.add(frame.relMsgId);
+    }
+    for (const frame of visibleArrangeFrames) if (cardFrameIds.has(frame.relMsgId)) ids.add(frame.relMsgId);
+    for (const id of ids) {
+      const message = msgMap.get(id), box = virtualBoxes[id];
+      if (message && box?.width > 0 && box.height > 0) cards.push({ message, box });
+    }
+    return cards;
+  }, [props.bulkSelection, visibleNormalIds, effectiveHideMessageIds, hiddenTargetIds, traceExpandedFrameIds,
+    visibleGroupFrames, hiddenFrameHeaderIds, visibleArrangeFrames, cardFrameIds, msgMap, virtualBoxes]);
   // All frame types share one paint order. An opaque outer fill must precede
   // its descendants, including arrangements nested inside other arrangements.
   const visibleFrameVisuals = useMemo(() => [
@@ -1120,12 +1142,12 @@ function GraphViewCanvas(props: GraphViewProps) {
     messages={relatedCatalog} selectedUnits={draftUnits} highlightedMessageIds={relatedHighlightedMessageIds}
     onView={viewRelatedRelation} />;
 
+  const draftWholeIds = useMemo(() => new Set(draftUnits
+    .filter(unit => isWholeMessageSelection(unit, unit.messageId)).map(unit => unit.messageId)), [draftUnits]);
   const selectedMessageIds = useMemo(() => new Set([
-    ...draftUnits
-      .filter(unit => isWholeMessageSelection(unit, unit.messageId))
-      .map(unit => unit.messageId),
+    ...draftWholeIds,
     ...(lastClickedMessageId ? [lastClickedMessageId] : []),
-  ]), [draftUnits, lastClickedMessageId]);
+  ]), [draftWholeIds, lastClickedMessageId]);
 
   useLayoutEffect(() => {
     // Disabled debug geometry must not enqueue state updates during drawing.
@@ -1242,7 +1264,7 @@ function GraphViewCanvas(props: GraphViewProps) {
     </div>;
   }
   function isRelWholeSel(relId:string) {
-    return draftUnits.some(unit => isWholeMessageSelection(unit, relId));
+    return draftWholeIds.has(relId);
   }
 
   function isDecorationSelected(relId:string, kind:"agree"|"disagree") {
@@ -1310,7 +1332,7 @@ function GraphViewCanvas(props: GraphViewProps) {
     return role === 'source' ? '来源' : role === 'target' ? '目标' : role === 'source-target' ? '来源/目标' : props.homeReasonByMessageId?.has(messageId) ? '上下文' : null;
   };
   const canvas=(
-    <div ref={canvasRef} data-jump-canvas="true" data-discussion-layout={discussionEnabled||undefined} data-scene-instance={sceneInstance} data-layout-revision={sceneRevision.current.revision} style={{position:"relative",width:actualCanvasWidth,height:actualCanvasHeight,zIndex:0}}
+    <div ref={canvasRef} className={props.bulkSelection ? 'graph-box-select-canvas' : undefined} data-jump-canvas="true" data-discussion-layout={discussionEnabled||undefined} data-scene-instance={sceneInstance} data-layout-revision={sceneRevision.current.revision} style={{position:"relative",width:actualCanvasWidth,height:actualCanvasHeight,zIndex:0}}
       onDoubleClick={e=>{const t=e.target as HTMLElement;if(!canvasRef.current)return;if(t.closest&&(t.closest("[data-msgid]")||t.closest("svg")||t.closest('[title^="relation="]')||t.closest("[data-rel-overlay]")))return;onCanvasBlankClick?.();}}>
       {props.visibleMessageIds && <div data-message-window-boundary="true" aria-hidden="true" style={{ position: 'absolute', top: visibleBottom, left: 0, height: 1, width: 1 }} />}
       {branchTree && guide?.dock && selectedBranchId && branchTree.heights.has(selectedBranchId) &&
@@ -1327,6 +1349,7 @@ function GraphViewCanvas(props: GraphViewProps) {
         onView={viewRelatedRelation} hiddenRelationIds={hiddenSummarizedRelationIds} onToggleRelationVisibility={toggleDiscussionRelation}
         clipFor={frameViews.clipFor} width={actualCanvasWidth} height={actualCanvasHeight}/>
       <div data-graph-cards="true" style={{position:"absolute",left:0,top:0,width:actualCanvasWidth,height:actualCanvasHeight}}>
+        {props.bulkSelection && <GraphBoxSelection cards={selectableCards} selection={props.bulkSelection} />}
         {mountedNormals.map(msg=><div key={msg.id} aria-hidden={!virtual.isOnscreen(msg.id) || undefined}
           style={{ visibility: virtual.isOnscreen(msg.id) ? undefined : 'hidden', pointerEvents: virtual.isOnscreen(msg.id) ? undefined : 'none' }}>{(() => {
           const box=layout[msg.id]; if(!box) return null;
@@ -1345,7 +1368,7 @@ function GraphViewCanvas(props: GraphViewProps) {
             const classificationTitle = getOrganizationTitle(msg, targetCount);
             const relatedJoinRelations = joinRelationsByTarget?.get(msg.id) ?? [];
             const outgoingJoinRelations = joinRelationsBySource?.get(msg.id) ?? [];
-            const isWhole = draftUnits.some(u => isWholeMessageSelection(u, msg.id));
+            const isWhole = draftWholeIds.has(msg.id);
             const isActive = lastClickedMessageId === msg.id;
             const isClassificationStanceTarget = stanceHighlight?.stanceMsgId === msg.id;
             return <ClassificationCard key={msg.id} msg={msg} selectedUnits={draftUnits} box={box} targetCount={targetCount} title={classificationTitle}
@@ -1363,7 +1386,7 @@ function GraphViewCanvas(props: GraphViewProps) {
               onJoinFilterClick={onJoinFilterClick} settlementOpenMsgId={settlementOpenMsgId} settlementOpenType={settlementOpenType} />;
           }
 
-          const isWhole=draftUnits.some(u => isWholeMessageSelection(u, msg.id));
+          const isWhole = draftWholeIds.has(msg.id);
           const isCorrectableRelation = msg.kind === 'relation'
             && isCardMessage(msg);
           const isText=activeTextSelectId===msg.id&&(msg.kind==="normal" || isCorrectableRelation);

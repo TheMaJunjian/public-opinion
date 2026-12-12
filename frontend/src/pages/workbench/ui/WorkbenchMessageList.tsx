@@ -1,4 +1,4 @@
-import React, {useMemo, type ComponentProps, type ReactNode } from 'react';
+import React, {useLayoutEffect, useMemo, useRef, type ComponentProps, type ReactNode } from 'react';
 import {formatCorrectionSummary} from '@gonglun/core';
 import RelatedMessages from '../../../components/RelatedMessages';
 import CrossCanvasRelatedMessages from '../../../components/CrossCanvasRelatedMessages';
@@ -28,6 +28,7 @@ import { filterMessageListContext } from '../projections/messageListContext';
 import VirtualMessageList from '../../../components/VirtualMessageList';
 import { renderSettlementContentWithTarget } from '../actions/messageRendering';
 import {groupContainerJoinRecords,JOIN_TARGET_LOCATION_LABELS} from '../model/joinRecordGroups';
+import type { BulkMessageSelection } from '../useBulkMessageSelection';
 
 interface MessageCatalog {
   messages: DemoMessage[];
@@ -81,6 +82,7 @@ interface Props {
   comparison: ListComparison;
   settlement: ListSettlement;
   selection: { draftUnits: UnitSelection[]; activeTextSelectId: string | null; lastClickedMessageId: string | null };
+  bulkSelection?: BulkMessageSelection;
   cardHandlers: Pick<MessageCardProps, 'onClick' | 'onDoubleClick' | 'onMouseDown' | 'onMouseUp' | 'onContentMouseUp'>;
   scopeMessageId: string;
   joinRecordContext?:{containerId:string;effect:ContainerEffect};
@@ -127,6 +129,33 @@ export default function WorkbenchMessageList(props: Props) {
     rowIds.flatMap(id=>{const record=relationById.get(id);return record?[record]:[];}),props.joinRecordContext.effect):undefined,
   [props.joinRecordContext,rowIds,relationById]);
   const joinEntries=useMemo(()=>new Map([...(joinGroups?.adopted??[]),...(joinGroups?.unadopted??[])].map(entry=>[entry.id,entry])),[joinGroups]);
+  const orderedIds = useMemo(() => joinGroups ? [...joinEntries.keys()] : rowIds, [joinGroups, joinEntries, rowIds]);
+  const rangeAnchor = useRef<string | null>(null);
+  const multiSelect = !!props.bulkSelection;
+  const selectedWhole = useMemo(() => {
+    const all = new Set<string>(), current = new Set<string>();
+    for (const unit of draftUnits) {
+      if (!isWholeMessageSelection(unit, unit.messageId)) continue;
+      all.add(unit.messageId);
+      if (unit.reference?.revision === undefined) current.add(unit.messageId);
+    }
+    return { all, current };
+  }, [draftUnits]);
+  useLayoutEffect(() => () => { rangeAnchor.current = null; }, [multiSelect]);
+  function selectRow(event: React.MouseEvent, id: string) {
+    if (props.bulkSelection) {
+      const anchorIndex = event.shiftKey && rangeAnchor.current !== null ? orderedIds.indexOf(rangeAnchor.current) : -1;
+      if (anchorIndex >= 0) {
+        event.stopPropagation();
+        const index = orderedIds.indexOf(id);
+        const range = orderedIds.slice(Math.min(index, anchorIndex), Math.max(index, anchorIndex) + 1);
+        props.bulkSelection.add(range.map(rowId => rowMap.get(rowId)!));
+        return;
+      }
+      rangeAnchor.current = id;
+    }
+    cardHandlers.onClick?.(event, id);
+  }
   const relatedConnections = useMemo(() => {
     // A list presents relation records as rows. Two endpoint rows alone do
     // not display the connecting relation as a graph edge would.
@@ -137,7 +166,7 @@ export default function WorkbenchMessageList(props: Props) {
     [lastClickedMessageId, activeTextSelectId, settlementOpenMsgId]);
   const renderMessage=(id:string)=>{
           const msg = rowMap.get(id)!;
-          const isWholeSelected = draftUnits.some(u => isWholeMessageSelection(u, msg.id));
+          const isWholeSelected = selectedWhole.all.has(id);
           const isActiveText = activeTextSelectId === msg.id;
           const ballot = isReviewBallot(msg);
           const reviewedTarget = ballot && !msg.restricted ? reviewRecordTarget(msg) : undefined;
@@ -247,9 +276,17 @@ export default function WorkbenchMessageList(props: Props) {
               selectedUnits={draftUnits}
               key={msg.id} msg={msg} ctx={ctx}
               stakeCounts={sc}
-              onClick={cardHandlers.onClick}
+              selectionControl={multiSelect && <input type="checkbox" className="workbench-row-checkbox"
+                aria-label={`选择消息 ${msg.id}`} checked={selectedWhole.current.has(id)} readOnly
+                onMouseDown={event => { event.stopPropagation(); if (event.shiftKey) event.preventDefault(); }}
+                onMouseUp={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}
+                onClick={event => { event.stopPropagation(); selectRow(event, id); }} />}
+              onClick={selectRow}
               onDoubleClick={cardHandlers.onDoubleClick}
-              onMouseDown={cardHandlers.onMouseDown}
+              onMouseDown={(event, rowId) => {
+                if (multiSelect && event.shiftKey && event.button === 0) event.preventDefault();
+                cardHandlers.onMouseDown?.(event, rowId);
+              }}
               onMouseUp={cardHandlers.onMouseUp}
               onContentMouseUp={cardHandlers.onContentMouseUp}
               headerBetweenIdAuthor={

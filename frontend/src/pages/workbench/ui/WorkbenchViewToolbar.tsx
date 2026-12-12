@@ -14,6 +14,7 @@ import { copyDiscussionView, type DiscussionView } from '../../../utils/discussi
 import { dialogStyles } from '../../../components/dialogStyles';
 import { isNativeZhihuView } from '../../../utils/nativeZhihuView';
 import { useToolbarPopover } from '../../../hooks/useToolbarPopover';
+import { getSelectedWholeMessageIds } from '../actions/targetResolution';
 import type { DiscussionTerrainMode } from '../../../components/graph/DiscussionTerrainLayer';
 const ExportModal = lazy(() => import('../../../components/ExportModal'));
 const CleanFilterPanel = lazy(() => import('../../../components/CleanFilterPanel'));
@@ -49,6 +50,7 @@ interface Props {
   };
   home: ComponentProps<typeof HomeFilterPanel>; clean: ComponentProps<typeof CleanFilterPanel>; filter: ComponentProps<typeof MessageFilterPanel>;
   view: ViewNavigation; comparison: ComparisonControls;
+  multiSelect?: { active: boolean; toggle: () => void; notice: string };
   correctionFilterTargetId: string | null; onLeaderboard: () => void;
   history?: { canGoBack: boolean; canGoForward: boolean; back: () => void; forward: () => void };
 }
@@ -115,7 +117,7 @@ function LayoutSettings({ value, onChange, terrain }: NonNullable<Props['discuss
     </div>}
   </div>;
 }
-export default function WorkbenchViewToolbar({ top, scopeHeader, discussionStatus, meetingExchange, scopeMessageId, exportTitle, exportData, exportUsername, onLocalExport, discussion, terrain, home, clean, filter, view, comparison, correctionFilterTargetId, onLeaderboard, history, onJump }: Props) {
+export default function WorkbenchViewToolbar({ top, scopeHeader, discussionStatus, meetingExchange, scopeMessageId, exportTitle, exportData, exportUsername, onLocalExport, discussion, terrain, home, clean, filter, view, comparison, correctionFilterTargetId, onLeaderboard, history, onJump, multiSelect }: Props) {
   const {layout}=useThemeSettings();
   const [exportOpen, setExportOpen] = useState(false);
   const nativeZhihuExport = isNativeZhihuView(exportData);
@@ -133,6 +135,11 @@ export default function WorkbenchViewToolbar({ top, scopeHeader, discussionStatu
     <div data-workbench-view-toolbar="true" style={{ flex: "0 0 auto", borderBottom: "1px solid var(--line-333)", background: "var(--surface-141414)", position: "sticky", top, zIndex: Z_INDEX.header - 1 }}>
       <div className="workbench-view-bar">
         <strong className="workbench-view-heading">{viewMode === "list" ? "消息列表" : "消息图"}</strong>
+        {multiSelect && <button type="button" className="workbench-jump-button workbench-multiselect-toggle"
+          aria-pressed={multiSelect.active} onClick={multiSelect.toggle}
+          title={viewMode === 'graph' ? '在画布空白处拖动，框选多条消息' : '勾选消息，按住 Shift 点选可连续选择'}>
+          {viewMode === 'graph' ? '框选' : '多选'}
+        </button>}
         <div className="workbench-view-actions">
           {(showViewToggle || history || layout.messageJump === 'view') && <ActionGroup label="浏览">
             {showViewToggle && <button onClick={() => {
@@ -230,6 +237,11 @@ export default function WorkbenchViewToolbar({ top, scopeHeader, discussionStatu
           </ActionGroup>
         </div>
       </div>
+      {multiSelect?.active && <div className="workbench-selection-status" role="status">
+        <span>{viewMode === 'graph' ? '从空白处拖动框选，可连续追加。' : '勾选消息，按住 Shift 点选末条可连续选择。'}</span>
+        <span>已选 {getSelectedWholeMessageIds({ draftUnits }).length} 条消息</span>
+        {multiSelect.notice && <span>{multiSelect.notice}</span>}
+      </div>}
       {discussion?.error && <div role="alert" style={{ padding: '4px 8px', color: 'var(--ink-f87171)', fontSize: 12 }}>
         {discussion.error} <button type="button" onClick={discussion.retry}>重试保存布局</button>
       </div>}

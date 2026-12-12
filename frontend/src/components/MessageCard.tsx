@@ -44,6 +44,7 @@ export interface MessageCardContext {
 }
 
 export interface MessageCardProps {
+  selectionControl?: React.ReactNode;
   stakeCounts?: StakeAmounts;
   msg: DemoMessage;
   ctx: MessageCardContext;
@@ -83,6 +84,7 @@ export default function MessageCard({
   onMouseDown,
   onMouseUp,
   headerAfterAuthor,
+  selectionControl,
   headerBetweenIdAuthor,
   headerLeading,
   headerExtra,
@@ -195,6 +197,7 @@ export default function MessageCard({
         <div className="message-card-header-row" style={{ display: 'flex', justifyContent: isRelationRecord ? 'flex-start' : 'space-between', alignItems: 'center', width: '100%', flexWrap: 'wrap', gap: '4px 8px' }}>
         <span className="message-card-header-main" style={{ minWidth: 0, maxWidth:'100%', overflowWrap: 'anywhere' }}>
           <span className="message-card-type-group">
+          {selectionControl}
           {headerLeading}
           <StakeTierBadge counts={stakeCounts} />
           <MessageElement data-skin-type-label="true" label={typeBadgeLabel} style={{ marginRight: 6, padding: '2px 6px', borderRadius: 4, background: isWholeSelected ? 'var(--surface-fbbf24)' : 'var(--surface-rgba-148-163-184-0-16)', color: isWholeSelected ? 'var(--ink-111827)' : 'var(--ink-cbd5e1)', border: isWholeSelected ? '1px solid var(--line-fbbf24)' : '1px solid var(--line-rgba-148-163-184-0-35)', fontWeight: 700, opacity: 1 }}>

@@ -1,4 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import { reviewContextPart, reviewReasonPart } from '@gonglun/core';
+import { useState } from 'react';
+import { useBulkMessageSelection } from '../pages/workbench/useBulkMessageSelection';
 import type { Relation } from '../types';
 import type { DemoMessage, UnitSelection } from '../utils/modelBridge';
 import { groupDraftSelections } from '../pages/workbench/actions/cardSelection';
@@ -16,6 +20,28 @@ const messages:DemoMessage[]=[{id:'a',content:'正文 A',author:'用户',created
 const msgMap=new Map(messages.map(message=>[message.id,message]));
 const relationById=new Map([[relation.id,relation]]);
 const relationTypeByRelMsgId=new Map([['group','merge' as const]]);
+
+it('stages independent native bodies alongside existing fragments and explicit records', () => {
+  const scope = { messageId: 'original', revision: 1 };
+  const vote: DemoMessage = { ...messages[0], id: 'vote', parts: [{ id: 'vote', type: 'relation', relation: 'review',
+    roles: { target: [{ id: 'target', reference: scope }] } }, reviewContextPart(scope)] };
+  const reason: DemoMessage = { ...messages[0], id: 'reason', parts: [{ id: 'body', type: 'text', text: '审核理由' },
+    reviewReasonPart({ messageId: vote.id, revision: 1 }), reviewContextPart(scope)] };
+  const replyBody: DemoMessage = { ...messages[1], parts: [{ id: 'body', type: 'text', text: '回复正文' },
+    { id: 'self-stance', type: 'relation', relation: 'agree', roles: { target: [{ id: 'self', reference: { messageId: 'b' } }] } }] };
+  const replyRecord: DemoMessage = { ...messages[2], id: 'reply-record', relationType: 'reply',
+    parts: [{ id: 'relation', type: 'relation', relation: 'reply', roles: { source: [{ id: 's', reference: { messageId: 'b' } }] } }] };
+  const selectedPart = element('b');
+  const { result } = renderHook(() => {
+    const [draft, setDraft] = useState([selectedPart, whole('vote')]);
+    return { draft, ...useBulkMessageSelection([], setDraft, scope) };
+  });
+  act(() => result.current.toggle());
+  const candidates = [replyBody, replyRecord, reason, vote];
+  expect(candidates.filter(result.current.selection!.canAdd)).toEqual([replyBody, reason]);
+  act(() => result.current.selection!.add(candidates));
+  expect(result.current.draft).toEqual([selectedPart, whole('vote'), whole('b'), whole('reason')]);
+});
 
 describe('organization targets use current membership state', () => {
   function contextFor(relations: Relation[], assumption?: { messageId: string; side: 'agree' | 'disagree' }) {

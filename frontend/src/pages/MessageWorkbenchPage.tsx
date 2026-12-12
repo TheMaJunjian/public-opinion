@@ -26,6 +26,7 @@ import {contributionContext} from './workbench/model/contributionContext';
 import { annotationStanceError } from '@gonglun/core';
 import { useRelationToolbar } from './workbench/useRelationToolbar';
 import { useWorkbenchViewport } from './workbench/useWorkbenchViewport';
+import { useBulkMessageSelection } from './workbench/useBulkMessageSelection';
 import { useBrowsingHistory } from './workbench/useBrowsingHistory';
 import { useWorkbenchData, VIEWER_USERNAME_KEY } from './workbench/useWorkbenchData';
 import { useDiscussionView } from './workbench/useDiscussionView';
@@ -567,10 +568,11 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
 
   const [lastClickedMessageId, setLastClickedMessageId] = useState<string | null>(null);
   const [recentSelectedMessageIds,setRecentSelectedMessageIds]=useState<string[]>([]);
-  const previousSelectedUnits=useRef<UnitSelection[]>([]);
+  const previousSelectedKeys = useRef(new Set<string>());
   useEffect(()=>{
-    const added=draftUnits.some(unit=>!previousSelectedUnits.current.some(previous=>unitEquals(unit,previous)));
-    previousSelectedUnits.current=draftUnits;
+    const keys = draftUnits.map(selKey);
+    const added = keys.some(key => !previousSelectedKeys.current.has(key));
+    previousSelectedKeys.current = new Set(keys);
     // Remember the most recently selected group, even after some or all of
     // that group is deselected. Moving the reading cursor does not select it.
     if(added)setRecentSelectedMessageIds([...new Set(draftUnits.map(unit=>unit.messageId))]);
@@ -812,6 +814,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     setSendErrorState(error);
   }, []);
   const [sendInFlight, setSendInFlight] = useState(false);
+  const multiSelect = useBulkMessageSelection(sourceUnits, setDraftUnits, activeReviewContext);
   const meetingReference = localMessageData?.meeting ? getExportCacheReference(localMessageData) : null;
   const sendDestination = !localMessageData ? 'server'
     : meetingReference?.archiveId.startsWith('git-issue:') ? 'github'
@@ -3726,6 +3729,8 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   // Navigation identities contain view choices, never live message/reading data.
   const recentViewOwner = JSON.stringify([scopeMessageId, displayUser?.username, !!loadedExport]);
   const readingPresentationActive = !isPreloaded && readingState.ready && !sendPreview.active && !comparisonMode && !containerPreview && (homeReadingStatus === 'pending' || traceEntries.length > 0);
+  const allowMultiSelect = !comparisonMode && !comparisonReviewed && !sendPreview.active;
+  const bulkSelection = allowMultiSelect ? multiSelect.selection : undefined;
   const recentViewKey = JSON.stringify({
     mode:viewMode,classify:classifyRelMsgId,
     classifyPath:classifyStackRef.current.map(entry=>[entry.relMsgId,entry.frameScopeIds,entry.frameKnownIds]),
@@ -3825,6 +3830,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
             <div className="workbench-message-pane" data-workbench-panel-surface="true" style={{ flex: leftFlex, display: "flex", flexDirection: "column", minWidth: MIN_LEFT_PX, alignSelf: 'flex-start', position: 'sticky', top: panelStickyTop, overflow: "visible", paddingBottom: 8 }}>
               <DeferredWorkbench label="视图工具栏" blocksDrawing><WorkbenchViewToolbar top={panelStickyTop}
                 onJump={confirmMessageIdNavigation}
+                multiSelect={allowMultiSelect ? { active: !!bulkSelection, toggle: multiSelect.toggle, notice: multiSelect.notice } : undefined}
                 history={browsingHistory}
                 scopeHeader={!containerPreview && !comparisonReviewed ? classificationHeader : undefined}
                 discussionStatus={!isPreloaded && <DiscussionStatusControl state={discussionPage}
@@ -3913,6 +3919,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                 ) : viewMode === "list" ? (
                   <DeferredWorkbench label="消息列表" blocksDrawing>
                   <WorkbenchMessageList
+                    bulkSelection={bulkSelection}
                     highlightedMessageIds={viewTargetMessageIds}
                     relatedEdges={containerPreview?.context.relatedEdges??relatedEdges} onRelatedRelationView={viewRelatedRelation}
                     onRelatedNavigate={viewRelatedContainer} standaloneMessageIds={recordCategoryCardIds??comparisonViewIds??correctionTemporaryViewIds??standaloneMessageIds}
@@ -3935,6 +3942,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                 ) : (
                   <DeferredWorkbench label="消息画布" blocksDrawing>
                   <GraphView
+                    bulkSelection={bulkSelection}
                     terrainMode={terrainMode} terrainInterval={terrainInterval} terrainReplay={terrainReplay}
                     branchGuide={{ dock: branchDock, selection: branchSelection, select: setBranchSelection,
                       partial: Boolean(discussionPage?.hasMore || messageWindow.hasMore || (onDemand && !isPreloaded && !discussionPage)),

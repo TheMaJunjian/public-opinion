@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
+import { gunzipSync } from 'node:zlib';
 import type { Response } from 'express';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CentralGitPolicy } from '@gonglun/core';
@@ -37,7 +38,7 @@ it('bounds long-lived connections across rooms and immediately reuses a detached
   await hub.close();
 });
 
-it('deduplicates only authorized timed catch-up pages and refuses a cursor past the server history',async()=>{
+it('deduplicates timed catch-up pages and refuses a cursor past the server history',async()=>{
   vi.useFakeTimers();
   const messages=vi.fn<GitLiveStore['messages']>().mockResolvedValue([]);
   const pages=new GitDisplayPages({messages,tail:async()=>7});
@@ -57,6 +58,55 @@ it('deduplicates only authorized timed catch-up pages and refuses a cursor past 
   await expect(pages.get(1,2,8,true)).rejects.toMatchObject({status:409,code:'GIT_HISTORY_BEHIND'});
   await expect(pages.get(1,2,8,true)).rejects.toThrow('超过');
   expect(messages).toHaveBeenCalledTimes(8);
+});
+
+it('shares complete display pages across readers and appends but always refreshes the last partial page',async()=>{
+  vi.useFakeTimers();
+  const full: LiveBatch[]=Array.from({length:100},(_,i)=>({
+    seq:i+1,actor:1,login:'member',comment:0,
+    delta:{format:'gonglun-meeting-delta',version:1,meetingId:'fixture',baseHash:'base',entries:[],receipts:[]},
+  }));
+  const messages=vi.fn<GitLiveStore['messages']>().mockResolvedValue(full);
+  const pages=new GitDisplayPages({messages,tail:async()=>100});
+  const [page]=await Promise.all(Array.from({length:1000},()=>pages.get(1,2,0,false)));
+  expect(JSON.parse(page!.buffer.toString())).toHaveLength(100);
+  expect(page!.buffer.toString()).not.toContain('receipts');
+  const compressed=await Promise.all(Array.from({length:100},()=>pages.get(1,2,0,false,true)));
+  expect(compressed.every(item=>item.gzip && item===compressed[0])).toBe(true);
+  expect(gunzipSync(compressed[0]!.buffer)).toEqual(page!.buffer);
+  pages.invalidate(1,2);
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(await pages.get(1,2,0,true)).toBe(page);
+  expect(await pages.get(1,2,0,false)).toBe(page);
+  expect(await pages.get(1,2,0,false,true)).toBe(compressed[0]);
+  expect(messages).toHaveBeenCalledOnce();
+  await pages.get(1,3,0,false);
+  await pages.get(2,2,0,false);
+  await vi.advanceTimersByTimeAsync(13501);
+  await pages.get(1,2,0,false);
+  expect(messages).toHaveBeenCalledTimes(4);
+  messages.mockResolvedValue([]);
+  await pages.get(1,2,100,false);
+  await pages.get(1,2,100,false);
+  expect(messages).toHaveBeenCalledTimes(6);
+  messages.mockResolvedValue(full.map(row=>({...row,login:'x'.repeat(2800)})));
+  await pages.get(2,3,0,false);
+  await pages.get(2,3,0,false);
+  expect(messages).toHaveBeenCalledTimes(8);
+});
+
+it('cannot restore an outdated page after an in-flight read was invalidated',async()=>{
+  let finish!: (rows:LiveBatch[])=>void;
+  const messages=vi.fn<GitLiveStore['messages']>().mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}))
+    .mockResolvedValue([]);
+  const pages=new GitDisplayPages({messages,tail:async()=>0});
+  const old=pages.get(1,2,0,true);
+  pages.invalidate(1,2);
+  const current=await pages.get(1,2,0,true);
+  finish([]);
+  expect(await old).not.toBe(current);
+  expect(await pages.get(1,2,0,true)).toBe(current);
+  expect(messages).toHaveBeenCalledTimes(2);
 });
 
 it('skips viewers who hung up during authorization and stops idle work on a missed close', async () => {

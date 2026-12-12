@@ -54,8 +54,9 @@ it('settles one signed publication across simultaneous readers, charges once and
   expect(grants.body).toMatchObject([{kind:'usage',ruleVersion:4,amount:2}]);
   await request(app).post(base+'2/usage').set('Authorization','Bearer reader').send({action:'start',session:a}).expect(403);
   await request(app).get(base+'2/messages?after=0').expect(404);
+  const text='同步发言'.repeat(60);
   const delta=await signDeviceBatch({format:'gonglun-meeting-delta',version:1,meetingId,baseHash:await meetingHash(JSON.stringify([meetingId,[]])),
-    entries:[{type:'text',id:'local:'+randomUUID(),speakerId:await githubSpeakerId(17),speaker:'speaker',at:since,text:'同步发言'}]},
+    entries:[{type:'text',id:'local:'+randomUUID(),speakerId:await githubSpeakerId(17),speaker:'speaker',at:since,text}]},
     'https://github.com/team/room/issues/2',17);
   const write=(issue:number,token:string,body:object)=>request(app).post(base+issue+'/messages').set('Authorization','Bearer '+token).send(body);
   const body={fee:1,delta};
@@ -75,10 +76,19 @@ it('settles one signed publication across simultaneous readers, charges once and
   const rejected = await write(2,'speaker',{delta:reply,fee:2}).expect(200);
   expect(rejected.body).toMatchObject({accepted:false,reason:'可用贡献点不足',balance:1,amount:0});
   const read=(issue:number,after:number)=>request(app).get(base+issue+'/messages?after='+after).set('Authorization','Bearer reader').expect(200);
-  expect((await read(2,0)).body).toMatchObject([{seq:1,comment:0,delta:{entries:[{text:'同步发言'}]}}]);
+  expect((await read(2,0)).body).toMatchObject([{seq:1,comment:0,delta:{entries:[{text}]}}]);
   const compact=await request(app).get(base+'2/messages?after=0&compact=1').set('Authorization','Bearer reader').expect(200);
   expect(compact.body[0].delta.receipts).toBeUndefined();
   expect(compact.body[0].delta.entries).toEqual(delta.entries);
+  const pollUrl=base+'2/messages?after=0&compact=1&poll=1';
+  const gzip=await request(app).get(pollUrl).set('Authorization','Bearer reader').set('Accept-Encoding','gzip').expect(200);
+  expect(gzip.headers['content-encoding']).toBe('gzip');
+  expect(gzip.headers.vary).toContain('Accept-Encoding');
+  expect(gzip.body).toEqual(compact.body);
+  const plain=await request(app).get(pollUrl).set('Authorization','Bearer speaker').set('Accept-Encoding','gzip;q=0, identity').expect(200);
+  expect(plain.headers['content-encoding']).toBeUndefined();
+  expect(plain.body).toEqual(compact.body);
+  await request(app).get(pollUrl).set('Accept-Encoding','gzip').expect(404);
   const behind=await request(app).get(base+'2/messages?after=2&compact=1').set('Authorization','Bearer reader').expect(409);
   expect(behind.body.code).toBe('GIT_HISTORY_BEHIND');
   expect((await read(2,0)).body[0].delta.receipts).toEqual(delta.receipts);

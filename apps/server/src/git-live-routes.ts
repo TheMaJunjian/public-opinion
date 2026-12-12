@@ -99,8 +99,10 @@ export function createGitLiveRouter(store: Store, readOnlyRehearsal = false) {
   const read: Handler = async (ctx, req, res) => {
     const repo=ctx.policy.repositoryId, cursor=after.parse(req.query.after);
     if (req.query.compact === '1') {
-      const page=await pages.get(repo,ctx.issue,cursor,req.query.poll === '1');
-      res.type('json').set('Content-Length',String(page.byteLength)).end(page);
+      const page = await pages.get(repo, ctx.issue, cursor, req.query.poll === '1', req.acceptsEncodings('gzip', 'identity') === 'gzip');
+      res.type('json').vary('Accept-Encoding');
+      if (page.gzip) res.set('Content-Encoding', 'gzip');
+      res.set('Content-Length', String(page.buffer.byteLength)).end(page.buffer);
     } else res.json(await ledger.messages(repo,ctx.issue,cursor));
   };
   route('get', '/messages', read);

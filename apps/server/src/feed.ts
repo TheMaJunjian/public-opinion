@@ -103,9 +103,12 @@ async function createSession(store: Store, userId: string, mode: FeedMode, retai
   const state = await signals(store, userId, candidates), blocked = await inaccessibleMessages(store, candidates.map(row => row.id), userId);
   const available = new Map(candidates.filter(row => !blocked.has(row.id) && !excluded(row, state)).map(row => [row.id, row]));
   const groups = new Map<string, Group>();
+  // Score every row against the same instant so scan time cannot break ties
+  // or change a pagination cursor when the same batch is refreshed.
+  const rankedAt = Date.now();
   for (const row of candidates) {
     if (!available.has(row.id) || mode === 'following' && !follows(row, state)) continue;
-    const age = Math.max(0, (Date.now() - Date.parse(row.updatedAt)) / 86400000);
+    const age = Math.max(0, (rankedAt - Date.parse(row.updatedAt)) / 86400000);
     const score = (follows(row, state) ? 60 : 0) + (relevant(row, state) ? 30 : 0) + (!state.read.has(row.id) ? 8 : 0) + 14 / (1 + (Number.isFinite(age) ? age : 0));
     groups.set(row.id, { id: row.id, score, sequence: row.sequence, authorId: row.authorId });
   }

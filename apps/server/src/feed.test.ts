@@ -1,7 +1,7 @@
 import { PARTICIPATION_AGREEMENT_VERSION } from '@gonglun/core';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { bindRoles, type Message, type Part, type Session, type FeedPage } from '@gonglun/core';
 import { createTestApp, cleanupTestDatabases, testDatabaseUrl, withTestContribution } from './test-database.js';
 import { Mutation, Store } from './db.js';
@@ -109,6 +109,24 @@ it('keeps recommendation pagination stable during new publications and binds cur
   }
   expect(ids).toHaveLength(25); expect(new Set(ids).size).toBe(25); expect(ids).not.toContain(later.id);
   expect((await page(alice, { mode: 'latest' })).items[0]?.id).toBe(later.id);
+});
+
+it('scores a batch at one instant even when the clock ticks between adjacent cards', async () => {
+  const app = await createTestApp(), alice = await actor(app, 'alice');
+  const [older, newer] = (await seed(app, alice, 2)).sort((a, b) => b.id.localeCompare(a.id));
+  // Both rows have the same commit sequence. The older one is scanned first by ID.
+  const start = Date.now() - 1000;
+  await app.store.transaction(async () => {
+    for (const [index, row] of [older, newer].entries()) {
+      await app.store.db.prepare('UPDATE feed_entries SET "updatedAt"=$1 WHERE id=$2').run(new Date(start + index).toISOString(), row.id);
+    }
+  });
+  let clock = Date.now();
+  const now = vi.spyOn(Date, 'now').mockImplementation(() => clock++);
+  try {
+    const result = await page(alice);
+    expect(result.items.map(item => item.id)).toEqual([newer.id, older.id]);
+  } finally { now.mockRestore(); }
 });
 
 it('sends only changed, currently readable cards and preserves the old page during a hundred and twenty-eight refreshes',async()=>{

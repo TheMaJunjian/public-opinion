@@ -7,7 +7,7 @@ import PointsBadge from './PointsBadge';
 import NotificationBell from './NotificationBell';
 import AboutLink from './AboutLink';
 import { useInterfaceZoom } from '../context/InterfaceZoomContext';
-import { useCloudViewer, requestCloudMeetingLogout, tabCloudMeetingId } from '../utils/cloudMeetingAccount';
+import { cloudViewerProvider, useCloudViewer, requestCloudMeetingLogout, tabCloudMeetingId } from '../utils/cloudMeetingAccount';
 const ReviewQueueModal = lazy(() => import('./ReviewQueueModal'));
 
 interface NavbarProps {
@@ -124,7 +124,7 @@ export default function Navbar({ onOpenViewer, onOpenTutorial, onOpenWelfare, on
             </button>
             <PointsBadge />
             <button type="button" className="text-sm font-medium hover:opacity-80" onClick={()=>setReviewsOpen(true)}>审核</button>
-            <NotificationBell key={user.id} userId={user.id} />
+            <NotificationBell key={user.id} userId={user.id} periodic={cloudViewer && cloudViewerProvider(location.state) === 'git'} />
             <span className="text-[color:var(--ink-c7d2fe)] text-sm">
               {user.username}
             </span>

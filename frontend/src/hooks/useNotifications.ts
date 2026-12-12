@@ -3,7 +3,7 @@ import type { NotificationSummary } from '@gonglun/core';
 import { getNotificationSummary, subscribeChanges } from '../api/client';
 import { NOTIFICATIONS_CHANGED, NOTIFICATIONS_STORAGE_KEY } from '../data/notifications';
 
-export function useNotifications(userId: string) {
+export function useNotifications(userId: string, live = true) {
   const [state, setState] = useState<{summary:NotificationSummary;error:string|null;revision:number}>({
     summary:{unseenCount:0,through:0,sequence:0},error:null,revision:0,
   });
@@ -26,10 +26,10 @@ export function useNotifications(userId: string) {
       const forced = force; force = false;
       try {
         const summary = await getNotificationSummary(abort.signal);
-        if (abort.signal.aborted) return;
+        if (abort.signal.aborted || !visible()) return;
         cursor = summary.sequence;
         setState(previous => ({summary,error:null,revision:previous.revision + (forced || previous.summary.through !== summary.through || previous.summary.unseenCount !== summary.unseenCount ? 1 : 0)}));
-        if (!stream || stream.readyState === 2) {
+        if (live && (!stream || stream.readyState === 2)) {
           stream?.close(); stream = subscribeChanges(cursor);
           stream.onmessage = event => { try { if (JSON.parse(event.data).sequence > cursor) schedule(); } catch { schedule(); } };
           stream.onopen = () => schedule();
@@ -44,17 +44,19 @@ export function useNotifications(userId: string) {
     }
     const wake = () => { if (!visible()) { stream?.close(); stream=undefined; } else schedule(true); };
     const storage = (event: StorageEvent) => { if (event.key === NOTIFICATIONS_STORAGE_KEY) wake(); };
-    const interval = setInterval(wake, 30_000);
+    const interval = setInterval(wake, live ? 30_000 : 45_000 + Math.random()*15_000);
+    window.addEventListener('offline',wake);
     window.addEventListener('online',wake); window.addEventListener('focus',wake); window.addEventListener('pageshow',wake);
     window.addEventListener('storage',storage); window.addEventListener(NOTIFICATIONS_CHANGED,wake);
     document.addEventListener('visibilitychange',wake);
     schedule(true);
     return () => {
       abort.abort(); stream?.close(); clearInterval(interval); if(timer)clearTimeout(timer);
+      window.removeEventListener('offline',wake);
       window.removeEventListener('online',wake); window.removeEventListener('focus',wake); window.removeEventListener('pageshow',wake);
       window.removeEventListener('storage',storage); window.removeEventListener(NOTIFICATIONS_CHANGED,wake);
       document.removeEventListener('visibilitychange',wake);
     };
-  }, [userId]);
+  }, [userId,live]);
   return state;
 }

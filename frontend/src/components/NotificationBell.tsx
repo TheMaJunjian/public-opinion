@@ -3,9 +3,11 @@ import { useNotifications } from '../hooks/useNotifications';
 import '../theme/notifications.css';
 
 const NotificationPanel = lazy(() => import('./NotificationPanel'));
-export default function NotificationBell({userId}:{userId:string}) {
+export default function NotificationBell({userId,periodic=false}:{userId:string;periodic?:boolean}) {
   const [open,setOpen] = useState(false);
-  const {summary,error,revision} = useNotifications(userId);
+  // A Git discussion already has its own delivery channel. Keep the closed badge
+  // up to date without dedicating another long-lived socket to every site member.
+  const {summary,error,revision} = useNotifications(userId,!periodic || open);
   return <>
     <button type="button" className="notification-bell" aria-label={`通知，${summary.unseenCount} 条未查看`}
       aria-expanded={open} aria-haspopup="dialog" title={error ? `通知暂未同步：${error}` : '消息通知'} onClick={() => setOpen(value=>!value)}>

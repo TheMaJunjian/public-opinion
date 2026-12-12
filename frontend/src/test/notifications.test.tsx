@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { NotificationItem, NotificationPage } from '@gonglun/core';
 import NotificationPanel from '../components/NotificationPanel';
+import NotificationBell from '../components/NotificationBell';
 import { useNotificationNavigation } from '../hooks/useNotificationNavigation';
 import { useNotifications } from '../hooks/useNotifications';
 import { groupNotifications, notificationPath, NOTIFICATIONS_CHANGED } from '../data/notifications';
@@ -190,6 +191,49 @@ it('does not acknowledge failed or cancelled navigation and retains the settleme
   render(<MemoryRouter initialEntries={[path]}><Harness/></MemoryRouter>);
   await waitFor(()=>expect(locate).toHaveBeenCalledWith('target',expect.objectContaining({select:false})));
   expect(markNotificationsSeen).not.toHaveBeenCalled();
+});
+
+it('keeps a closed Git viewer badge current without a second stream and reconnects when opened',async()=>{
+  vi.useFakeTimers();
+  const close=vi.fn();
+  vi.mocked(subscribeChanges).mockImplementation(()=>({readyState:1,close}) as unknown as EventSource);
+  vi.mocked(getNotificationSummary).mockResolvedValue({unseenCount:1,through:10,sequence:50});
+  const bell=(periodic:boolean)=><MemoryRouter><NotificationBell userId="alice" periodic={periodic}/></MemoryRouter>;
+  const view=render(bell(true));
+  const advance=async(ms=0)=>act(async()=>{await vi.advanceTimersByTimeAsync(ms);});
+  await advance();
+  expect(screen.getByRole('button',{name:'通知，1 条未查看'})).toBeVisible();
+  vi.mocked(getNotificationSummary).mockResolvedValue({unseenCount:2,through:11,sequence:51});
+  await advance(60_000);
+  const button=screen.getByRole('button',{name:'通知，2 条未查看'});
+  expect(subscribeChanges).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  await advance();
+  expect(subscribeChanges).toHaveBeenCalledWith(51);
+  fireEvent.click(button);
+  await advance();
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(subscribeChanges).toHaveBeenCalledTimes(1);
+  view.rerender(bell(false));
+  await advance();
+  expect(subscribeChanges).toHaveBeenCalledTimes(2);
+  view.unmount();
+  expect(close).toHaveBeenCalledTimes(2);
+});
+
+it('does not start a notification stream from a delayed response after going offline',async()=>{
+  vi.useFakeTimers();
+  const online=vi.spyOn(navigator,'onLine','get').mockReturnValue(true);
+  let resolve!:(value:Awaited<ReturnType<typeof getNotificationSummary>>)=>void;
+  const pending=new Promise<Awaited<ReturnType<typeof getNotificationSummary>>>(done=>{resolve=done;});
+  vi.mocked(getNotificationSummary).mockReturnValueOnce(pending);
+  const view=render(<MemoryRouter><NotificationBell userId="alice"/></MemoryRouter>);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
+  online.mockReturnValue(false);
+  window.dispatchEvent(new Event('offline'));
+  await act(async()=>{resolve({unseenCount:2,through:11,sequence:51});await pending;});
+  expect(subscribeChanges).not.toHaveBeenCalled();
+  view.unmount();
 });
 
 it('catches up on event reconnects, periodic checks and private state changes',async()=>{

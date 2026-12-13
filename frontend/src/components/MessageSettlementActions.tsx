@@ -65,6 +65,7 @@ export default function MessageSettlementActions({ messageId, counts, openMessag
         {!!stake && (stake.pro > 0 || stake.con > 0) && <span data-settlement-statistics={type} title={truth ? '真假统计' : '价值统计'} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           {stake.pro > 0 && <span aria-label={`${truth ? '真' : '有价值'} ${stake.pro} 点`} style={{ color: 'var(--ink-4ade80)' }}>{truth ? '✓' : <span aria-hidden="true" style={{ marginRight: 2, fontSize: '1em', lineHeight: 1, verticalAlign: '-0.05em' }}>▲</span>}<span style={{fontWeight:stake.pro>stake.con?700:undefined,textDecorationLine:stake.pro>stake.con?'underline':undefined,textDecorationThickness:1,textUnderlineOffset:3}}>{stake.pro}</span></span>}
           {stake.con > 0 && <span aria-label={`${truth ? '假' : '低价值'} ${stake.con} 点`} style={{ color: 'var(--ink-f87171)' }}>{truth ? '✕' : <span aria-hidden="true" style={{ marginRight: 2, fontSize: '1em', lineHeight: 1, verticalAlign: '-0.05em' }}>▼</span>}<span style={{fontWeight:stake.con>stake.pro?700:undefined,textDecorationLine:stake.con>stake.pro?'underline':undefined,textDecorationThickness:1,textUnderlineOffset:3}}>{stake.con}</span></span>}
+          <small aria-hidden="true">点</small>
         </span>}
         {toggle && <button
           type="button"

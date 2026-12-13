@@ -14,15 +14,20 @@ function PageRoutes({ location, navigationType, children }: {
   // A fresh link can point to a parent already present in a reply's partial
   // snapshot. Start its own scope and close the old subscription. In-canvas
   // history keeps the router key; query cleanup replaces it in the same session.
-  const online = /^\/messages(\/|$)/.test(location.pathname);
-  const entry = useRef({ key: location.key, aliases: new Set([location.key]) });
-  const sameEntry = navigationType === 'REPLACE' || entry.current.aliases.has(location.key);
+  const online = location.pathname === '/messages';
+  const query = new URLSearchParams(location.search);
+  const scoped = online && !!query.get('msg')?.trim() && query.get('catalog') !== 'full';
+  const entry = useRef({ key: location.key, scoped, aliases: new Set([location.key]) });
+  // Two ordinary visits to the full workspace share the same catalog, draft
+  // and history, including visits from the introduction and its documents.
+  const sameEntry = navigationType === 'REPLACE' || entry.current.aliases.has(location.key)
+    || !scoped && !entry.current.scoped;
   const session = sameEntry ? entry.current.key : location.key;
   useLayoutEffect(() => {
     if (!online) return;
-    if (session !== entry.current.key) entry.current = { key: session, aliases: new Set() };
+    if (session !== entry.current.key) entry.current = { key: session, scoped, aliases: new Set() };
     entry.current.aliases.add(location.key);
-  }, [online, session, location.key]);
+  }, [online, scoped, session, location.key]);
   return <Routes key={online ? session : undefined} location={route}>{children}</Routes>;
 }
 

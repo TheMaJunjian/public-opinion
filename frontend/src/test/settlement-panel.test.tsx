@@ -40,6 +40,19 @@ describe('SettlementPanel voting', () => {
     });
   });
 
+  it('counts a repeat supporter once, excludes unrelated value stakes and labels active totals', async () => {
+    const user = { id: 'user-1', username: 'tester' };
+    const stake = { roundId: 'round-1', createdAt: new Date().toISOString(), user, side: 'PRO' };
+    mockApi.getMessageStakes.mockResolvedValue({ stakes: [
+      { ...stake, id: 's1', amount: 3 }, { ...stake, id: 's2', amount: 4 },
+      { ...stake, id: 's3', amount: 99, roundId: null, settlementType: 'VALUE' },
+    ] });
+    render(<SettlementPanel messageId="message-1" scopeMessageId="root" filterSettlementType="TRUTH" />);
+    expect(await screen.findByText(/累计投入（含进行中）/)).toBeVisible();
+    expect(screen.getByText('支持 · 1 人').parentElement).toHaveTextContent('7 点');
+    expect(screen.getByText('反对 · 0 人')).toBeVisible();
+  });
+
   it('shows the API error when voting fails', async () => {
     mockApi.castVote.mockRejectedValue(new Error('余额不足'));
     render(<SettlementPanel messageId="message-1" scopeMessageId="classification-1" />);

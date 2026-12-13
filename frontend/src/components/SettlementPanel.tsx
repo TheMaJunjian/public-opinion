@@ -190,6 +190,8 @@ export default function SettlementPanel({ messageId, highlightRoundId, entryHigh
   const filteredCon = filteredStakes.filter(s => s.side === 'CON').reduce((sum, s) => sum + s.amount, 0);
   const totalStaked = filteredPro + filteredCon;
   const hasAnyActive = activeRounds.length > 0;
+  const allSettled = filteredRoundIds.size > 0 && rounds.every(r => !filteredRoundIds.has(r.id) || r.status === 'SETTLED')
+    && filteredStakes.every(s => s.roundId);
   const currentActive=activeRounds;
   const hasCurrentActive=currentActive.length>0;
 
@@ -256,7 +258,7 @@ export default function SettlementPanel({ messageId, highlightRoundId, entryHigh
       {totalStaked > 0 && (
         <div>
           <div className="text-xs text-[color:var(--text-muted)] mb-1.5">
-            <ThemeIcon name="operations" fallback="📊" /> 累计投入{hasAnyActive ? '（含进行中）' : '（已结算）'} · 每侧人数按账号去重
+            <ThemeIcon name="operations" fallback="📊" /> 累计投入{hasAnyActive ? '（含进行中）' : allSettled ? '（已结算）' : ''} · 每侧人数按账号去重
           </div>
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div className="bg-[color:var(--surface-f0fdf4)] border border-[color:var(--line-bbf7d0)] rounded px-3 py-2 text-center">

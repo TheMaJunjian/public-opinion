@@ -5,6 +5,7 @@ import { api } from '../api';
 import AboutLink from '../components/AboutLink';
 import ReducedDiscussions from './ReducedDiscussions';
 import DraftShelf from './discussion/DraftShelf';
+import DraftReminder from './discussion/DraftReminder';
 import { discussionPath, discussionLinks, graphPath } from '../utils/discussionRoutes';
 import { startEntryTiming } from '../utils/entryTiming';
 import '../theme/reader.css';
@@ -380,5 +381,6 @@ export default function FeedPage({ guest = false, owner }: { guest?: boolean; ow
       <Link to="/discussion?new=1" state={{ fromFeed: true }}>写下第一个问题</Link></div>}
     {!loading && !error && cursor && <button type="button" className="feed-more" disabled={updating || saving !== null} onClick={() => void load(cursor)}>加载更多</button>}
     {!loading && !error && items.length > 0 && !cursor && <p className="feed-end">{mode === 'latest' ? '已看到这次浏览的最新内容' : '已看完这批讨论'} · <button type="button" onClick={refresh}>刷新看看</button></p>}
+    {owner && <DraftReminder key={'reminder:' + owner} owner={owner} feed />}
   </section>;
 }

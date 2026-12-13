@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { participationCost, type DiscussionBalance, type DiscussionTerms, type FeedPreview, type Participation } from '@gonglun/core';
 import { useAuth } from '../../context/AuthContext';
 import ReaderPrice from './ReaderPrice';
@@ -8,7 +8,7 @@ import { discussionSignInPath } from '../../utils/discussionRoutes';
 import { actionNames, isVote, publicText, publishDraft, reasonCost, type Draft } from './participation';
 import { ParticipationOptions, VotePreview } from './ParticipationOptions';
 import { useResumePanel } from './useResumePanel';
-import { draftKey, readDraft, restoreDraft, storeDraft, useDraftSubmission } from './draftStorage';
+import { draftKey, readDraft, restoreDraft, startReminder, stopReminder, storeDraft, useDraftReminder, useDraftSubmission } from './draftStorage';
 
 const initial = (action: Participation): Draft => ({ action, content: '', points: '1' });
 const recapHeadings = ['【已有共识】', '【仍有分歧】', '【下一步】'];
@@ -33,6 +33,7 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
   Props & { storageKey: string; submission: ReturnType<typeof useDraftSubmission> }) {
   const { user } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const choices: Participation[] = target ? ['reply', 'agree', 'disagree', 'reference'] : ['start'];
   if (target && user?.id === target.author.id) choices.push('recap');
   const params = new URLSearchParams(location.search);
@@ -48,6 +49,8 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
   const [preview, setPreview] = useState(false);
   const [failure, setFailure] = useState('');
   const [storageError, setStorageError] = useState(false);
+  const [previousQuote, setPreviousQuote] = useState<ReturnType<typeof stopReminder>>();
+  const reminder = useDraftReminder(user?.id);
   const { sending } = submission;
   const parked = useRef<string | null>();
   const active = useRef(true);
@@ -70,13 +73,19 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
   const returnTo = discussionSignInPath(location);
 
   useLayoutEffect(() => {
+    const returning = !active.current;
     active.current = true;
-    if (parked.current !== undefined) {
+    if (user) {
+      const previous = stopReminder(user.id, target?.id);
+      if (previous) setPreviousQuote(previous);
+    }
+    if (returning) {
       // Browser history can retain a preview after another visit edited,
       // discarded or published its draft. Never restore a paid confirmation.
       setPreview(false); setFailure(''); quote.reload();
       const current = readDraft(key);
-      if (current !== parked.current) {
+      if (current === undefined) setStorageError(true);
+      else if (parked.current !== undefined && current !== parked.current) {
         const latest = restoreDraft(current, choices);
         setDraft(latest ?? initial(choices[0]!));
         setOpen(!target || !!latest); setDraftChoice(false);
@@ -97,9 +106,18 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
   function choose(next: Participation) {
     if (sending) return;
     onStart?.();
-    setPreview(false); setFailure(''); setOpen(true);
+    setPreview(false); setFailure(''); setPreviousQuote(undefined); setOpen(true);
     setDraft(current => ({ ...current, action: next, points: current.action === next ? current.points : '1' }));
     if (!isVote(next)) requestAnimationFrame(() => input.current?.focus());
+  }
+  function readWhileWaiting() {
+    if (!user || !rules || !cost || !missing || !ready || draftChoice || sending || storageError) return;
+    if (!startReminder(user.id, target?.id, draft, cost.total, rules.version)) {
+      setFailure('提醒未保存，请先复制草稿再离开。');
+      return;
+    }
+    if (location.state?.fromFeed) navigate(-1);
+    else navigate('/');
   }
   function insertOutline() {
     if (content || !editable || action !== 'recap') return;
@@ -124,7 +142,7 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
         if (keepReason) storeDraft(key, next);
       } catch { stored = false; }
       if (!active.current) return;
-      setStorageError(!stored); setDraft(next); setOpen(!target || keepReason && !stored); setPreview(false);
+      setStorageError(!stored); setDraft(next); setOpen(!target || keepReason && !stored); setPreview(false); setPreviousQuote(undefined);
       const notice = action === 'recap' ? '发起人小结已发布。' : action === 'start' ?
         `讨论已发布，本次共占用 ${cost.total} 点。可以复制链接邀请他人参与。` :
         `已公开发布。本次${label}${vote ? ` ${cost.wager} 点` : ''}，共占用 ${cost.total} 点。`;
@@ -197,7 +215,13 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
       </>}
       {outlineOnly && <p className="reader-note">请在提纲下写下内容，可以删去用不到的标题。</p>}
       {invalid && <p role="alert">投入须为有效正整数</p>}
+      {previousQuote && rules && previousQuote.version !== rules.version && cost && cost.total !== previousQuote.total &&
+        <p className="reader-correction">上次预估为 {previousQuote.total} 点，收费规则已更新。请重新核对费用。</p>}
       <ReaderPrice quote={quote} invalid={invalid} />
+      {!!missing && user && ready && !storageError && !draftChoice && !sending && <div className="reader-later">
+        <button type="button" onClick={readWhileWaiting}>{reminder ? '改为提醒这份草稿' : '先去读讨论'}</button>
+        <span>{reminder ? '上一份仍保留在首页。' : '点数够了，在本标签页提醒你。'}</span>
+      </div>}
       {vote && editable && !storageError && !invalid && !!missing &&
         <Link className="reader-try" to="/discussion?example=1" state={{ fromDraft: true }}>用模拟点数试一试</Link>}
       {failure && <p role="alert">{failure}</p>}

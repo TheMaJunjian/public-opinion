@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { discussionDate, discussionLinks, discussionPath, graphPath } from '../utils/discussionRoutes';
 import DiscussionComposer from './discussion/DiscussionComposer';
 import DiscussionFollow from './discussion/DiscussionFollow';
+import DraftReminder from './discussion/DraftReminder';
 import ParticipationPanel from './discussion/ParticipationPanel';
 import { useDiscussion } from './discussion/useDiscussion';
 import '../theme/reader.css';
@@ -165,5 +166,6 @@ export default function DiscussionPage() {
         <p className="reader-note">在这里公开提出问题或建议，参与者可以逐条回应、引用和表态。</p>
         <DiscussionComposer key={user?.id ?? 'guest'} onSent={created} />
       </div> : <div className="reader-card"><h1>缺少讨论地址</h1><Link to="/">查看公开讨论</Link></div>}
+    {user && !loading && <DraftReminder key={user.id} owner={user.id} />}
   </section>;
 }

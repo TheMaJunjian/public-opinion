@@ -162,6 +162,7 @@ it('keeps earlier local drafts separate by owner, ignores broken entries and con
   sessionStorage.setItem('gonglun:discussion-draft:["writer","broken"]', '{');
   sessionStorage.setItem('gonglun:discussion-draft:[', '{}');
   mount('/');
+  await screen.findByRole('link', { name: '原文 one' });
   click('我的草稿 2');
   expect(screen.queryByText(/其他账号的内容|访客的内容/)).toBeNull();
   expect(screen.getByRole('link', { name: '继续起草讨论' })).toHaveAttribute('href', '/discussion?new=1');
@@ -176,6 +177,7 @@ it('keeps earlier local drafts separate by owner, ignores broken entries and con
   for (const key of [other, theirs, guest]) expect(sessionStorage.getItem(key)).toBeTruthy();
   expect(api.withDiscussionBatch).not.toHaveBeenCalled();
   cleanup(); auth.user = null; mount('/');
+  await screen.findByRole('link', { name: '原文 one' });
   click('我的草稿 1');
   expect(screen.getByText('访客的内容')).toBeVisible();
   expect(screen.queryByText(/新议题|其他账号的内容/)).toBeNull();
@@ -227,4 +229,136 @@ it('identifies a target from visible feed data without storing its title or requ
   expect(shelf.getByText('原文 one')).toBeVisible();
   expect(JSON.stringify(sessionStorage)).not.toContain('原文 one');
   expect(api.getDiscussion).toHaveBeenCalledTimes(1);
+});
+
+const reminder = () => screen.getByRole('complementary', { name: '草稿点数提醒' });
+
+it('reads another discussion while earning, then resumes the exact draft at the live price without publishing', async () => {
+  balance(0); mount();
+  await prepareReply('先看大家的理由');
+  click('先去读讨论');
+  await screen.findByRole('heading', { name: '值得继续的讨论' });
+  expect(reminder()).toHaveTextContent('还差 20 点');
+  expect(reminder()).toHaveTextContent('约 3 分 30 秒');
+  expect(reminder()).not.toHaveTextContent('先看大家的理由');
+  expect(within(reminder()).getByRole('progressbar')).toHaveAttribute('max', '20');
+  const calls = api.getCurrentRules.mock.calls.length;
+  fireEvent.click(await screen.findByRole('link', { name: '原文 two' }));
+  await screen.findByRole('heading', { name: '原文 two' });
+  balance(17);
+  expect(reminder()).toHaveTextContent('还差 3 点');
+  expect(within(reminder()).getByRole('progressbar')).toHaveAttribute('value', '17');
+  balance(20);
+  expect(reminder()).toHaveTextContent('已达到预估的 20 点');
+  balance(18);
+  expect(reminder()).toHaveTextContent('还差 2 点');
+  balance(20);
+  expect(api.getCurrentRules).toHaveBeenCalledTimes(calls);
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+  api.getCurrentRules.mockResolvedValue({ version: 2, parameters: { ...DEFAULT_RULES, protocolFee: 2 } });
+  const resume = within(reminder()).getByRole('link', { name: '返回草稿' });
+  expect(resume).toHaveAttribute('href', '/discussion?msg=one');
+  fireEvent.click(resume);
+  await screen.findByText('发布需 22 点');
+  expect(field()).toHaveValue('先看大家的理由');
+  expect(screen.queryByText(/确认发布/)).toBeNull();
+  expect(screen.getByText(/上次预估为 20 点/)).toBeVisible();
+  expect(screen.queryByRole('complementary', { name: '草稿点数提醒' })).toBeNull();
+  click('预览回复');
+  expect(button('确认发布 · 22 点')).toBeDisabled();
+  balance(22);
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+  click('确认发布 · 22 点');
+  await screen.findByText(/已公开发布/);
+  expect(api.withDiscussionBatch).toHaveBeenCalledTimes(1);
+  expect(api.createMessage).toHaveBeenCalledWith('root', expect.objectContaining({ content: '先看大家的理由', expectedRuleVersion: 2 }));
+});
+
+it('keeps a reminder scoped to the current account and tab, and lets the user stop it without discarding the draft', async () => {
+  balance(0); mount('/discussion?new=1');
+  await screen.findByText('发布需 18 点');
+  expect(screen.queryByText('先去读讨论')).toBeNull();
+  enter('邀请大家提议下个月的主题');
+  click('先去读讨论');
+  await screen.findByRole('heading', { name: '值得继续的讨论' });
+  expect(reminder()).toHaveTextContent('还差 18 点');
+  cleanup(); auth.user = { id: 'b', username: '其他账号' }; mount('/');
+  await screen.findByRole('heading', { name: '值得继续的讨论' });
+  expect(screen.queryByRole('complementary', { name: '草稿点数提醒' })).toBeNull();
+  expect(screen.queryByText('我的草稿')).toBeNull();
+  cleanup(); auth.user = actor; balance(18); mount('/');
+  expect(reminder()).toHaveTextContent('已达到预估的 18 点');
+  expect(within(reminder()).getByRole('link')).toHaveAttribute('href', '/discussion?new=1');
+  click('关闭点数提醒');
+  expect(screen.queryByRole('complementary', { name: '草稿点数提醒' })).toBeNull();
+  expect(button('我的草稿 1')).toBeVisible();
+  cleanup(); mount('/');
+  expect(screen.queryByRole('complementary', { name: '草稿点数提醒' })).toBeNull();
+  fireEvent.click(screen.getByRole('link', { name: '继续上次编辑' }));
+  expect(await screen.findByLabelText('正文')).toHaveValue('邀请大家提议下个月的主题');
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it('never offers an automatic command or navigates away when saving the reminder fails', async () => {
+  balance(0); mount(); await prepareReply('请留住这段文字');
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('storage full'); });
+  click('先去读讨论');
+  expect(await screen.findByText(/提醒未保存/)).toBeVisible();
+  expect(screen.getByText('请留住这段文字')).toBeVisible();
+  balance(20);
+  expect(screen.queryByText('先去读讨论')).toBeNull();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it('keeps the omission choice and stake when returning, and drops the reminder if the draft is removed', async () => {
+  balance(0); mount();
+  fireEvent.click(await screen.findByRole('button', { name: '支持' }));
+  fireEvent.change(screen.getByLabelText('理由（可选）'), { target: { value: '这句话不随票发出' } });
+  fireEvent.change(screen.getByLabelText('支持投入 点'), { target: { value: '6' } });
+  fireEvent.click(screen.getByRole('checkbox', { name: /一并发布理由/ }));
+  await screen.findByText('发布需 7 点');
+  click('先去读讨论');
+  await screen.findByRole('heading', { name: '值得继续的讨论' });
+  expect(reminder()).toHaveTextContent('还差 7 点');
+  fireEvent.click(within(reminder()).getByRole('link'));
+  expect(await screen.findByLabelText('理由（可选）')).toHaveValue('这句话不随票发出');
+  expect(screen.getByLabelText('支持投入 点')).toHaveValue('6');
+  expect(screen.getByRole('checkbox', { name: /一并发布理由/ })).not.toBeChecked();
+  fireEvent.click(await screen.findByRole('button', { name: '先去读讨论' }));
+  await screen.findByRole('heading', { name: '值得继续的讨论' });
+  click('我的草稿 1'); click('删除'); click('确认删除');
+  expect(screen.queryByRole('complementary', { name: '草稿点数提醒' })).toBeNull();
+  expect(api.createRelation).not.toHaveBeenCalled();
+});
+
+it('explains switching to another draft and preserves both independent texts', async () => {
+  balance(0); mount();
+  await prepareReply('第一条内容');
+  click('先去读讨论');
+  fireEvent.click(await screen.findByRole('link', { name: '原文 two' }));
+  await prepareReply('第二条内容');
+  expect(within(reminder()).getByRole('link')).toHaveAttribute('href', '/discussion?msg=one');
+  click('改为提醒这份草稿');
+  await screen.findByRole('heading', { name: '值得继续的讨论' });
+  expect(within(reminder()).getByRole('link')).toHaveAttribute('href', '/discussion?msg=two');
+  click('我的草稿 2');
+  expect(screen.getByText('第一条内容')).toBeVisible();
+  expect(screen.getByText('第二条内容')).toBeVisible();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it('never treats a transient storage read failure as a deliberate discard on browser Back', async () => {
+  mount();
+  await prepareReply('暂时读不到也要保留');
+  await goHome();
+  const read = Storage.prototype.getItem;
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key) {
+    if (key.startsWith('gonglun:discussion-draft:')) throw new Error('storage unavailable');
+    return read.call(this, key);
+  });
+  click('后退');
+  await screen.findByRole('heading', { name: '原文 one' });
+  expect(screen.queryByText(/确认发布/)).toBeNull();
+  expect(field()).toHaveValue('暂时读不到也要保留');
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
 });

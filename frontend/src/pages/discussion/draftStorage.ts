@@ -5,14 +5,15 @@ import type { Draft } from './participation';
 const prefix = 'gonglun:discussion-draft:';
 export const draftKey = (owner?: string, id?: string) => prefix + JSON.stringify([owner ?? null, id ?? null]);
 
-export function readDraft(key: string): string | null {
+// null means the entry was removed. undefined means storage is unavailable.
+export function readDraft(key: string): string | null | undefined {
   try { return sessionStorage.getItem(key); }
-  catch { return null; }
+  catch { return undefined; }
 }
 
 type Saved = Draft & { savedAt?: number };
 const responses: Participation[] = ['reply', 'agree', 'disagree', 'recap', 'reference'];
-export function restoreDraft(raw: string | null, actions: Participation[]): Saved | null {
+export function restoreDraft(raw: string | null | undefined, actions: Participation[]): Saved | null {
   if (!raw) return null;
   try {
     const saved = JSON.parse(raw);
@@ -73,6 +74,54 @@ export function discardDraft(entry: LocalDraft) {
     listeners.forEach(notify => notify());
     return true;
   } catch { return false; }
+}
+
+// Only the one reminder explicitly chosen in this tab is active. It holds a
+// pointer and the previous estimate, never a second copy or a publish command.
+type Reminder = { id?: string; total: number; version: number; savedAt?: number };
+const reminderKey = (owner: string) => 'gonglun:discussion-reminder:' + JSON.stringify(owner);
+
+export function startReminder(owner: string, id: string | undefined, draft: Draft, total: number, version: number) {
+  const key = draftKey(owner, id);
+  const saved = restoreDraft(readDraft(key), [draft.action]);
+  if (!saved || publishing.has(key) || draft.content !== saved.content || draft.points !== saved.points ||
+    !!draft.omitReason !== saved.omitReason) return false;
+  try {
+    sessionStorage.setItem(reminderKey(owner), JSON.stringify({ id, total, version, savedAt: saved.savedAt }));
+    return true;
+  } catch { return false; }
+}
+
+function readReminder(owner: string): Reminder | undefined {
+  const raw = readDraft(reminderKey(owner));
+  if (!raw) return;
+  try {
+    const { id, total, version, savedAt } = JSON.parse(raw);
+    if (id !== undefined && (typeof id !== 'string' || !id.trim() || id.length > 200)) return;
+    if (!Number.isSafeInteger(total) || total < 1 || !Number.isSafeInteger(version)) return;
+    const draft = restoreDraft(readDraft(draftKey(owner, id)), id ? responses : ['start']);
+    if (draft && draft.savedAt === savedAt) return { id, total, version, savedAt };
+  } catch { /* Ignore invalid local data. */ }
+}
+
+export function stopReminder(owner: string, id?: string) {
+  const reminder = readReminder(owner);
+  if (!reminder || reminder.id !== id) return;
+  try {
+    sessionStorage.removeItem(reminderKey(owner));
+    listeners.forEach(notify => notify());
+  } catch { return; }
+  return reminder;
+}
+
+export function useDraftReminder(owner?: string) {
+  const [reminder, setReminder] = useState<Reminder>();
+  useLayoutEffect(() => {
+    const refresh = () => setReminder(owner ? readReminder(owner) : undefined);
+    refresh();
+    return subscribe(refresh);
+  }, [owner]);
+  return reminder;
 }
 
 // A retained editor can still be waiting for its signed batch when a second

@@ -8,6 +8,8 @@ import { discussionSignInPath } from '../../utils/discussionRoutes';
 import { actionNames, isVote, publishDraft, type Draft } from './participation';
 
 const initial = (action: Participation): Draft => ({ action, content: '', points: '1' });
+const recapHeadings = ['【已有共识】', '【仍有分歧】', '【下一步】'];
+const recapOutline = recapHeadings.join('\n\n\n') + '\n';
 const draftKey = (owner: string | undefined, target?: FeedPreview) =>
   'gonglun:discussion-draft:' + JSON.stringify([owner ?? null, target?.id ?? null]);
 function restore(key: string, actions: Participation[]): Draft | null {
@@ -50,7 +52,8 @@ export default function DiscussionComposer({ target, onSent, onStart, onOriginal
   const quote = useParticipationQuote(open, user?.id, action, !!content.trim(), points);
   const { rules, cost, missing } = quote;
   const invalid = vote && (!/^[1-9]\d*$/.test(draft.points) || !Number.isSafeInteger(points) || (cost && !Number.isSafeInteger(cost.total)));
-  const ready = !invalid && (!!content.trim() || vote) && content.length <= 50000;
+  const outlineOnly = content.trim().startsWith('【') && content.split('\n').every(line => !line.trim() || recapHeadings.includes(line.trim()));
+  const ready = !invalid && !outlineOnly && (!!content.trim() || vote) && content.length <= 50000;
   const editable = !sending && !preview && !draftChoice;
   const returnTo = discussionSignInPath(location);
 
@@ -71,6 +74,15 @@ export default function DiscussionComposer({ target, onSent, onStart, onOriginal
     setPreview(false); setFailure(''); setOpen(true);
     setDraft(current => ({ ...current, action: next, points: current.action === next ? current.points : '1' }));
     if (!isVote(next)) requestAnimationFrame(() => input.current?.focus());
+  }
+  function insertOutline() {
+    if (content || !editable || action !== 'recap') return;
+    setDraft({ ...draft, content: recapOutline });
+    requestAnimationFrame(() => {
+      const start = recapOutline.indexOf('\n') + 1;
+      input.current?.focus();
+      input.current?.setSelectionRange(start, start);
+    });
   }
   async function send() {
     if (lock.current || !preview || !user || !rules || !ready || missing !== 0) return;
@@ -93,7 +105,7 @@ export default function DiscussionComposer({ target, onSent, onStart, onOriginal
     } finally { lock.current = false; setSending(false); }
   }
   const label = actionNames[action];
-  const note = action === 'recap' ? '可写下共识、仍有分歧的问题和下一步。小结代表发起人意见，原发言和结算保持不变。'
+  const note = action === 'recap' ? '最新小结会显示在原文下方。小结代表发起人意见，原发言和结算保持不变。'
     : action === 'reference' ? '请写清来源和它支持或质疑的具体说法。'
       : action === 'start' ? '第一行写清问题，换行补充背景、选项或你准备如何作决定。'
         : vote ? '表态计入这篇原文的立场点数。附上理由会增加一条公开发言的费用。'
@@ -119,15 +131,19 @@ export default function DiscussionComposer({ target, onSent, onStart, onOriginal
         {target && <p>回应 {target.author.username} 的原文 · 第 {target.revision} 版</p>}
         {content.trim() && <blockquote>{content.trim()}</blockquote>}
       </div> : <>
-        <p className="reader-note">{note}</p>
+        <p className="reader-note">{note}
+          {action === 'recap' && !content && editable && <button type="button" className="reader-quiet reader-insert"
+            onClick={insertOutline}>插入小结提纲</button>}
+        </p>
         <textarea ref={input} aria-label={vote ? '理由（可选）' : '正文'} value={content} disabled={!editable}
-          rows={!target ? 7 : vote ? 2 : 4} maxLength={50000}
+          rows={!target ? 7 : action === 'recap' ? 8 : vote ? 2 : 4} maxLength={50000}
           onChange={event => { setDraft({ ...draft, content: event.target.value }); setFailure(''); }}
           placeholder={vote ? '可以只表态，也可以写下理由…' : action === 'start' ? '例如，周五例会是否改为每两周一次？'
             : action === 'reference' ? '来源、时间、原始链接和你的说明…' : action === 'recap' ? '共识、分歧与下一步…' : '写下你的看法…'} />
         {vote && <label className="reader-amount">{label}投入 <input type="text" inputMode="numeric" disabled={!editable} value={draft.points}
           onChange={event => setDraft({ ...draft, points: event.target.value })} /> 点</label>}
       </>}
+      {outlineOnly && <p className="reader-note">请在提纲下写下内容，可以删去用不到的标题。</p>}
       {invalid && <p role="alert">投入须为有效正整数</p>}
       <ReaderPrice quote={quote} invalid={invalid} />
       {failure && <p role="alert">{failure}</p>}

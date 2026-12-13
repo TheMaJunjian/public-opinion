@@ -123,7 +123,9 @@ function Topic({ id }: { id: string }) {
           </div>
           {hasFilters && <div className="reader-filters" role="group" aria-label="筛选本版原文的全部回应">
             {discussionFilters.map(key =>
-              <button key={key} type="button" aria-pressed={key === activeFilter} onClick={() => chooseFilter(key)}>{filterLabels[key]}</button>)}
+              <button key={key} type="button" aria-label={filterLabels[key]} aria-pressed={key === activeFilter} onClick={() => chooseFilter(key)}>
+                {key === 'recap' ? <><span className="reader-recap-author">发起人</span>小结</> : filterLabels[key]}
+              </button>)}
           </div>}
           {switching && loading && <p className="reader-note reader-empty" role="status">正在查找{filterLabels[filter]}…</p>}
           {!switching && !visible.length && <p className="reader-note reader-empty">{page.nextCursor ? '本页没有可展示的回应，可继续加载。'

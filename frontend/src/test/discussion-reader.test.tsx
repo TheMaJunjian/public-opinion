@@ -292,6 +292,31 @@ it.each([true, false])('asks before replacing an account draft after sign-in (us
   expect(screen.getByLabelText('正文')).toHaveValue('');
 });
 
+it('offers the author an optional recap outline without overwriting a draft or publishing empty headings', async () => {
+  auth.user = owner; budget(20); mount();
+  fireEvent.click(await screen.findByRole('button', { name: '写小结' }));
+  await screen.findByText('发布需 20 点');
+  const input = screen.getByLabelText('正文') as HTMLTextAreaElement;
+  expect(input.value).toBe('');
+  fireEvent.click(button('插入小结提纲'));
+  expect(input.value).toBe('【已有共识】\n\n\n【仍有分歧】\n\n\n【下一步】\n');
+  expect(button('预览小结')).toBeDisabled();
+  fireEvent.click(button('支持'));
+  expect(button('预览表态')).toBeDisabled();
+  fireEvent.click(button('写小结'));
+  const content = input.value.replace('【下一步】\n', '【下一步】\n试行四周，月底复盘。');
+  fireEvent.change(input, { target: { value: content } });
+  expect(screen.queryByText('插入小结提纲')).toBeNull();
+  fireEvent.click(button('预览小结'));
+  expect(api.createMessage).not.toHaveBeenCalled();
+  fireEvent.click(button('确认发布 · 20 点'));
+  expect(await screen.findByText('发起人小结已发布。')).toBeVisible();
+  expect(api.createMessage).toHaveBeenCalledWith('root', expect.objectContaining({ content }));
+  expect(api.createRelation).toHaveBeenCalledWith('root', expect.objectContaining({
+    relationType: 'REPLY', payload: { discussionNote: 'recap' }, sourceMessageId: 'new-message',
+  }));
+});
+
 it('can take a position without text and prices the optional reason independently', async () => {
   auth.user = owner; budget(2); mount();
   fireEvent.click(await screen.findByRole('button', { name: '反对' }));

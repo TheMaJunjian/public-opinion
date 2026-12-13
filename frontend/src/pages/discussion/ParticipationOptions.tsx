@@ -51,3 +51,23 @@ export function VotePreview({ stance, action, points }: {
     {mine && `你的累计投入将变为支持 ${mine.pro + (agree ? points : 0)} 点、反对 ${mine.con + (agree ? 0 : points)} 点。`}
     {stance?.status === 'settled' ? '这次表态会开启新一轮，结算时会撤回上轮分配并重新计算。' : '实际点数以发布时的记录为准。'}</p>;
 }
+
+/** A second, independently published reply has its own link and fee. Never
+ * switch the public content in response to a balance change alone. */
+export function ReasonChoice({ action, points, alone, rules, available, omitted, disabled, change }: {
+  action: Participation; points: number; alone: number; rules: PriceRules; available?: number | null;
+  omitted: boolean; disabled: boolean; change: (omit: boolean) => void;
+}) {
+  const description = useId();
+  const together = participationCost(action, true, points, rules).total;
+  const reply = participationCost('reply', true, 1, rules).total;
+  const separate = alone + reply;
+  if (!Number.isSafeInteger(separate) || !Number.isSafeInteger(together)) return null;
+  if (!omitted && (available == null || available < alone || available >= together)) return null;
+  return <div className="reader-reason-choice reader-note">
+    <button type="button" disabled={disabled} aria-describedby={description} onClick={() => change(!omitted)}>
+      {omitted ? `预览附理由 · ${together} 点` : `预览只表态 · ${alone} 点`}
+    </button>
+    <p id={description}>若以后把理由作为普通回复另发，按当前规则再需 {reply} 点，两次共 {separate} 点。一起发共 {together} 点。</p>
+  </div>;
+}

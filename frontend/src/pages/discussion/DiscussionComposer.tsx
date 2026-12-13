@@ -7,7 +7,7 @@ import GuestEntry from './GuestEntry';
 import { useParticipationQuote } from './useParticipationQuote';
 import { discussionSignInPath } from '../../utils/discussionRoutes';
 import { actionNames, isVote, publicText, publishDraft, reasonCost, type Draft } from './participation';
-import { ParticipationOptions, VotePreview } from './ParticipationOptions';
+import { ParticipationOptions, ReasonChoice, VotePreview } from './ParticipationOptions';
 import { useResumePanel } from './useResumePanel';
 import { draftKey, readDraft, restoreDraft, startReminder, stopReminder, storeDraft, useDraftReminder, useDraftSubmission } from './draftStorage';
 
@@ -199,7 +199,7 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
         {target && <p>回应 {target.author.username} 的原文 · 第 {target.revision} 版</p>}
         {text && <blockquote>{text}</blockquote>}
         {vote && <VotePreview stance={stance} action={action} points={points} />}
-        {keepReason && <p className="reader-correction">本次只表态，理由不会发布。以后可作为普通回复另行发布并计费。</p>}
+        {keepReason && <p role="status" className="reader-correction">本次只表态，理由不会发布。文字留作本标签页的回复草稿。</p>}
       </div> : <>
         <p className="reader-note">{note}
           {vote && stance?.mine && '再次表态会追加投入，原有投入不会撤销。'}
@@ -235,6 +235,10 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
         <button type="button" onClick={readWhileWaiting}>{reminder ? '改为提醒这份草稿' : '先去读讨论'}</button>
         <span>{reminder ? '上一份仍保留在首页。' : '点数够了，在本标签页提醒你。'}</span>
       </div>}
+      {preview && rules && alone != null && ready && content.trim() && !storageError &&
+        <ReasonChoice action={action} points={points} alone={alone} rules={rules} available={quote.available}
+          omitted={keepReason} disabled={sending}
+          change={omitReason => { setDraft({ ...draft, omitReason }); setFailure(''); setPreviousQuote(undefined); }} />}
       {vote && editable && !storageError && !invalid && !!missing &&
         <Link className="reader-try" to="/discussion?example=1" state={{ fromDraft: true }}>用模拟点数试一试</Link>}
       {failure && <p role="alert">{failure}</p>}

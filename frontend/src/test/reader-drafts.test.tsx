@@ -425,3 +425,57 @@ it('does not promise a waiting time without a verified starting balance', async 
   expect(screen.queryByText(/新账号.*秒/)).toBeNull();
   expect(screen.getByRole('link', { name: '直接注册' })).toBeVisible();
 });
+
+it.each([
+  ['支持', 1, 1, true, 2, 20, 20, 22],
+  ['反对', 6, 3, false, 9, 13, 8, 17],
+] as const)('previews an affordable %s alone, discloses both totals, and never sends a skipped reason',
+async (action, stake, protocolFee, review, alone, together, reply, separate) => {
+  api.getCurrentRules.mockResolvedValue({ version: 3, parameters: { ...DEFAULT_RULES, protocolFee,
+    moderation: { ...DEFAULT_RULES.moderation, enabled: review } } });
+  balance(alone); mount();
+  fireEvent.click(await screen.findByRole('button', { name: action }));
+  fireEvent.change(screen.getByLabelText('理由（可选）'), { target: { value: '这份理由先保留' } });
+  fireEvent.change(screen.getByLabelText(action + '投入 点'), { target: { value: String(stake) } });
+  await screen.findByText('发布需 ' + together + ' 点');
+  click('预览表态');
+  expect(button('确认发布 · ' + together + ' 点')).toBeDisabled();
+  expect(screen.getByText('这份理由先保留')).toBeVisible();
+  expect(screen.getByText(new RegExp('普通回复.*再需 ' + reply + ' 点.*两次共 ' + separate + ' 点.*一起发共 ' + together + ' 点'))).toBeVisible();
+  click('预览只表态 · ' + alone + ' 点');
+  expect(screen.queryByText('这份理由先保留')).toBeNull();
+  expect(screen.getByText(/本次只表态，理由不会发布/)).toBeVisible();
+  expect(button('确认发布 · ' + alone + ' 点')).toBeEnabled();
+  click('预览附理由 · ' + together + ' 点');
+  expect(screen.getByText('这份理由先保留')).toBeVisible();
+  click('预览只表态 · ' + alone + ' 点');
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+  click('确认发布 · ' + alone + ' 点');
+  await screen.findByText(/已公开发布/);
+  expect(api.createMessage).not.toHaveBeenCalled();
+  expect(api.createRelation).toHaveBeenCalledExactlyOnceWith('root', {
+    relationType: action === '支持' ? 'AGREE' : 'DISAGREE', expectedRuleVersion: 3, wager: stake, targetRefs: expect.any(Array),
+  });
+  await goHome();
+  click('我的草稿 1');
+  const shelf = within(screen.getByRole('region', { name: '本标签页的草稿' }));
+  expect(shelf.getByText('这份理由先保留')).toBeVisible();
+  fireEvent.click(shelf.getByRole('link', { name: '继续编辑回复' }));
+  expect(await screen.findByLabelText('正文')).toHaveValue('这份理由先保留');
+  expect(button('回复')).toHaveAttribute('aria-pressed', 'true');
+  await screen.findByText('发布需 ' + reply + ' 点');
+  expect(api.createRelation).toHaveBeenCalledTimes(1);
+});
+
+it('does not steer a normal reply into voting or advertise immediate payment without the required points', async () => {
+  balance(0); mount(); await prepareReply();
+  expect(screen.queryByRole('button', { name: /预览只表态/ })).toBeNull();
+  click('支持'); click('预览表态');
+  expect(screen.queryByRole('button', { name: /预览只表态/ })).toBeNull();
+  balance(2);
+  expect(button('预览只表态 · 2 点')).toBeEnabled();
+  balance(20);
+  expect(screen.queryByRole('button', { name: /预览只表态/ })).toBeNull();
+  expect(button('确认发布 · 20 点')).toBeEnabled();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});

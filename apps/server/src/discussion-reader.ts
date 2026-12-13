@@ -1,5 +1,5 @@
 import { referenceKey, type DiscussionBalance, type DiscussionLink, type DiscussionPage, type DiscussionParent,
-  type DiscussionResponse, type FeedPage, type Reference, type Round } from '@gonglun/core';
+  type DiscussionResponse, type FeedPage, type FeedPreview, type Reference, type Round } from '@gonglun/core';
 import { z } from 'zod';
 import { DomainError, type Store } from './db.js';
 import { primaryRelationSql, isReviewDiscussionSql } from './display-dependencies.js';
@@ -50,7 +50,7 @@ function edgeSql(direction: 'source' | 'target') {
     AND COALESCE(a.dst #> '{context,version,corrections}','[]'::jsonb)='[]'::jsonb`;
 }
 
-async function parentsFor(store: Store, viewer: string | undefined, ids: string[]) {
+async function parentsFor(store: Store, viewer: string | undefined, ids: string[], suppressed?: Set<string>) {
   const result = new Map<string, DiscussionParent>();
   if (!ids.length) return result;
   // Choose the first authored link deterministically. Never infer a parent
@@ -58,17 +58,48 @@ async function parentsFor(store: Store, viewer: string | undefined, ids: string[
   const links = await store.db.prepare(`SELECT DISTINCT ON (source) * FROM (${edgeSql('source')}) links
     ORDER BY source,sequence,id`).all<Edge>(ids);
   if (!links.length) return result;
-  const { previews, blocked } = await visiblePreviews(store, viewer, links.map(link => link.target), links.map(link => link.id));
+  const { previews, blocked, hidden } = await visiblePreviews(store, viewer, links.map(link => link.target), links.map(link => link.id));
   for (const link of links) {
+    if (hidden.has(link.target) && !blocked.has(link.id)) suppressed?.add(link.source);
     const message = previews.get(link.target);
     if (message && !blocked.has(link.id)) result.set(link.source, { message, relation: link.relation });
   }
   return result;
 }
 
+/** One batch over indexed contract keys, without loading voters or full round receipts. */
+async function feedStances(store: Store, messages: FeedPreview[]) {
+  const addresses = new Map(messages.map(row => [row.id, referenceKey({ messageId: row.id, revision: row.revision })]));
+  const totals = new Map<string, NonNullable<FeedPreview['stance']>>();
+  if (!addresses.size) return totals;
+  const summaries = await store.db.prepare(`SELECT s.id, r.body->>'status' AS status,r.body->>'result' AS result,
+    r.body->>'pro' AS pro,r.body->>'con' AS con, counts.supporters,counts.opponents
+    FROM unnest($1::text[], $2::text[]) AS s(id, key)
+    JOIN LATERAL (SELECT body::jsonb AS body FROM rounds WHERE "targetKey"=s.key
+      AND COALESCE(body::jsonb->>'settlementType','TRUTH')='TRUTH' ORDER BY position DESC LIMIT 1) r ON true
+    JOIN LATERAL (SELECT count(DISTINCT "userId") FILTER (WHERE side='pro') AS supporters,
+      count(DISTINCT "userId") FILTER (WHERE side='con') AS opponents FROM bets WHERE "targetKey"=s.key) counts ON true`)
+    .all([...addresses.keys()], [...addresses.values()]);
+  for (const row of summaries) totals.set(row.id, {
+    status: row.status, result: row.result, pro: { people: Number(row.supporters), points: Number(row.pro) },
+    con: { people: Number(row.opponents), points: Number(row.con) },
+  });
+  return totals;
+}
+
 export async function withDiscussionParents(store: Store, viewer: string | undefined, page: FeedPage): Promise<FeedPage> {
-  const parents = await parentsFor(store, viewer, page.items.map(item => item.id));
-  return { ...page, items: page.items.map(item => parents.has(item.id) ? { ...item, inReplyTo: parents.get(item.id) } : item) };
+  const suppressed = new Set<string>();
+  const parents = await parentsFor(store, viewer, page.items.map(item => item.id), suppressed);
+  const items = page.items.filter(item => !suppressed.has(item.id));
+  const stances = await feedStances(store, items.map(item => parents.get(item.id)?.message ?? item));
+  function annotated<T extends FeedPreview>(message: T) {
+    const stance = stances.get(message.id);
+    return stance ? { ...message, stance } : message;
+  }
+  return { ...page, items: items.map(item => {
+    const parent = parents.get(item.id);
+    return parent ? { ...item, inReplyTo: { ...parent, message: annotated(parent.message) } } : annotated(item);
+  }) };
 }
 
 async function replies(store: Store, viewer: string | undefined, subject: string, revision: number, limit: number, token?: string) {
@@ -133,7 +164,7 @@ async function valueKeys(store: Store, target: Reference) {
 
 export async function readDiscussion(store: Store, viewer: string | undefined, query: z.infer<typeof discussionQuery>): Promise<DiscussionPage> {
   const { id, limit, cursor } = query;
-  const { previews } = await visiblePreviews(store, viewer, [id]);
+  const { previews } = await visiblePreviews(store, viewer, [id], [], 'direct');
   const preview = previews.get(id);
   const readable = preview && feedContent(await store.message(id));
   if (!preview || !readable) throw new DomainError('这条内容暂时无法在讨论页查看', 404);

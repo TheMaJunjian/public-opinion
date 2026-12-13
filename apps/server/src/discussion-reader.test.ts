@@ -107,7 +107,7 @@ it('lets a visitor read just public messages, navigate a thread and page through
 });
 
 it('counts an account once per side and overall, keeps value separate and excludes fragment investments', async () => {
-  const { member, read } = await meeting();
+  const { app, member, read } = await meeting();
   const alice = await member('alice'), bob = await member('bob'), carol = await member('carol');
   const parent = await alice.say('我们应该试行这项安排。');
   await bob.vote(parent, 3); await bob.vote(parent, 2);
@@ -117,6 +117,8 @@ it('counts an account once per side and overall, keeps value separate and exclud
   expect(stance).toMatchObject({ status: 'open', result: null, people: 3, pro: { people: 2, points: 10 }, con: { people: 1, points: 15 } });
   expect(stance?.pro.contributors).toContainEqual({ username: 'bob', points: 5 });
   expect(value).toMatchObject({ pro: { people: 1, points: 1 }, con: { people: 0, points: 0 } });
+  const home = await request(app).get('/api/ui/public-feed').expect(200);
+  expect(home.body.items[0].stance).toEqual({ status: 'open', result: null, pro: { people: 2, points: 10 }, con: { people: 1, points: 15 } });
   await bob.vote(parent, -1);
   expect((await read(parent)).stance).toMatchObject({ people: 3, pro: { people: 2, points: 10 }, con: { people: 2, points: 16 } });
 });
@@ -134,10 +136,18 @@ it('does not let a third party reparent a message, impersonate the author or rev
   const hidden = await alice.agent.get('/api/ui/discussion').query({ id: parent }).expect(200);
   expect(hidden.body.responses).toEqual([]);
   expect((await read(parent)).responses).toHaveLength(1);
+  await bob.hide(parent);
+  const personalized = await bob.agent.get('/api/ui/feed').expect(200);
+  expect(personalized.text).not.toContain(parent);
+  expect(personalized.text).not.toContain(response);
+  expect(personalized.text).toContain(other);
+  const direct = await bob.agent.get('/api/ui/discussion').query({ id: parent }).expect(200);
+  expect(direct.body.message.id).toBe(parent);
   await store.transaction(async () => {
     await store.db.prepare("UPDATE moderation_cases SET status='rejected' WHERE \"messageId\"=$1").run(parent);
   });
   await request(app).get('/api/ui/discussion').query({ id: parent }).expect(404);
+  await bob.agent.get('/api/ui/discussion').query({ id: parent }).expect(404);
   expect((await read(response)).inReplyTo).toBeUndefined();
   for (const client of [request(app), alice.agent]) {
     const home = await client.get('/api/ui/public-feed').expect(200);

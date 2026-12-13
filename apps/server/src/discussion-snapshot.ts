@@ -8,6 +8,7 @@ import { assertMessageReadable, inaccessibleMessages, sanitizeModeration } from 
 import { recommendedClassificationPath } from './recommended-memberships.js';
 import { publicReviewDecisions } from './review-decision-views.js';
 import { hasModerationTables } from './moderation-schema.js';
+import { feedContent } from './feed-index.js';
 
 const id = z.string().min(1).max(100);
 const querySchema = z.object({ focusId: id, classificationId: id.nullable().optional(), cursor: z.string().max(1000).optional(),
@@ -215,7 +216,7 @@ async function readDiscussion(store: Store, query: Omit<z.infer<typeof querySche
   const nextCursor = rows.length > PAGE_SIZE && last ? Buffer.from(JSON.stringify({ key, through: cursor.through, sequence: last.sequence, id: last.id })).toString('base64url') : null;
   return { regionId, sequence, scope: { messageId: null, title: '当前讨论' }, messages: views, relations: views.filter(isRelationView), users,
     stakes: await stakesFor(store, ids, users), tagCounts: await tagCountsFor(store, ids), attentionUsers: await attentionUsers(store, ids),
-    discussion: { focusId: focus.id, pageIds: page.map(message => message.id), nextCursor,
+    discussion: { focusId: focus.id, pageIds: page.map(message => message.id), nextCursor, readerAvailable: !!feedContent(focus),
       recommendedPath: await recommendedClassificationPath(store, focus.id, userId),
       expandedIds: [...requested].filter(([id,level])=>level === body && records.has(id)).map(([id])=>id),
       cursor: Buffer.from(JSON.stringify(cursor)).toString('base64url'), memberCounts } };

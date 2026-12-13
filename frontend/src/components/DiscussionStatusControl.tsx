@@ -49,6 +49,7 @@ export default function DiscussionStatusControl({ state, navigation, onLoadMore,
         <strong>{state ? state.classificationId === 'root' ? '根目录' : '当前讨论' : '完整工作台'}</strong>
         {state ? <>
           <span role="status">已加载 {state.loadedCount} 条关联消息{state.loading ? '，正在更新…' : ''}</span>
+          {onOpenReader && !state.classificationId && <span>这里统计分页加载的关联消息。随原文载入的表态和批注不占分页名额，阅读页会把附带的理由列为回应。</span>}
           {scopeNotice && <span>{scopeNotice}</span>}
           <span>筛选与对比作用于已加载的消息</span>
           {state.error && <div role="alert">{state.error}</div>}

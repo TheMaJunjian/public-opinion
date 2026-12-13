@@ -7,6 +7,7 @@ import { mergeDiscussionSnapshots } from './mergeDiscussionSnapshots';
 
 export interface DiscussionPageState {
   focusId: string; classificationId: string | null; loadedCount: number; hasMore: boolean;
+  readerAvailable?: boolean;
   recommendedPath?: NonNullable<WorkbenchSnapshot['discussion']>['recommendedPath'];
   expanded: boolean; loading: boolean; loadingMore: boolean; error?: string; restricted?: boolean;
 }
@@ -33,6 +34,7 @@ export function createDiscussionClient(initialFocus: string, options: {
     ...(scope.viewMode==='list'&&{includeReviewVotes:true}),
     extraIds: [...new Set([...scope.extraIds ?? [], ...scope.pinnedIds ?? []])].sort(), recordIds: [...new Set(scope.recordIds ?? [])].sort(), trace: scope.trace });
   const report = (loading: boolean, error?: string, restricted?: boolean) => options.status({ focusId,
+    readerAvailable: snapshot?.discussion?.readerAvailable,
     recommendedPath: snapshot?.discussion?.recommendedPath,
     classificationId: queryFor(activeScope).classificationId
       ?? (['CLASSIFY','SUMMARY','MERGE','ARRANGE'].includes(snapshot?.messages.find(message => message.id === focusId)?.relationType ?? '') ? focusId : null),

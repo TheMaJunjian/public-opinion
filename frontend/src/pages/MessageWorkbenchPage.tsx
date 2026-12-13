@@ -3844,7 +3844,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                 history={browsingHistory}
                 scopeHeader={!containerPreview && !comparisonReviewed ? classificationHeader : undefined}
                 discussionStatus={!isPreloaded && <DiscussionStatusControl state={discussionPage}
-                  onOpenReader={discussionPage && !discussionPage.error && !discussionPage.loading
+                  onOpenReader={discussionPage?.readerAvailable && !discussionPage.restricted && !discussionPage.error && !discussionPage.loading
                     ? () => navigate(discussionPath(discussionPage.focusId)) : undefined}
                   onLoadMore={!containerPreview && !comparisonReviewed && !recordCategory && !comparisonMode && headerMessageId
                     && headerMessageId === (discussionPage?.classificationId ?? discussionPage?.focusId) ? handleLoadMoreDiscussion : undefined}

@@ -10,6 +10,11 @@ export interface FeedPreview {
   createdAt: string;
   updatedAt: string;
   hasCorrections: boolean;
+  /** Whole-message participation only. Value and fragments have separate contracts. */
+  stance?: Pick<DiscussionBalance, 'status' | 'result'> & {
+    pro: Pick<DiscussionSide, 'people' | 'points'>;
+    con: Pick<DiscussionSide, 'people' | 'points'>;
+  };
 }
 export interface FeedItem extends FeedPreview {
   version?: string;

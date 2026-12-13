@@ -36,6 +36,16 @@ async function page(who: Awaited<ReturnType<typeof actor>>, query: object): Prom
   return response.body;
 }
 
+it('offers a reader for authored content but not a bare workbench relation', async () => {
+  const app = await createTestApp(), who = await actor(app);
+  const [subject, source] = await seed(app, who.session.user.id, [[body('原文')], [body('回应')]]);
+  const [reply] = await seed(app, who.session.user.id, [[relation('reply', {
+    source: [{ messageId: source!.id }], target: [{ messageId: subject!.id }],
+  })]]);
+  expect((await page(who, { focusId: subject!.id })).discussion?.readerAvailable).toBe(true);
+  expect((await page(who, { focusId: reply!.id })).discussion?.readerAvailable).toBe(false);
+});
+
 it('pages root messages after leaving a category without reopening its members', async () => {
   const app = await createTestApp(), who = await actor(app);
   const [category, child] = await seed(app, who.session.user.id, [[body('退出的分类'), relation('classify', {})], [body('分类内正文')]]);

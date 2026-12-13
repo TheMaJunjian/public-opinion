@@ -34,7 +34,7 @@ function preview(entry: Entry): FeedPreview {
   return { id: entry.id, revision: entry.revision, excerpt: entry.excerpt, kind: entry.kind, author: entry.author,
     createdAt: entry.createdAt, updatedAt: entry.updatedAt, hasCorrections: entry.hasCorrections };
 }
-async function signals(store: Store, userId: string | undefined, rows: Entry[], edges: string[] = []): Promise<Signals> {
+async function signals(store: Store, userId: string | undefined, rows: Entry[], edges: string[] = [], purpose: 'feed' | 'preview' | 'direct' = 'feed'): Promise<Signals> {
   const ancestors = await recommendedAncestors(store, rows.map(row => row.id));
   const ids = [...new Set([...rows.flatMap(row => [row.id, row.groupId, ...ancestors.get(row.id) ?? []]), ...edges])];
   const result: Signals = { followed: new Set(), related: new Set(), hidden: new Set(), read: new Set(), ancestors };
@@ -53,8 +53,12 @@ async function signals(store: Store, userId: string | undefined, rows: Entry[], 
     const decision = [row.id, ...ancestors.get(row.id) ?? [], row.groupId].find(id => following.has(id));
     if (decision && following.get(decision)) result.followed.add(row.id);
   }
-  const hidden = await store.db.prepare('SELECT "messageId" FROM feed_hidden WHERE "userId"=$1 AND "messageId"=ANY($2::text[])').all(userId, ids);
-  for (const row of hidden) result.hidden.add(String(row.messageId));
+  // "减少此讨论" affects discovery, not an explicit visit to the original.
+  // Blocking, review decisions and all access checks still apply.
+  if (purpose !== 'direct') {
+    const hidden = await store.db.prepare('SELECT "messageId" FROM feed_hidden WHERE "userId"=$1 AND "messageId"=ANY($2::text[])').all(userId, ids);
+    for (const row of hidden) result.hidden.add(String(row.messageId));
+  }
   if ((await store.rules()).moderation?.enabled) {
     const rejected = await store.db.prepare(`SELECT target.id FROM unnest($2::text[]) AS target(id)
       JOIN LATERAL (SELECT id,round FROM moderation_cases WHERE "messageId"=target.id ORDER BY revision DESC LIMIT 1) c ON TRUE
@@ -62,6 +66,7 @@ async function signals(store: Store, userId: string | undefined, rows: Entry[], 
       WHERE v.verdict='reject'`).all<{ id: string }>(userId, ids);
     for (const row of rejected) result.hidden.add(row.id);
   }
+  if (purpose !== 'feed') return result;
   const reading = await store.db.prepare(`SELECT "messageId",body FROM reading_marks
     WHERE "userId"=$1 AND "messageId"=ANY($2::text[]) AND scope='message'`).all(userId, ids);
   const byId = new Map(rows.map(row => [row.id, row]));
@@ -80,13 +85,14 @@ const follows = (row: Entry, state: Signals) => state.followed.has(row.id);
 const relevant = (row: Entry, state: Signals) => state.related.has(row.id) || state.related.has(row.groupId);
 const excluded = (row: Entry, state: Signals) => [row.id, row.groupId, ...state.ancestors.get(row.id) ?? []].some(id => state.hidden.has(id));
 /** Recheck all edges and their endpoints before attaching a preview to another card. */
-export async function visiblePreviews(store: Store, userId: string | undefined, ids: string[], edges: string[] = []) {
+export async function visiblePreviews(store: Store, userId: string | undefined, ids: string[], edges: string[] = [],
+  purpose: 'preview' | 'direct' = 'preview') {
   const rows = await loadEntries(store, [...new Set(ids)]);
-  const state = await signals(store, userId, rows, edges);
+  const state = await signals(store, userId, rows, edges, purpose);
   const blocked = await inaccessibleMessages(store, [...new Set([...ids, ...edges])], userId);
   for (const id of state.hidden) blocked.add(id);
   const previews = new Map(rows.filter(row => !blocked.has(row.id) && !excluded(row, state)).map(row => [row.id, preview(row)]));
-  return { previews, blocked };
+  return { previews, blocked, hidden: state.hidden };
 }
 const reasons = (row: Entry, state: Signals, mode: FeedMode): string[] => mode === 'latest' ? ['按发布时间和更新顺序展示']
   : [follows(row, state) ? '你关注的消息或分类' : relevant(row, state) ? '与你的参与有关' : '近期讨论，发现新的内容'];

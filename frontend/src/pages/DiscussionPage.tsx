@@ -159,6 +159,7 @@ export default function DiscussionPage() {
         ← {state?.fromDraft ? '返回草稿' : state?.fromDiscussion ? '返回上一条' : '返回讨论列表'}</button> : <Link to="/">← 讨论首页</Link>}
       {id && <Link to="/discussion?new=1" state={{ fromDiscussion: true }}>＋ 发起讨论</Link>}
     </nav>
+    {user && !loading && <DraftReminder key={user.id} owner={user.id} />}
     {loading ? <p role="status">正在确认会话…</p> : id ? <Topic key={JSON.stringify([user?.id, id])} id={id} />
       : params.get('example') === '1' ? <Suspense fallback={<p role="status">正在打开互动示例…</p>}><ExampleDiscussion /></Suspense>
       : params.get('new') === '1' ? <div className="reader-card discussion-new">
@@ -166,6 +167,5 @@ export default function DiscussionPage() {
         <p className="reader-note">在这里公开提出问题或建议，参与者可以逐条回应、引用和表态。</p>
         <DiscussionComposer key={user?.id ?? 'guest'} onSent={created} />
       </div> : <div className="reader-card"><h1>缺少讨论地址</h1><Link to="/">查看公开讨论</Link></div>}
-    {user && !loading && <DraftReminder key={user.id} owner={user.id} />}
   </section>;
 }

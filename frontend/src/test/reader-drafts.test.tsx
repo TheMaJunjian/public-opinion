@@ -479,3 +479,26 @@ it('does not steer a normal reply into voting or advertise immediate payment wit
   expect(button('确认发布 · 20 点')).toBeEnabled();
   expect(api.withDiscussionBatch).not.toHaveBeenCalled();
 });
+
+it('leaves room for both the ready draft and the wrapped feed update when jumping to changes', async () => {
+  balance(0); mount();
+  await prepareReply();
+  click('先去读讨论');
+  await screen.findByRole('link', { name: '原文 one' });
+  balance(20);
+  api.getFeed.mockResolvedValueOnce({ mode: 'recommended', items: [item('two'), item('one')], nextCursor: null });
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  const jump = await screen.findByRole('button', { name: '查看前列变化' });
+  const stack = reminder().closest('.feed-live-stack')!;
+  expect(stack).toContainElement(jump);
+  expect(reminder()).toHaveAttribute('data-ready', 'true');
+  const list = document.querySelector('.feed-list')!;
+  let scroll = 700;
+  vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scroll);
+  vi.spyOn(window, 'scrollTo').mockImplementation(((options: ScrollToOptions) => { scroll = options.top ?? 0; }) as typeof window.scrollTo);
+  vi.spyOn(list, 'getBoundingClientRect').mockImplementation(() => ({ top: 520 - scroll } as DOMRect));
+  vi.spyOn(stack, 'getBoundingClientRect').mockReturnValue({ height: 168 } as DOMRect);
+  fireEvent.click(jump);
+  expect(list.getBoundingClientRect().top).toBeGreaterThan(176);
+  expect(list.getBoundingClientRect().top).toBeLessThan(215);
+});

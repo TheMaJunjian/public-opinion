@@ -289,7 +289,8 @@ export default function FeedPage({ guest = false, owner }: { guest?: boolean; ow
     const notice = root.current?.querySelector('.feed-live-notice');
     if (!list || !notice) return;
     // Leave room for the sticky inset and a gap, including when the notice wraps.
-    const space = notice.getBoundingClientRect().height + 8 + 16;
+    const stack = root.current?.querySelector('.feed-live-stack');
+    const space = (stack?.getBoundingClientRect().height || notice.getBoundingClientRect().height) + 8 + 16;
     const top = window.scrollY + list.getBoundingClientRect().top - space;
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
     window.scrollTo({ top: Math.max(0, top), behavior: reducedMotion ? 'instant' : 'smooth' });
@@ -349,9 +350,12 @@ export default function FeedPage({ guest = false, owner }: { guest?: boolean; ow
     </details>}
     {mode === 'following' && <ReducedDiscussions key={reducedVersion} saving={saving !== null}
       restore={item => hide(item, true, true)} />}
-    {changes && <div className="feed-notice feed-live-notice" role="status">{changes}
-      <button type="button" onClick={showChanges}>查看前列变化</button>
-      <button type="button" onClick={() => { setChanges(''); setMovements({}); }}>收起提示</button></div>}
+    <div className="feed-live-stack">
+      {owner && <DraftReminder key={owner} owner={owner} feed />}
+      {changes && <div className="feed-notice feed-live-notice" role="status">{changes}
+        <button type="button" onClick={showChanges}>查看前列变化</button>
+        <button type="button" onClick={() => { setChanges(''); setMovements({}); }}>收起提示</button></div>}
+    </div>
     {hidden && <div className="feed-notice" role="status">已减少此讨论的展示。<button type="button" disabled={saving !== null} onClick={() => void hide(hidden, true)}>撤销</button></div>}
     {fallback && <p className="feed-notice" role="status">推荐暂未准备好，先为你展示最新讨论。</p>}
     {feedbackError && <p className="feed-error" role="alert">{feedbackError}</p>}
@@ -381,6 +385,5 @@ export default function FeedPage({ guest = false, owner }: { guest?: boolean; ow
       <Link to="/discussion?new=1" state={{ fromFeed: true }}>写下第一个问题</Link></div>}
     {!loading && !error && cursor && <button type="button" className="feed-more" disabled={updating || saving !== null} onClick={() => void load(cursor)}>加载更多</button>}
     {!loading && !error && items.length > 0 && !cursor && <p className="feed-end">{mode === 'latest' ? '已看到这次浏览的最新内容' : '已看完这批讨论'} · <button type="button" onClick={refresh}>刷新看看</button></p>}
-    {owner && <DraftReminder key={'reminder:' + owner} owner={owner} feed />}
   </section>;
 }

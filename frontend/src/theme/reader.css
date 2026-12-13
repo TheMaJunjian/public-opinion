@@ -37,19 +37,28 @@
 .reader-reason-choice button { min-height: 40px; font-weight: 600; color: var(--fragment-accent); }
 .reader-reason-choice button:hover { text-decoration: underline; text-underline-offset: 4px; }
 .reader-reminder {
-  position: sticky; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 3;
-  box-sizing: border-box; width: min(100%, 460px); display: grid; grid-template-columns: minmax(0, 1fr) auto 36px;
-  align-items: center; gap: 8px; margin: 18px auto 0; padding: 10px 6px 10px 16px; font-size: 13px;
-  background: var(--surface-card); border: var(--rule); border-radius: 12px; box-shadow: 0 3px 18px #0002;
+  box-sizing: border-box; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto 36px;
+  align-items: center; gap: 6px; padding: 6px 4px 6px 14px; font-size: 13px;
+  background: var(--surface-card); border: var(--rule); border-radius: 10px;
 }
+.reader-reminder > div { display: flex; gap: 1px 14px; flex-wrap: wrap; align-items: center; line-height: 1.55; }
+.discussion-page > .reader-reminder { margin-bottom: 14px; }
+.discussion-page > .reader-reminder[data-ready=true] { position: sticky; top: 8px; z-index: 3; }
+.discussion-page:has(> .reader-reminder[data-ready=true]) .discussion-aside { top: 84px; }
 .reader-reminder strong { font-weight: 600; }
 .reader-reminder p { font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.reader-reminder progress { display: block; margin-top: 4px; width: min(100%, 210px); height: 3px; border: none; accent-color: var(--fragment-accent); }
+.reader-reminder progress { display: block; width: min(100%, 180px); height: 3px; border: none; accent-color: var(--fragment-accent); }
+.reader-reminder[data-ready=true] { box-shadow: 0 3px 15px #0001; border-color: var(--positive); }
 .reader-reminder[data-ready=true] strong { color: var(--positive); }
 .reader-reminder[data-ready=true] progress { accent-color: var(--positive); }
-.reader .reader-reminder a { padding: 9px 14px; border-radius: 7px; background: var(--text-primary); color: var(--surface-card); font-weight: 550; }
+.reader .reader-reminder a { padding: 8px 10px; border-radius: 7px; color: var(--fragment-accent); font-weight: 550; }
+.reader .reader-reminder[data-ready=true] a { background: var(--text-primary); color: var(--surface-card); }
 .reader .reader-reminder button { color: var(--text-secondary); font-size: 21px; min-height: 42px; }
-.reader:has(.reader-reminder) :focus-visible { scroll-margin-bottom: 108px; }
+.reader:has(.reader-reminder[data-ready=true]) :focus-visible { scroll-margin-top: 96px; }
+@media (max-width: 660px) {
+  .reader-reminder > div { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .reader-reminder progress { margin-top: 2px; }
+}
 .reader-alert > a { margin-left: 18px; }
 .reader-success, .reader-correction { background: var(--soft); padding: 12px 16px; border-radius: 8px; font-size: 14px; margin: 12px 0; }
 .reader-success { color: var(--positive); }

@@ -11,7 +11,7 @@ import { executeBatch, executeCommand, previewBatch } from './ui-commands.js';
 import { sendSnapshot } from './snapshot-response.js';
 import { windowSnapshot } from './window-snapshot.js';
 import { discussionSnapshot } from './discussion-snapshot.js';
-import { feedPage, feedQuerySchema, feedRefreshSchema, feedHiddenSchema, feedResponse, hideFeedMessage, latestPage } from './feed.js';
+import { feedPage, feedQuerySchema, feedRefreshSchema, feedHiddenSchema, feedResponse, hideFeedMessage, latestPage, reducedPage } from './feed.js';
 import { discussionQuery, publicFeedQuery, readDiscussion, withDiscussionParents } from './discussion-reader.js';
 import { measureQueries } from './query-timing.js';
 import {bodyVersionSchema} from './reference-schema.js';
@@ -64,6 +64,10 @@ export function createUiRouter(store: Store, publish: () => Promise<void>) {
     // A bounded read body avoids putting hundreds of retained IDs into a URL.
     router.post('/feed/refresh',(req,res,next)=>{
         void store.read(()=>respondFeed(req,res,feedRefreshSchema.parse(req.body))).catch(next);
+    });
+    get('/feed/hidden',async(req,res)=>{
+        const session=await requireSession(store,req);
+        res.set('Cache-Control','private, no-store').json(await reducedPage(store,session.user.id,publicFeedQuery.parse(req.query)));
     });
     router.post('/feed/hidden',async(req,res,next)=>{
         try {

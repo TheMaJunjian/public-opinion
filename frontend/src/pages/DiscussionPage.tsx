@@ -107,7 +107,7 @@ function Topic({ id }: { id: string }) {
           <span className="reader-recap-content">{recap.excerpt}</span>
           <span>查看小结与回应 →</span>
         </Link>}
-        <DiscussionFollow key={message.revision} target={message} state={page.followState} refresh={() => void load()}>
+        <DiscussionFollow key={message.revision} target={message} state={page.followState} reduction={page.feedReduction} refresh={() => void load()}>
           <Share id={id} />
           <GraphLink id={id}>打开关系图</GraphLink>
         </DiscussionFollow>

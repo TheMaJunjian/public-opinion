@@ -54,6 +54,8 @@ export interface DiscussionPage {
   message: FeedPreview & { content: string };
   /** Only sent to the current member. A closer decision overrides an inherited follow. */
   followState?: DiscussionFollowState;
+  /** Personal discovery preference. No other item's ID is disclosed here. */
+  feedReduction?: 'self' | 'context';
   inReplyTo?: DiscussionParent;
   /** Newest visible, author-written recap, independent of the active response window. */
   latestRecap?: DiscussionResponse;
@@ -61,6 +63,10 @@ export interface DiscussionPage {
   nextCursor: string | null;
   stance: DiscussionBalance | null;
   value: DiscussionBalance | null;
+}
+export interface ReducedFeedPage {
+  items: FeedPreview[];
+  nextCursor: string | null;
 }
 export interface FeedPage {
   items: FeedItem[];

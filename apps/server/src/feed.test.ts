@@ -247,10 +247,49 @@ it('hides discussions privately with CSRF protection, supports undo and respects
   const hide = (hidden: boolean) => alice.agent.post('/api/ui/feed/hidden').set('x-csrf-token', alice.session.csrf).send({ messageId: message.id, hidden });
   expect((await alice.agent.post('/api/ui/feed/hidden').send({ messageId: message.id, hidden: true })).status).toBe(403);
   expect((await hide(true)).status).toBe(200);
+  const read = async () => (await alice.agent.get('/api/ui/discussion').query({ id: message.id }).expect(200)).body;
+  expect((await read()).feedReduction).toBe('self');
+  expect((await bob.agent.get('/api/ui/discussion').query({ id: message.id })).body).not.toHaveProperty('feedReduction');
+  await request(app).get('/api/ui/feed/hidden').expect(401);
+  const reduced = await alice.agent.get('/api/ui/feed/hidden').expect(200);
+  expect(reduced.headers['cache-control']).toBe('private, no-store');
+  expect(reduced.body.items).toMatchObject([{ id: message.id, excerpt: '可减少的讨论' }]);
+  expect((await bob.agent.get('/api/ui/feed/hidden')).body.items).toEqual([]);
   expect((await page(alice)).items).toEqual([]); expect((await page(bob)).items.map(item => item.id)).toContain(message.id);
   expect(await app.store.latestSequence()).toBe(sequence); expect(await app.store.account(alice.session.user.id)).toEqual(balance);
   await hide(false); expect((await page(alice)).items.map(item => item.id)).toContain(message.id);
+  expect(await read()).not.toHaveProperty('feedReduction');
+  expect((await alice.agent.get('/api/ui/feed/hidden')).body.items).toEqual([]);
+  expect(await app.store.latestSequence()).toBe(sequence);
+  expect(await app.store.account(alice.session.user.id)).toEqual(balance);
+  await hide(true);
   await send(alice, [rel('block', message.id)]); expect((await page(alice, { mode: 'latest' })).items).toEqual([]);
+  expect((await alice.agent.get('/api/ui/feed/hidden')).body.items).toEqual([]);
+});
+
+it('pages only the viewer’s reduced discussions and rechecks moderation after the list was opened', async () => {
+  const app = await createTestApp({ moderation: true }), alice = await actor(app, 'alice'), bob = await actor(app, 'bob');
+  const messages: string[] = [];
+  for (const value of ['最早的讨论', '后来被否决', '第三条讨论']) {
+    const message = await send(bob, [text(value)]);
+    messages.push(message.id);
+    await alice.agent.post('/api/ui/feed/hidden').set('x-csrf-token', alice.session.csrf)
+      .send({ messageId: message.id, hidden: true }).expect(200);
+  }
+  const hidden = async (cursor?: string) =>
+    (await alice.agent.get('/api/ui/feed/hidden').query({ limit: 1, cursor }).expect(200)).body;
+  const first = await hidden();
+  expect(first.items).toMatchObject([{ id: messages[2] }]);
+  expect(first.nextCursor).toBeTruthy();
+  await app.store.transaction(async () => {
+    await app.store.db.prepare(`UPDATE moderation_cases SET status='rejected' WHERE "messageId"=$1`).run(messages[1]);
+  });
+  const next = await hidden(first.nextCursor);
+  expect(next.items).toMatchObject([{ id: messages[0] }]);
+  expect(next.nextCursor).toBeNull();
+  expect((await bob.agent.get('/api/ui/feed/hidden').query({ cursor: first.nextCursor })).body.items).toEqual([]);
+  await alice.agent.get('/api/ui/feed/hidden?cursor=invalid').expect(400);
+  await alice.agent.get('/api/ui/feed/hidden?mode=latest').expect(400);
 });
 
 it('rechecks moderation on later pages and never exposes rejected previews or their dependent excerpts', async () => {

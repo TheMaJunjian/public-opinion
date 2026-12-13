@@ -9,7 +9,7 @@ import { discussionSignInPath } from '../utils/discussionRoutes';
 
 const { api, auth } = vi.hoisted(() => ({
   api: { getDiscussion: vi.fn(), getPublicFeed: vi.fn(), getFeed: vi.fn(), createMessage: vi.fn(), createRelation: vi.fn(),
-    withDiscussionBatch: vi.fn(), getCurrentRules: vi.fn() },
+    withDiscussionBatch: vi.fn(), getCurrentRules: vi.fn(), setFeedHidden: vi.fn() },
   auth: { user: null as { id: string; username: string } | null, loading: false },
 }));
 vi.mock('../api', () => ({ api }));
@@ -48,6 +48,22 @@ it('lets a guest see the cost and return to the original after signing in, witho
   expect(await screen.findByText('关注需 2 点')).toBeVisible();
   fireEvent.click(screen.getByRole('link', { name: '登录后关注' }));
   expect(screen.getByText('/discussion?msg=root&resume=1')).toBeVisible();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it('can restore the current discussion without a paid action and warns about a reduced parent without identifying it', async () => {
+  auth.user = owner;
+  api.getDiscussion.mockResolvedValueOnce({ ...page(), followState: 'none', feedReduction: 'self' })
+    .mockResolvedValue({ ...page(), followState: 'direct', feedReduction: 'context' });
+  api.setFeedHidden.mockRejectedValueOnce(new Error('请稍后再试')).mockResolvedValue({ ok: true });
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: '免费恢复展示' }));
+  expect(await screen.findByText('请稍后再试')).toBeVisible();
+  fireEvent.click(button('免费恢复展示'));
+  expect(await screen.findByRole('link', { name: '管理已减少的讨论' })).toHaveAttribute('href', '/?feed=following&reduced=1');
+  expect(api.setFeedHidden).toHaveBeenLastCalledWith('root', false);
+  expect(screen.queryByText('免费恢复展示')).toBeNull();
+  expect(api.getCurrentRules).not.toHaveBeenCalled();
   expect(api.withDiscussionBatch).not.toHaveBeenCalled();
 });
 

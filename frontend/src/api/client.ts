@@ -120,6 +120,8 @@ export const getFeed = (mode: FeedMode, cursor?: string, signal?: AbortSignal, w
   if (cursor) query.set('cursor', cursor);
   return request<FeedPage>(`/feed?${query}`, { signal });
 };
+export const getReducedFeed = (cursor?: string, signal?: AbortSignal) =>
+  request<import('@gonglun/core').ReducedFeedPage>(`/feed/hidden${cursor ? '?' + new URLSearchParams({ cursor }) : ''}`, { signal });
 export const setFeedHidden = (messageId: string, hidden: boolean) => request<{ok: boolean}>('/feed/hidden', {
   method: 'POST', body: JSON.stringify({ messageId, hidden }),
 });

@@ -4,8 +4,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { FeedItem, FeedPage as Page } from '@gonglun/core';
 import FeedPage from '../pages/FeedPage';
 
-const { getFeed, setFeedHidden } = vi.hoisted(() => ({ getFeed: vi.fn(), setFeedHidden: vi.fn() }));
-vi.mock('../api', () => ({ api: { getFeed, setFeedHidden } }));
+const { getFeed, setFeedHidden, getReducedFeed } = vi.hoisted(() => ({ getFeed: vi.fn(), setFeedHidden: vi.fn(), getReducedFeed: vi.fn() }));
+vi.mock('../api', () => ({ api: { getFeed, setFeedHidden, getReducedFeed } }));
 const item = (id: string): FeedItem => ({ id, revision: 1, excerpt: `讨论正文 ${id}`, kind: '讨论', author: { id: 'bob', username: 'bob' },
   createdAt: '2026-11-11T01:00:00Z', updatedAt: '2026-11-11T01:00:00Z', hasCorrections: false, reasons: ['你关注的消息或分类'], updates: [] });
 const page = (items: FeedItem[], nextCursor: string | null = null): Page => ({ mode: 'recommended', items, nextCursor });
@@ -38,6 +38,28 @@ it('keeps a followed reply as the subject of its own updates and identifies the 
   expect(screen.getByText('最近回应')).toBeVisible();
   expect(screen.getByText('发起人小结')).toBeVisible();
   expect(screen.getByText('讨论正文 recap')).toHaveAttribute('href', '/discussion?msg=recap');
+});
+
+it('loads private reductions only on demand and restores an older discussion without changing its follow state', async () => {
+  getFeed.mockResolvedValue({ ...page([]), mode: 'following' });
+  getReducedFeed.mockResolvedValueOnce({ items: [item('r1')], nextCursor: 'more' })
+    .mockResolvedValueOnce({ items: [item('r2')], nextCursor: null });
+  mount();
+  fireEvent.click(screen.getByRole('link', { name: '关注' }));
+  await screen.findByText('这里会汇集你关注的讨论');
+  expect(getReducedFeed).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '管理已减少的讨论' }));
+  expect(await screen.findByText('讨论正文 r1')).toHaveAttribute('href', '/discussion?msg=r1');
+  fireEvent.click(screen.getByRole('button', { name: '查看更多已减少的讨论' }));
+  expect(await screen.findByText('讨论正文 r2')).toBeVisible();
+  expect(getReducedFeed).toHaveBeenLastCalledWith('more', expect.any(AbortSignal));
+  getFeed.mockResolvedValue({ ...page([item('r2')]), mode: 'following' });
+  fireEvent.click(screen.getAllByRole('button', { name: '恢复展示' })[1]!);
+  expect(await screen.findByText('已恢复展示，关注状态不变。')).toBeVisible();
+  expect(setFeedHidden).toHaveBeenCalledExactlyOnceWith('r2', false);
+  await waitFor(() => expect(screen.getAllByRole('button', { name: '恢复展示' })).toHaveLength(1));
+  expect(screen.getByText('讨论正文 r1')).toBeVisible();
+  expect(await screen.findByText('讨论正文 r2')).toBeVisible();
 });
 
 it('ignores late responses from an old tab and preserves the selected scope in the URL', async () => {

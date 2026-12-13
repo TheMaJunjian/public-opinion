@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import type { FeedItem, FeedMode, FeedPreview } from '@gonglun/core';
 import { api } from '../api';
 import AboutLink from '../components/AboutLink';
+import ReducedDiscussions from './ReducedDiscussions';
 import { discussionPath, discussionLinks, graphPath } from '../utils/discussionRoutes';
 import { startEntryTiming } from '../utils/entryTiming';
 import '../theme/reader.css';
@@ -83,6 +84,7 @@ export default function FeedPage({ guest = false }: { guest?: boolean }) {
   const [fallback, setFallback] = useState(false);
   const [revision, setRevision] = useState(0);
   const [hidden, setHidden] = useState<FeedPreview | null>(null);
+  const [reducedVersion, setReducedVersion] = useState(0);
   const [feedbackError, setFeedbackError] = useState('');
   const [saving, setSaving] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
@@ -250,6 +252,7 @@ export default function FeedPage({ guest = false }: { guest?: boolean }) {
     window.addEventListener('focus', update);
     window.addEventListener('gonglun:reload', update);
     window.addEventListener('gonglun:committed', committed);
+    window.addEventListener('gonglun:feed-preferences', committed);
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('pointerup', release);
     window.addEventListener('pointercancel', release);
@@ -259,6 +262,7 @@ export default function FeedPage({ guest = false }: { guest?: boolean }) {
       window.removeEventListener('focus', update);
       window.removeEventListener('gonglun:reload', update);
       window.removeEventListener('gonglun:committed', committed);
+      window.removeEventListener('gonglun:feed-preferences', committed);
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('pointerup', release);
       window.removeEventListener('pointercancel', release);
@@ -275,15 +279,22 @@ export default function FeedPage({ guest = false }: { guest?: boolean }) {
   }, [loading, error]);
 
   const refresh = () => items.length ? void load(undefined, true) : setRevision(value => value + 1);
-  async function hide(item: FeedPreview, undo = false) {
+  async function hide(item: FeedPreview, undo = false, fromList = false) {
     const current = ++generation.current;
     request.current?.abort(); busy.current = false; setUpdating(false); setLoading(false);
     setSaving(item.id); setFeedbackError('');
     try {
       await api.setFeedHidden(item.id, !undo);
       if (current !== generation.current) return;
+      if (!fromList) setReducedVersion(value => value + 1);
       if (undo) { setHidden(null); refresh(); }
-      else { setItems(previous => previous.filter(value => value.id !== item.id && value.inReplyTo?.message.id !== item.id)); setHidden(item); }
+      else {
+        setItems(previous => previous.filter(value => value.id !== item.id && value.inReplyTo?.message.id !== item.id)
+          .map(value => value.updates.some(row => row.id === item.id)
+            ? { ...value, version: undefined, updates: value.updates.filter(row => row.id !== item.id) } : value));
+        setHidden(item);
+      }
+      return true;
     } catch (failure) {
       if (current === generation.current) setFeedbackError(failure instanceof Error ? failure.message : '偏好保存失败，请重试');
     } finally { if (current === generation.current) setSaving(null); }
@@ -320,6 +331,8 @@ export default function FeedPage({ guest = false }: { guest?: boolean }) {
       <p>浏览时每 15 秒检查一次更新，内容不变时逐步延长到 1 分钟。切回页面会立即检查，并保留正在阅读的卡片位置。</p>
       <p>推荐不代表赞同或真假判断。你可以隐藏某条讨论，或切换“最新”按时间浏览。浏览摘要不会自动确认已阅。</p>
     </details>}
+    {mode === 'following' && <ReducedDiscussions key={reducedVersion} saving={saving !== null}
+      restore={item => hide(item, true, true)} />}
     {changes && <div className="feed-notice feed-live-notice" role="status">{changes}
       <button type="button" onClick={() => root.current?.querySelector('.feed-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>查看前列变化</button>
       <button type="button" onClick={() => { setChanges(''); setMovements({}); }}>收起提示</button></div>}

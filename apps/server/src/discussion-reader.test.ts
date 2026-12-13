@@ -269,6 +269,11 @@ it('does not let a third party reparent a message, impersonate the author or rev
   expect(personalized.text).toContain(other);
   const direct = await bob.agent.get('/api/ui/discussion').query({ id: parent }).expect(200);
   expect(direct.body.message.id).toBe(parent);
+  expect(direct.body.feedReduction).toBe('self');
+  const child = await bob.agent.get('/api/ui/discussion').query({ id: response }).expect(200);
+  expect(child.body.feedReduction).toBe('context');
+  expect(child.text).not.toContain(parent);
+  expect(await read(response)).not.toHaveProperty('feedReduction');
   await store.transaction(async () => {
     await store.db.prepare("UPDATE moderation_cases SET status='rejected' WHERE \"messageId\"=$1").run(parent);
   });

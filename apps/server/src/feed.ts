@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import type { FeedItem, FeedMode, FeedPage, FeedPreview } from '@gonglun/core';
+import type { FeedItem, FeedMode, FeedPage, FeedPreview, ReducedFeedPage } from '@gonglun/core';
 import { DomainError, type Store } from './db.js';
 import { inaccessibleMessages } from './moderation-visibility.js';
 import { retiredOrganizationIds } from './retired-organizations.js';
@@ -17,7 +17,11 @@ export const feedRefreshSchema = feedQuerySchema.omit({ cursor: true }).extend({
 export const feedHiddenSchema = z.object({ messageId: z.string().min(1).max(200), hidden: z.boolean() }).strict();
 type Query = z.infer<typeof feedQuerySchema> & { retain?: string[]; versions?: string[] };
 interface Entry extends FeedPreview { authorId: string; sequence: number; groupId: string }
-interface Signals { followed: Map<string, 'direct' | 'inherited'>; related: Set<string>; hidden: Set<string>; read: Set<string>; ancestors: Map<string, string[]> }
+interface Signals {
+  followed: Map<string, 'direct' | 'inherited'>;
+  related: Set<string>; hidden: Set<string>; reduced: Set<string>; read: Set<string>;
+  ancestors: Map<string, string[]>;
+}
 interface Group { id: string; score: number; sequence: number; authorId: string }
 const sessions = new WeakMap<Store,FeedSessions>();
 const CANDIDATES = 180;
@@ -38,7 +42,7 @@ function preview(entry: Entry): FeedPreview {
 async function signals(store: Store, userId: string | undefined, rows: Entry[], edges: string[] = [], purpose: 'feed' | 'preview' | 'direct' = 'feed'): Promise<Signals> {
   const ancestors = await recommendedAncestors(store, rows.map(row => row.id));
   const ids = [...new Set([...rows.flatMap(row => [row.id, row.groupId, ...ancestors.get(row.id) ?? []]), ...edges])];
-  const result: Signals = { followed: new Map(), related: new Set(), hidden: new Set(), read: new Set(), ancestors };
+  const result: Signals = { followed: new Map(), related: new Set(), hidden: new Set(), reduced: new Set(), read: new Set(), ancestors };
   if (!ids.length) return result;
   for (const id of await retiredOrganizationIds(store)) result.hidden.add(id);
   if (!userId) return result;
@@ -56,9 +60,10 @@ async function signals(store: Store, userId: string | undefined, rows: Entry[], 
   }
   // "减少此讨论" affects discovery, not an explicit visit to the original.
   // Blocking, review decisions and all access checks still apply.
-  if (purpose !== 'direct') {
-    const hidden = await store.db.prepare('SELECT "messageId" FROM feed_hidden WHERE "userId"=$1 AND "messageId"=ANY($2::text[])').all(userId, ids);
-    for (const row of hidden) result.hidden.add(String(row.messageId));
+  const hidden = await store.db.prepare('SELECT "messageId" FROM feed_hidden WHERE "userId"=$1 AND "messageId"=ANY($2::text[])').all(userId, ids);
+  for (const row of hidden) {
+    result.reduced.add(String(row.messageId));
+    if (purpose !== 'direct') result.hidden.add(String(row.messageId));
   }
   if ((await store.rules()).moderation?.enabled) {
     const rejected = await store.db.prepare(`SELECT target.id FROM unnest($2::text[]) AS target(id)
@@ -93,10 +98,10 @@ export async function visiblePreviews(store: Store, userId: string | undefined, 
   const blocked = await inaccessibleMessages(store, [...new Set([...ids, ...edges])], userId);
   for (const id of state.hidden) blocked.add(id);
   const previews = new Map(rows.filter(row => !blocked.has(row.id) && !excluded(row, state)).map(row => [row.id, preview(row)]));
-  return { previews, blocked, hidden: state.hidden, followed: state.followed };
+  return { previews, blocked, hidden: state.hidden, followed: state.followed, reduced: state.reduced };
 }
-const reasons = (row: Entry, state: Signals, mode: FeedMode): string[] => mode === 'latest' ? ['按发布时间和更新顺序展示']
-  : [follows(row, state) ? '你关注的消息或分类' : relevant(row, state) ? '与你的参与有关' : '近期讨论，发现新的内容'];
+const reasons = (row: Entry, state: Signals) =>
+  [follows(row, state) ? '你关注的消息或分类' : relevant(row, state) ? '与你的参与有关' : '近期讨论，发现新的内容'];
 
 /** Rank followed subjects by recent readable activity. Bound the work per subject
  * and never move a subject up on the strength of a hidden relation or source. */
@@ -176,7 +181,7 @@ export async function feedPage(store: Store, userId: string, query: Query): Prom
     const {ids,available,state,activity} = await createSession(store,userId,query.mode,query.retain);
     for (const id of ids.slice(0,query.limit)) {
       const row = available.get(id)!;
-      items.push({...preview(row),reasons:reasons(row,state,query.mode),updates:activity?.get(id)?.updates ?? []});
+      items.push({...preview(row),reasons:reasons(row,state),updates:activity?.get(id)?.updates ?? []});
     }
     const nextCursor = ids.length > items.length ? cache.remember(userId,query.mode,ids)+':'+items.length : null;
     return {mode:query.mode,items,nextCursor};
@@ -200,7 +205,7 @@ export async function feedPage(store: Store, userId: string, query: Query): Prom
       offset++;
       const row = available.get(id);
       if (!row || query.mode === 'following' && !follows(row,state)) continue;
-      items.push({ ...preview(row), reasons: reasons(row,state,query.mode), updates: [] });
+      items.push({ ...preview(row), reasons: reasons(row,state), updates: [] });
       if (items.length===query.limit) break;
     }
   }
@@ -226,27 +231,44 @@ export function feedResponse(page:FeedPage, query:Query):FeedPage {
 
 const latestCursor = z.object({ through: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   sequence: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER), id: z.string().max(200) }).strict();
+type PageQuery = Pick<Query, 'limit' | 'cursor'>;
+
 export async function latestPage(store: Store, userId: string | undefined, query: Query): Promise<FeedPage> {
+  const { rows, nextCursor } = await chronologicalPage(store, userId, query, 'latest');
+  return { mode: 'latest', items: rows.map(row => ({
+    ...preview(row), reasons: ['按发布时间和更新顺序展示'], updates: [],
+  })), nextCursor };
+}
+
+export async function reducedPage(store: Store, userId: string, query: PageQuery): Promise<ReducedFeedPage> {
+  const { rows, nextCursor } = await chronologicalPage(store, userId, query, 'reduced');
+  return { items: rows.map(preview), nextCursor };
+}
+
+async function chronologicalPage(store: Store, userId: string | undefined, query: PageQuery, source: 'latest' | 'reduced') {
   let cursor: z.infer<typeof latestCursor>;
   try { cursor = query.cursor ? latestCursor.parse(JSON.parse(Buffer.from(query.cursor, 'base64url').toString('utf8')))
     : { through: await store.latestSequence(), sequence: Number.MAX_SAFE_INTEGER, id: '' }; }
   catch { throw new DomainError('分页游标无效'); }
-  const items: FeedItem[] = [];
+  const items: Entry[] = [];
   let more = false;
+  const reduced = source === 'reduced';
+  const scope = reduced ? 'JOIN feed_hidden h ON h."messageId"=e.id AND h."userId"=$4' : '';
   // Bounded scans also cope with batches of rejected, blocked or hidden content.
   for (let scan = 0; scan < 5 && items.length < query.limit; scan++) {
-    const rows = entries(await store.db.prepare(`${select} WHERE e.sequence<=$1 AND (e.sequence,e.id)<($2,$3)
-      ORDER BY e.sequence DESC,e.id DESC LIMIT 80`).all(cursor.through, cursor.sequence, cursor.id));
-    const state = await signals(store, userId, rows), blocked = await inaccessibleMessages(store, rows.map(row => row.id), userId);
+    const rows = entries(await store.db.prepare(`${select} ${scope} WHERE e.sequence<=$1 AND (e.sequence,e.id)<($2,$3)
+      ORDER BY e.sequence DESC,e.id DESC LIMIT 80`).all(cursor.through, cursor.sequence, cursor.id, ...(reduced ? [userId] : [])));
+    const state = await signals(store, userId, rows, [], reduced ? 'direct' : 'preview');
+    const blocked = await inaccessibleMessages(store, rows.map(row => row.id), userId);
     more = rows.length === 80;
     for (let index = 0; index < rows.length; index++) {
       const row = rows[index]!; cursor = { ...cursor, sequence: row.sequence, id: row.id };
-      if (!blocked.has(row.id) && !excluded(row, state)) items.push({ ...preview(row), reasons: reasons(row, state, 'latest'), updates: [] });
+      if (!blocked.has(row.id) && !excluded(row, state)) items.push(row);
       if (items.length === query.limit) { more ||= index < rows.length - 1; break; }
     }
     if (!more) break;
   }
-  return { mode: 'latest', items, nextCursor: more ? Buffer.from(JSON.stringify(cursor)).toString('base64url') : null };
+  return { rows: items, nextCursor: more ? Buffer.from(JSON.stringify(cursor)).toString('base64url') : null };
 }
 
 export async function hideFeedMessage(store: Store, userId: string, messageId: string, hidden: boolean) {

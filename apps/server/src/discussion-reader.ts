@@ -16,19 +16,21 @@ export const discussionQuery = publicFeedQuery.extend({ id: identifier, filter: 
 const cursorSchema = z.object({ subject: identifier, filter: responseFilter, revision: z.number().int().positive(),
   sequence: z.number().int().nonnegative().safe(), id: identifier }).strict();
 
-async function parentsFor(store: Store, viewer: string | undefined, ids: string[], suppressed?: Set<string>) {
-  const result = new Map<string, DiscussionParent>();
+async function parentsFor(store: Store, viewer: string | undefined, ids: string[]) {
+  const result = { parents: new Map<string, DiscussionParent>(), suppressed: new Set<string>(), reduced: new Set<string>() };
   if (!ids.length) return result;
   // Choose the first authored link deterministically. Never infer a parent
   // from the writer's stance on a separate message or from posting times.
   const links = await store.db.prepare(`SELECT DISTINCT ON (source) * FROM (${edgeSql('source')}) links
     ORDER BY source,sequence,id`).all<Edge>(ids);
   if (!links.length) return result;
-  const { previews, blocked, hidden } = await visiblePreviews(store, viewer, links.map(link => link.target), links.map(link => link.id));
+  const { previews, blocked, hidden, reduced } = await visiblePreviews(store, viewer, links.map(link => link.target), links.map(link => link.id));
   for (const link of links) {
-    if (hidden.has(link.target) && !blocked.has(link.id)) suppressed?.add(link.source);
+    if (blocked.has(link.id)) continue;
+    if (hidden.has(link.target)) result.suppressed.add(link.source);
+    if (reduced.has(link.target)) result.reduced.add(link.source);
     const message = previews.get(link.target);
-    if (message && !blocked.has(link.id)) result.set(link.source, { message, relation: link.relation });
+    if (message) result.parents.set(link.source, { message, relation: link.relation });
   }
   return result;
 }
@@ -54,8 +56,7 @@ async function feedStances(store: Store, messages: FeedPreview[]) {
 }
 
 export async function withDiscussionParents(store: Store, viewer: string | undefined, page: FeedPage): Promise<FeedPage> {
-  const suppressed = new Set<string>();
-  const parents = await parentsFor(store, viewer, page.items.map(item => item.id), suppressed);
+  const { parents, suppressed } = await parentsFor(store, viewer, page.items.map(item => item.id));
   const items = page.items.filter(item => !suppressed.has(item.id));
   const subjects = page.mode === 'following' ? items : items.map(item => parents.get(item.id)?.message ?? item);
   const stances = await feedStances(store, subjects);
@@ -136,12 +137,14 @@ async function valueKeys(store: Store, target: Reference) {
 
 export async function readDiscussion(store: Store, viewer: string | undefined, query: z.infer<typeof discussionQuery>): Promise<DiscussionPage> {
   const { id, limit, cursor, filter } = query;
-  const { previews, followed } = await visiblePreviews(store, viewer, [id], [], 'direct');
+  const { previews, followed, reduced } = await visiblePreviews(store, viewer, [id], [], 'direct');
   const preview = previews.get(id);
   const readable = preview && feedContent(await store.message(id));
   if (!preview || !readable) throw new DomainError('这条内容暂时无法在讨论页查看', 404);
   const target = { messageId: id, revision: preview.revision };
-  const inReplyTo = (await parentsFor(store, viewer, [id])).get(id);
+  const context = await parentsFor(store, viewer, [id]);
+  const inReplyTo = context.parents.get(id);
+  const feedReduction = reduced.has(id) ? 'self' : reduced.size || context.reduced.has(id) ? 'context' : undefined;
   const window = await replies(store, viewer, id, preview.revision, filter, limit, cursor);
   const canUseWindow = !cursor && (filter === 'all' || filter === 'recap');
   let latestRecap = canUseWindow ? window.responses.find(row => row.relation === 'recap') : undefined;
@@ -151,6 +154,7 @@ export async function readDiscussion(store: Store, viewer: string | undefined, q
   }
   return { message: { ...preview, content: readable.content }, ...(inReplyTo && { inReplyTo }),
     ...(viewer && { followState: followed.get(id) ?? 'none' }),
+    ...(viewer && feedReduction && { feedReduction }),
     ...window, ...(latestRecap && { latestRecap }),
     stance: await balance(store, [referenceKey(target)], 'TRUTH'),
     value: await balance(store, await valueKeys(store, target), 'VALUE') };

@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import type { DiscussionFollowState, FeedPreview } from '@gonglun/core';
+import type { DiscussionFollowState, DiscussionPage, FeedPreview } from '@gonglun/core';
+import { api } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { discussionSignInPath } from '../../utils/discussionRoutes';
 import { changeFollow } from './participation';
@@ -10,11 +11,35 @@ import { useParticipationQuote } from './useParticipationQuote';
 interface Props {
   target: FeedPreview;
   state?: DiscussionFollowState;
+  reduction?: DiscussionPage['feedReduction'];
   refresh: () => void;
   children: ReactNode;
 }
 
-export default function DiscussionFollow({ target, state, refresh, children }: Props) {
+function RestoreVisibility({ target, reduction, refresh }: Pick<Props, 'target' | 'reduction' | 'refresh'>) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  async function restore() {
+    if (saving) return;
+    setSaving(true); setError('');
+    try {
+      await api.setFeedHidden(target.id, false);
+      window.dispatchEvent(new Event('gonglun:feed-preferences'));
+      refresh();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : '恢复展示失败，请重试');
+    } finally { setSaving(false); }
+  }
+  return <div className="reader-correction">
+    {reduction === 'self' ? <>你曾减少这条讨论的展示。关注后也会沿用这项偏好。
+      <button className="reader-quiet" type="button" disabled={saving} onClick={() => void restore()}>免费恢复展示</button>
+    </> : <>上文或所属分类已被减少展示，这条讨论也可能不会出现在首页。
+      <Link to="/?feed=following&reduced=1">管理已减少的讨论</Link></>}
+    {error && <p role="alert">{error}</p>}
+  </div>;
+}
+
+export default function DiscussionFollow({ target, state, reduction, refresh, children }: Props) {
   const { user } = useAuth();
   const location = useLocation();
   const [offer, setOffer] = useState<DiscussionFollowState>();
@@ -58,12 +83,14 @@ export default function DiscussionFollow({ target, state, refresh, children }: P
       </button>}
       {children}
     </div>
+    {user && reduction && <RestoreVisibility target={target} reduction={reduction} refresh={refresh} />}
     {open && <section className="reader-follow-confirm" aria-label={`确认${label}`}>
       <strong>{label}这条讨论？</strong>
       {current === 'inherited' && <p>你已通过上级关注这条讨论。单独取消后，上级仍会保留关注。</p>}
       <p>{following
         ? '将公开发布取消关注标注，向原文的价值反方投入 1 点。之前的投入不会退回。'
-        : '将公开发布关注标注，向原文的价值正方投入 1 点。之后可在首页「关注」查看近期回应。'}</p>
+        : <>将公开发布关注标注，向原文的价值正方投入 1 点。{reduction
+          ? '恢复展示后，可在首页「关注」查看近期回应。' : '之后可在首页「关注」查看近期回应。'}</>}</p>
       <p className="reader-note">不计入原文的支持或反对。{!following && '以后取消关注也需要贡献点。'}</p>
       <ReaderPrice quote={quote} label={label} />
       <div className="reader-submit">

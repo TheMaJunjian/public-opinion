@@ -191,6 +191,116 @@ test('only an explicit TLS configuration selects Nginx, checks it and verifies i
   assert.ok(!rehearsal.commands.flat().some(arg=>arg.includes('nginx')));
 });
 
+test('managed proxy preflight, activation and recovery never replace the application or database', t => {
+  // Sandbox system paths in a private copy. No Docker daemon, ACME traffic or
+  // root access is needed to exercise the actual EXIT trap and marker lifecycle.
+  const dir = mkdtempSync(join(tmpdir(), 'gonglun-proxy-'));
+  t.after(() => rmSync(dir, {recursive:true, force:true}));
+  const source = readFileSync(resolve('deploy/nginx.sh'),'utf8')
+    .replace(/^\[\[ \$EUID .*$/m,'')
+    .replace('state=/etc/gonglun/nginx','state="$here/state"')
+    .replace('units=/etc/systemd/system','units="$here/units"')
+    .replace('/run/lock/', '$here/');
+  assert.doesNotMatch(source, /\/etc\/gonglun|\/etc\/systemd|\/run\/lock|\$EUID/);
+  writeFileSync(join(dir,'nginx.sh'),source);
+  const marker=join(dir,'.env.prod.nginx'), log=join(dir,'commands');
+  const env='DOMAIN=forum.example.org\nPOSTGRES_PASSWORD=fixture-only\nGONGLUN_GIT_STREAM_LIMIT=250\n';
+  writeFileSync(join(dir,'.env.prod'),env);
+  writeFileSync(join(dir,'.env.image'),'GONGLUN_DEPLOY_MODE=production\n');
+  writeFileSync(join(dir,'Caddyfile'),'{$DOMAIN} {\n}\n');
+  mkdirSync(join(dir,'units'));
+  writeFileSync(join(dir,'mocks.sh'),String.raw`
+flock() { return 0; }
+timeout() { shift; "$@"; }
+# Git Bash can't set Unix permissions on the Windows temp directory.
+if [[ $OSTYPE = msys* ]]; then
+  install() {
+    if [[ $1 = -d ]]; then shift 3; mkdir -p "$@"; else shift 2; cp "$@"; fi
+  }
+  chmod() { :; }
+fi
+systemctl() {
+  echo "timer $*" >>commands
+  [[ "$1" != enable || "$FAIL" != timer ]]
+}
+openssl() {
+  case "$*" in
+    rand*) echo probe ;;
+    *-fingerprint*) echo expected ;;
+    *-pubout*|*-pubkey*) echo matching ;;
+  esac
+}
+curl() {
+  case "$*" in
+    *:1443*api/health) [[ "$FAIL" != preview ]] && echo '{"ok":true}' ;;
+    *acme-challenge*) echo probe ;;
+    *redirect_url*) echo '308 https://forum.example.org/api/health' ;;
+    */api/health) echo '{"ok":true}' ;;
+    *) echo 200 ;;
+  esac
+}
+sleep() { :; }
+docker() {
+  echo "docker $*" >>commands
+  case " $* " in
+    *" config --environment "*) echo DOMAIN=forum.example.org ;;
+    *" ps -q "*) echo container ;;
+    *" printenv DOMAIN "*) echo forum.example.org ;;
+    *" printenv GONGLUN_GIT_STREAM_LIMIT "*) echo 250 ;;
+    *".State.Health.Status"*) echo healthy ;;
+    *".NetworkSettings.Networks"*) echo default ;;
+    *" wget "*) echo '{}' ;;
+    *" caddy reload "*) cat >/dev/null ;;
+    *" certonly "*)
+      [[ "$FAIL" != issue ]] || return 21
+      mkdir -p "$live" "$state/letsencrypt/renewal"
+      echo cert >"$live/fullchain.pem"; echo key >"$live/privkey.pem"
+      touch "$state/letsencrypt/renewal/$domain.conf" ;;
+    *" renew --dry-run "*) [[ "$FAIL" != renewal ]] ;;
+    *" run --rm -d "*) echo preview ;;
+    *" port preview 80/tcp "*) echo 127.0.0.1:1080 ;;
+    *" port preview 443/tcp "*) echo 127.0.0.1:1443 ;;
+    *" up "*" nginx "*) [[ "$FAIL" != nginx ]] ;;
+    *" up "*" caddy "*) [[ "$FAIL" != caddy ]] ;;
+  esac
+}
+`);
+  function run(action,fail='',success=true) {
+    writeFileSync(log,'');
+    const r=spawnSync(bash,['-c','source ./mocks.sh; source ./nginx.sh "$@"','fixture',action],{
+      cwd:dir,env:{...process.env,FAIL:fail,COMPOSE_PROJECT_NAME:''},input:'forum.example.org\n\n',encoding:'utf8',timeout:20000,
+    });
+    assert.ifError(r.error);
+    const calls=readFileSync(log,'utf8');
+    if(fail === 'issue') assert.equal(r.status,21,r.stdout+r.stderr);
+    assert.equal(r.status===0,success,[action,fail,r.stdout,r.stderr,calls].join('\n'));
+    assert.doesNotMatch(calls,/\b(?:up|stop|restart|start)\b.*\b(?:api|postgres)\b|\bdown\b|--remove-orphans|fixture-only/);
+    assert.equal(readFileSync(join(dir,'.env.prod'),'utf8'),env);
+    return calls;
+  }
+  writeFileSync(marker,'GONGLUN_NGINX_TLS_DIR=/already/managed\n');
+  assert.equal(run('prepare','',false).includes('certonly'),false);
+  assert.equal(readFileSync(marker,'utf8'),'GONGLUN_NGINX_TLS_DIR=/already/managed\n');
+  rmSync(marker);
+  assert.match(run('prepare','issue',false),/caddy reload --config -\n/);
+  run('prepare');
+  assert.equal(existsSync(marker),false);
+  assert.doesNotMatch(run('enable','preview',false),/stop .*caddy/);
+  for(const failure of ['nginx','renewal','timer']) {
+    const calls=run('enable',failure,false);
+    assert.match(calls,/stop .*caddy[\s\S]+stop .*nginx[\s\S]+up .*--force-recreate caddy/);
+    assert.equal(existsSync(marker),false);
+  }
+  assert.match(run('enable'),/timer enable --now/);
+  assert.match(readFileSync(marker,'utf8'),/^GONGLUN_NGINX_TLS_DIR=.*\nGONGLUN_NGINX_WEBROOT=/);
+  run('check');
+  assert.doesNotMatch(run('renew'),/nginx -s reload/);
+  assert.match(run('rollback','caddy',false),/up .*--force-recreate nginx/);
+  assert.ok(existsSync(marker));
+  assert.match(run('rollback'),/timer disable --now/);
+  assert.equal(existsSync(marker),false);
+});
+
 test('download, checksum and load precede read-only preflight and detached API replacement', t => {
   const result = deploy(t, ['--rehearsal']);
   assert.equal(result.status, 0, result.stdout + result.stderr);

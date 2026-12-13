@@ -16,7 +16,7 @@ import { decodeWorkbenchSnapshot } from '../packages/core/src/snapshot-transport
 for (const key of ['DOUYIN_CLIENT_KEY', 'DOUYIN_CLIENT_SECRET', 'DOUYIN_REDIRECT_URI',
   'DOMAIN', 'POSTGRES_PASSWORD', 'GONGLUN_IMAGE', 'GONGLUN_DATABASE_NAME','DATABASE_SCHEMA',
   'GONGLUN_GIT_STREAM_LIMIT','GONGLUN_CADDY_MEMORY','GONGLUN_GITHUB_PUBLIC_READ_TOKEN',
-  'GONGLUN_PUBLIC_ORIGIN','GONGLUN_NGINX_TLS_DIR','COMPOSE_PROFILES',
+  'GONGLUN_PUBLIC_ORIGIN','GONGLUN_NGINX_TLS_DIR','GONGLUN_NGINX_WEBROOT','COMPOSE_PROFILES',
   'FEISHU_APP_ID', 'FEISHU_APP_SECRET', 'FEISHU_MEETING_SIGNING_KEY','MAIL_MEETING_KEY', 'MAIL_MEETING_SERVERS']) {
   delete process.env[key];
 }
@@ -40,8 +40,27 @@ function useNginx() {
   execFileSync(openssl,['req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:P-256','-nodes','-days','1',
     '-subj','/CN=localhost','-keyout',join(tls,'privkey.pem'),'-out',join(tls,'fullchain.pem')],{windowsHide:true});
   process.env.GONGLUN_NGINX_TLS_DIR=tls;
+  const webroot=join(directory,'webroot');
+  const tokens=join(webroot,'.well-known','acme-challenge');
+  mkdirSync(tokens,{recursive:true});
+  writeFileSync(join(tokens,'Test_01-abc'),'acme-public-test');
+  writeFileSync(join(tokens,'not-a-token.pem'),'must not be served');
+  process.env.GONGLUN_NGINX_WEBROOT=webroot;
   args.splice(7,0,'-f',resolve('deploy/docker-compose.nginx.yml'));
-  writeFileSync(override,'services:\n  postgres:\n    ports:\n      - "127.0.0.1:54331:5432"\n  nginx:\n    ports: !override\n      - "127.0.0.1:54443:443"\n');
+  writeFileSync(override,'services:\n  postgres:\n    ports:\n      - "127.0.0.1:54331:5432"\n  nginx:\n    ports: !override\n      - "127.0.0.1:54443:443"\n      - "127.0.0.1:54080:80"\n');
+}
+async function checkNginxChallenges() {
+  const get=path=>fetch('http://localhost:54080'+path,{redirect:'manual',signal:AbortSignal.timeout(5000)});
+  const token=await get('/.well-known/acme-challenge/Test_01-abc');
+  assert.equal(token.status,200);
+  assert.equal(await token.text(),'acme-public-test');
+  assert.equal((await get('/.well-known/acme-challenge/absent')).status,404);
+  for(const path of ['/api/health?probe=1','/.well-known/acme-challenge/not-a-token.pem','/privkey.pem']){
+    const response=await get(path);
+    assert.equal(response.status,308);
+    assert.equal(response.headers.get('location'),'https://localhost'+path);
+  }
+  console.log('PASS: Nginx serves only HTTP-01 token names from a separate webroot and redirects normal traffic');
 }
 function compose(...command) {
   const result = spawnSync('docker', [...args, ...command], {stdio:'inherit'});
@@ -69,6 +88,22 @@ function request(path, method = 'GET', body, headers = {}) {
     req.setTimeout(10000, () => req.destroy(new Error('HTTPS timeout')));
     req.on('error', reject); req.end(bytes);
   });
+}
+
+// Compose checks the API inside its container. After replacement the proxy
+// can still be resolving the new address. Only poll the read-only health URL.
+async function waitForProxy(attempts=40) {
+  for(let attempt=0;;attempt++) {
+    try {
+      const response=await request('/api/health');
+      assert.equal(response.status,200);
+      assert.equal(response.body.ok,true);
+      return;
+    } catch(error) {
+      if(attempt>=attempts) throw error;
+      await new Promise(resolve=>setTimeout(resolve,500));
+    }
+  }
 }
 
 async function checkGitRestorePause() {
@@ -166,10 +201,7 @@ async function checkFailedUpgrade(databaseUrl,label){
     await checking.query('DELETE FROM migrated_fixture.messages WHERE id=$1',[badId]);
   }finally{await checking.end();}
   compose('restart','api');
-  for(let attempt=0;;attempt++){
-    try{assert.equal((await request('/api/health')).status,200);break;}
-    catch(error){if(attempt>=40)throw error;await new Promise(r=>setTimeout(r,500));}
-  }
+  await waitForProxy();
   console.log(`PASS: ${label} failed upgrade rolls back, shows a stable report over HTTPS, stays unhealthy and recovers after repair`);
 }
 try {
@@ -179,6 +211,7 @@ try {
     console.log('PASS: Nginx renders its template and verifies TLS before the API is deployed');
   }
   compose('up','-d','--build','--wait','--wait-timeout','120');
+  if(proxy==='nginx') await checkNginxChallenges();
   await checkGitRestorePause();
   await checkPackagedGitArchive();
   // Migrations run before the HTTP listener opens. Keep the real entrypoint
@@ -189,10 +222,7 @@ try {
   assert.equal(delayed.status,0,'A slow database startup must remain starting until the API is healthy');
   console.log('PASS: delayed API startup remains eligible for Compose readiness after the previous health deadline');
   compose('up','-d','--no-deps','--no-build','--wait','api');
-  for (let attempt = 0; ; attempt++) {
-    try { assert.equal((await request('/api/health')).status,200); break; }
-    catch(error) { if(attempt >= 20) throw error; await new Promise(r=>setTimeout(r,500)); }
-  }
+  await waitForProxy(20);
   const entry=await request('/');
   assert.equal(entry.status,200);assert.equal(entry.headers['cache-control'],'no-store');
   assert.ok(entry.body.includes('data-app-startup="true"'),'The initial HTML must show its own prompt before JavaScript loads');
@@ -260,10 +290,7 @@ try {
   assert.equal(created.status,201,JSON.stringify(created.body));
   assert.equal(created.body.account.available,0);
   compose('restart','api');
-  for(let attempt=0;;attempt++) {
-    try { assert.equal((await request('/api/health')).status,200); break; }
-    catch(error) { if(attempt >= 40) throw error; await new Promise(r=>setTimeout(r,500)); }
-  }
+  await waitForProxy();
   const context=await request(`/api/messages/${created.body.message.id}/context`);
   assert.equal(context.status,200);
   assert.ok(context.body.messages.some(message=>message.id===created.body.message.id));
@@ -300,10 +327,7 @@ try {
   assert.equal(migrated.status,0);
   writeFileSync(override,readFileSync(override,'utf8')+'  api:\n    environment:\n      DATABASE_SCHEMA: migrated_fixture\n');
   compose('up','-d','--wait','api',proxy);
-  for(let attempt=0;;attempt++) {
-    try {assert.equal((await request('/api/health')).status,200);break;}
-    catch(error){if(attempt>=40)throw error;await new Promise(r=>setTimeout(r,500));}
-  }
+  await waitForProxy();
   const oldLogin=await request('/api/login','POST',{name:'legacy-user',password:'old',acceptedAgreementVersion:setup.agreementVersion});
   assert.equal(oldLogin.status,200);
   const reviewCheck=new Pool({connectionString:databaseUrl});
@@ -340,10 +364,7 @@ try {
   }
   finally{await upgradePool.end();}
   compose('restart','api');
-  for(let attempt=0;;attempt++){
-    try{assert.equal((await request('/api/health')).status,200);break;}
-    catch(error){if(attempt>=40)throw error;await new Promise(r=>setTimeout(r,500));}
-  }
+  await waitForProxy();
   const afterUpgrade=await request('/api/login','POST',{name:'legacy-user',password:'old',acceptedAgreementVersion:setup.agreementVersion});
   assert.equal(afterUpgrade.status,200);assert.equal(afterUpgrade.body.account.available,migratedWrite.body.account.available);
   const upgradedPool=new Pool({connectionString:databaseUrl});
@@ -383,6 +404,7 @@ try {
   compose('run','--rm','--no-deps','-T','api','node','scripts/start-existing.mjs','--check');
   compose('up','-d','--no-deps','--no-build','--pull','never','--wait','api');
   assert.equal(capturePostgres(),originalPostgres);
+  await waitForProxy();
   const preserved=await request('/api/login','POST',{name:'legacy-user',password:'old',acceptedAgreementVersion:setup.agreementVersion});
   assert.equal(preserved.status,200);assert.equal(preserved.body.account.available,migratedWrite.body.account.available);
   assert.ok((await request('/api/ui/snapshot?parent=legacy-topic')).body.messages.some(message=>message.id==='legacy-message'));

@@ -1,4 +1,4 @@
-# Explicit alternative for hosts with their own certificate renewal process.
+# Use nginx.sh for managed renewal, or configure an external certificate.
 # Merge this with docker-compose.prod.yml. Caddy and its data volumes are preserved.
 services:
   caddy:
@@ -22,6 +22,7 @@ services:
       NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
     volumes:
       - ./nginx.conf.template:/etc/nginx/templates/nginx.conf.template:ro
+      - ${GONGLUN_NGINX_WEBROOT:-nginx_challenges}:/var/www/acme:ro
       - type: bind
         source: ${GONGLUN_NGINX_TLS_DIR:?Set GONGLUN_NGINX_TLS_DIR to a certificate directory outside the checkout}
         target: /etc/nginx/tls
@@ -34,3 +35,5 @@ services:
       interval: 30s
       start_period: 10s
       retries: 3
+volumes:
+  nginx_challenges:

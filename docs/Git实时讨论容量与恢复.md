@@ -193,6 +193,46 @@ stack+=(--env-file deploy/.env.prod)
 
 ## 可选的 Nginx 代理
 
+### 从默认 Caddy 切换并自动续签
+
+已按默认方式部署的单域名站点，可以让 Docker 版 [Certbot](https://eff-certbot.readthedocs.io/en/stable/install.html#alternative-1-docker) 单独管理 Nginx 的证书。以下操作只切换代理，不更新前后端镜像，不更改 `deploy/.env.prod`、`deploy/.env.image`、API 或 PostgreSQL。已有独立证书的站点可继续使用下节的手动流程。
+
+要求使用 root、systemd、Docker Compose、curl、OpenSSL、flock 和 timeout。使用默认配置文件，域名须指向这台主机，公网 80 和 443 均可用。若配置了 IPv6，请同时核对 AAAA 记录。脚本要求标准的 Caddy 容器、单个 Compose 网络、项目内的 Caddyfile 和一个小写域名。请勿与更新、恢复或其他证书操作并行执行。
+
+1. 在服务器仓库获取脚本并准备证书。可从已登录的 Bash 终端执行以下两条命令。
+
+```bash
+cd /root/projects/public-opinion && git pull --ff-only
+bash deploy/nginx.sh prepare
+```
+
+先确认显示的域名和实时连接上限。阅读终端链接中的订户协议，同意后输入完整域名，按提示填写证书账户邮箱或回车跳过。准备过程临时让 Caddy 转发 [HTTP-01 验证](https://letsencrypt.org/docs/challenge-types/#http-01) 请求，签发完成或失败后恢复原配置。Caddy 继续提供 HTTPS，脚本不会读取其私钥。脚本在回环地址测试 Nginx 的证书链、首页、健康接口、跳转和验证文件。若准备失败，请先解决提示的问题，勿手动停止 Caddy。
+
+2. 仅在看到“准备完成”后，于连接可以短暂中断时切换。请保持 SSH 会话，直到看到最终结果。
+
+```bash
+bash deploy/nginx.sh enable && bash deploy/nginx.sh check
+```
+
+切换前再次预检。切换后核对本机和域名访问、在线证书指纹、原 API 和数据库容器，执行 [Certbot 续签演练](https://eff-certbot.readthedocs.io/en/stable/using.html#renewing-certificates)，并启用 `gonglun-nginx-renew.timer`。切换过程出错会尝试自动恢复 Caddy。看到“切换完成”后，请再从外部设备验证登录、发言和消息同步。
+
+3. 需要撤销时，在任意目录执行下列命令。它会重新创建 Caddy 容器，复用原证书卷，停用托管续签定时器，保留 Nginx 的证书和配置副本。
+
+```bash
+bash /root/projects/public-opinion/deploy/nginx.sh rollback
+```
+
+切换成功后，`deploy/.env.prod.nginx` 会让常规 `deploy/update.sh` 继续部署 Nginx。证书、账户和验证目录放在仓库外的 `/etc/gonglun/nginx/`，请妥善保管，勿提交或分享。定时器每天两次检查到期时间，证书变化时测试配置并[平滑重载](https://nginx.org/en/docs/control.html#reconfiguration)。续签和站点状态可以单独复查。
+
+```bash
+bash deploy/nginx.sh check
+bash deploy/nginx.sh test-renewal
+systemctl list-timers gonglun-nginx-renew.timer
+journalctl -u gonglun-nginx-renew.service -n 50 --no-pager
+```
+
+### 已有独立证书和续签服务的站点
+
 现有站点可继续使用 Caddy 自动管理证书。已经有独立证书签发和续签服务、想降低长连接内存占用的站点，可在维护窗口选择 Nginx。两种代理不能同时占用同一台机器的 80 和 443 端口。下列操作只涉及代理及常规应用更新，保留 Caddy 数据卷。代理使用 [Docker 网络内置 DNS](https://docs.docker.com/engine/network/#dns-services) 和 [Nginx 动态解析](https://nginx.org/en/docs/http/ngx_http_upstream_module.html#resolve) 跟踪 API 容器地址。生产脚本替换 API 前会先检查证书与模板。
 
 1. 先在测试环境确认配置。`npm run test:production -- --nginx` 用临时自签名证书和隔离数据库运行 HTTPS 冒烟测试，要求本机具备 OpenSSL。日常默认的 `npm run test:production` 使用 Caddy。

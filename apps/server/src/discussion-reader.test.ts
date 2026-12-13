@@ -232,6 +232,87 @@ it('finds older reasons, references and the latest visible author recap beyond a
   expect(personalized.text).not.toContain(latest);
 });
 
+it('quotes only the current public discussion terms without an extra rule request', async () => {
+  const { member, read, store } = await meeting();
+  const alice = await member('alice');
+  const id = await alice.say('规则切换后显示新的费用');
+  const rules = await store.rules();
+  const before = await read(id);
+  expect(before.terms).toEqual({ version: rules.version, protocolFee: 1, settlementDelayMs: rules.settlementDelayMs,
+    moderation: { enabled: true, fee: 6, deposit: 10 } });
+  await store.transaction(async () => store.set('rules', { ...rules, version: rules.version + 1, protocolFee: 3,
+    moderation: { ...rules.moderation!, enabled: false }, settlementDelayMs: 45_000 }));
+  expect((await read(id)).terms).toEqual({ version: rules.version + 1, protocolFee: 3, settlementDelayMs: 45_000,
+    moderation: { enabled: false, fee: 6, deposit: 10 } });
+});
+
+it('isolates each reader’s own cumulative stakes, paid amounts and reversals by contract, including a losing round', async () => {
+  const { member, read, store } = await meeting();
+  const alice = await member('alice'), bob = await member('bob'), carol = await member('carol');
+  const id = await alice.say('我们应不应该试行一个月？');
+  const as = async (who: typeof alice): Promise<DiscussionPage> =>
+    (await who.agent.get('/api/ui/discussion').query({ id }).expect(200)).body;
+  async function settle(dimension: 'TRUTH' | 'VALUE') {
+    const row = await store.db.prepare(`SELECT "roundId" FROM stake_positions
+      WHERE "subjectId"=$1 AND "settlementType"=$2 ORDER BY "createdAt" DESC LIMIT 1`).get(id, dimension);
+    await alice.send(`/rounds/${row!.roundId}/close-and-settle`, {});
+  }
+  await bob.vote(id, 3);
+  await carol.vote(id, -2);
+  const guest = await read(id);
+  expect(guest.stance).not.toHaveProperty('mine');
+  expect(guest.value).not.toHaveProperty('mine');
+  expect((await as(alice)).stance).not.toHaveProperty('mine');
+  expect((await as(alice)).value?.mine).toEqual({ pro: 1, con: 0, currentStake: 1 });
+  const open = await as(bob);
+  expect(open.stance?.mine).toEqual({ pro: 3, con: 0, currentStake: 3 });
+  expect(open.value).not.toHaveProperty('mine');
+  const before = await store.account(bob.user.id);
+  await settle('TRUTH');
+  const paid = await as(bob);
+  expect(paid.stance).toMatchObject({ status: 'settled', result: 'pro', mine: { payout: 5 } });
+  expect((await as(carol)).stance?.mine?.payout).toBe(0);
+  expect((await store.account(bob.user.id)).available).toBe(before.available + 5);
+  await carol.vote(id, -3);
+  expect((await as(bob)).stance).toMatchObject({ status: 'open', hasPreviousRound: true,
+    mine: { pro: 3, con: 0, currentStake: 0, priorPayout: 5 } });
+  expect((await as(bob)).stance?.mine).not.toHaveProperty('payout');
+  await settle('TRUTH');
+  const reversed = await as(bob);
+  expect(reversed.stance).toMatchObject({ result: 'con', mine: { currentStake: 0, payout: 0, priorPayout: 5 } });
+  expect((await store.account(bob.user.id)).available).toBe(before.available);
+  expect((await as(carol)).stance?.mine).toEqual({ pro: 0, con: 5, currentStake: 3, priorPayout: 0, payout: 8 });
+  await settle('VALUE');
+  expect((await as(alice)).value?.mine).toEqual({ pro: 1, con: 0, currentStake: 1, payout: 1 });
+  expect((await as(alice)).stance).not.toHaveProperty('mine');
+  expect(JSON.stringify(await read(id))).not.toMatch(/"mine"|priorPayout|currentStake|distributionId|betIds/);
+  expect((await bob.agent.get('/api/ui/public-feed').expect(200)).text).not.toMatch(/"mine"|priorPayout|currentStake/);
+});
+
+it('keeps both sides of my position without expanding either public list beyond the first twelve', async () => {
+  const { member, store, read } = await meeting();
+  const alice = await member('alice');
+  const id = await alice.say('排名靠后的投入');
+  await alice.vote(id, 1);
+  await alice.vote(id, -2);
+  // Exercise both cutoffs without creating two dozen signing sessions.
+  await store.transaction(async () => {
+    await store.db.prepare(`INSERT INTO bets (id,"roundId","targetKey","userId","messageId",side,amount)
+      SELECT b.id || n, b."roundId",b."targetKey",'other-' || n,b."messageId" || n,b.side,3
+      FROM bets b CROSS JOIN generate_series(1,12) AS n WHERE b."userId"=$1 AND b."roundId" IN
+      (SELECT "roundId" FROM stake_positions WHERE "subjectId"=$2 AND "settlementType"='TRUTH')`).run(alice.user.id, id);
+  });
+  const guest = (await read(id)).stance!;
+  const response = await alice.agent.get('/api/ui/discussion').query({ id }).expect(200);
+  expect(response.headers['cache-control']).toBe('private, no-store');
+  expect(response.body.stance).toEqual({ ...guest, mine: { pro: 1, con: 2, currentStake: 3 } });
+  expect(guest.people).toBe(13);
+  for (const side of [guest.pro, guest.con]) {
+    expect(side.contributors).toHaveLength(12);
+    expect(side.contributors.some(person => person.username === 'alice')).toBe(false);
+  }
+});
+
 it('counts an account once per side and overall, keeps value separate and excludes fragment investments', async () => {
   const { app, member, read } = await meeting();
   const alice = await member('alice'), bob = await member('bob'), carol = await member('carol');

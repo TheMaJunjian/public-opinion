@@ -102,22 +102,41 @@ async function replies(store: Store, viewer: string | undefined, subject: string
 
 /** Use the ledger's exact key. Different revisions, parts and the separate
  * value claim must never contribute to the whole-message stance comparison. */
-async function balance(store: Store, keys: string[], dimension: 'TRUTH' | 'VALUE'): Promise<DiscussionBalance | null> {
+async function balance(store: Store, viewer: string | undefined, keys: string[], dimension: 'TRUTH' | 'VALUE'): Promise<DiscussionBalance | null> {
   if (!keys.length) return null;
-  const latest = await store.db.prepare(`SELECT "targetKey",body::jsonb->>'status' AS status,body::jsonb->>'result' AS result,
+  const latest = await store.db.prepare(`SELECT id,"targetKey",body::jsonb->>'previousRoundId' AS "previousRoundId",
+      body::jsonb->>'status' AS status,body::jsonb->>'result' AS result,
       body::jsonb->>'endsAt' AS "endsAt",body::jsonb->>'pro' AS pro,body::jsonb->>'con' AS con FROM rounds
     WHERE "targetKey"=ANY($1::text[]) AND COALESCE(body::jsonb->>'settlementType','TRUTH')=$2 ORDER BY position DESC LIMIT 1`)
-    .get<Pick<Round, 'status' | 'result' | 'endsAt'> & { targetKey: string; pro: string; con: string }>(keys, dimension);
+    .get<Pick<Round, 'id' | 'previousRoundId' | 'status' | 'result' | 'endsAt'> & { targetKey: string; pro: string; con: string }>(keys, dimension);
   if (!latest) return null;
   const rows = await store.db.prepare(`WITH people AS (
-      SELECT "userId", SUM(amount) FILTER (WHERE side='pro') AS pro, SUM(amount) FILTER (WHERE side='con') AS con
+      SELECT "userId", SUM(amount) FILTER (WHERE side='pro') AS pro, SUM(amount) FILTER (WHERE side='con') AS con,
+        SUM(amount) FILTER (WHERE "roundId"=$2) AS "currentStake"
       FROM bets WHERE "targetKey"=$1 GROUP BY "userId"
     ), ranked AS (
       SELECT *, count(*) OVER () AS total,count(pro) OVER () AS supporters,count(con) OVER () AS opponents,
         row_number() OVER (ORDER BY pro DESC NULLS LAST,"userId") AS a,
         row_number() OVER (ORDER BY con DESC NULLS LAST,"userId") AS b FROM people
-    ) SELECT r.*,u.name FROM ranked r LEFT JOIN users u ON u.id=r."userId" WHERE a<=12 OR b<=12`)
-    .all(latest.targetKey);
+    ) SELECT r.*,u.name FROM ranked r LEFT JOIN users u ON u.id=r."userId" WHERE a<=12 OR b<=12 OR r."userId"=$3`)
+    .all(latest.targetKey, latest.id, viewer ?? null);
+  const own = viewer && rows.find(row => row.userId === viewer);
+  const mine: DiscussionBalance['mine'] = own ? { pro: Number(own.pro ?? 0), con: Number(own.con ?? 0),
+    currentStake: Number(own.currentStake ?? 0) } : undefined;
+  if (mine && (latest.status === 'settled' || latest.previousRoundId)) {
+    // Query only this member's actual distributions, including zero on the losing
+    // side. Never recalculate payouts from a truncated list of contributors.
+    const payouts = await store.db.prepare(`SELECT r.id, COALESCE((
+        SELECT SUM((p->>'amount')::bigint) FROM jsonb_array_elements(r.body::jsonb->'payouts') p
+        WHERE p->>'userId'=$3
+      ),0) AS amount FROM rounds r WHERE r."targetKey"=$1 AND r.id=ANY($2::text[])
+        AND r.body::jsonb->>'status'='settled' AND r.body::jsonb->>'distributionId' IS NOT NULL`)
+      .all<{ id: string; amount: string }>(latest.targetKey, [latest.id, latest.previousRoundId].filter(Boolean), viewer);
+    for (const row of payouts) {
+      if (row.id === latest.id) mine.payout = Number(row.amount);
+      else if (mine.pro + mine.con > mine.currentStake) mine.priorPayout = Number(row.amount);
+    }
+  }
   const side = (key: 'pro' | 'con', rank: 'a' | 'b', count: 'supporters' | 'opponents') => ({
     points: Number(latest[key]), people: Number(rows[0]?.[count] ?? 0),
     contributors: rows.filter(row => row[key] && Number(row[rank]) <= 12)
@@ -125,6 +144,7 @@ async function balance(store: Store, keys: string[], dimension: 'TRUTH' | 'VALUE
       .map(row => ({ username: row.name ?? '与会者', points: Number(row[key]) })),
   });
   return { status: latest.status, endsAt: latest.endsAt, result: latest.result,
+    ...(latest.previousRoundId && { hasPreviousRound: true }), ...(mine && { mine }),
     people: Number(rows[0]?.total ?? 0), pro: side('pro', 'a', 'supporters'), con: side('con', 'b', 'opponents') };
 }
 
@@ -152,10 +172,14 @@ export async function readDiscussion(store: Store, viewer: string | undefined, q
     // Apply the same relation, revision and visibility checks to the recap as to the timeline.
     latestRecap = (await replies(store, viewer, id, preview.revision, 'recap', 1)).responses[0];
   }
+  const { version, protocolFee, moderation, settlementDelayMs } = await store.rules();
   return { message: { ...preview, content: readable.content }, ...(inReplyTo && { inReplyTo }),
+    terms: { version, protocolFee, settlementDelayMs, ...(moderation && {
+      moderation: { enabled: moderation.enabled, fee: moderation.fee, deposit: moderation.deposit },
+    }) },
     ...(viewer && { followState: followed.get(id) ?? 'none' }),
     ...(viewer && feedReduction && { feedReduction }),
     ...window, ...(latestRecap && { latestRecap }),
-    stance: await balance(store, [referenceKey(target)], 'TRUTH'),
-    value: await balance(store, await valueKeys(store, target), 'VALUE') };
+    stance: await balance(store, viewer, [referenceKey(target)], 'TRUTH'),
+    value: await balance(store, viewer, await valueKeys(store, target), 'VALUE') };
 }

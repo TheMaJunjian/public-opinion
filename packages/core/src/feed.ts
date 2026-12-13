@@ -1,3 +1,5 @@
+import type { DiscussionTerms } from './discussion-participation.js';
+
 /** Lightweight discovery views; reading a preview never confirms a message as read. */
 export type FeedMode = 'recommended' | 'following' | 'latest';
 export interface ClassificationPathEntry { id: string; title: string }
@@ -41,8 +43,20 @@ export interface DiscussionSide {
   points: number;
   contributors: { username: string; points: number }[];
 }
+/** Amounts for the signed-in participant in this exact contract.
+ * Payout includes returned principal. It is absent until distributed and
+ * may be zero for a participant who received no allocation. */
+export interface DiscussionPosition {
+  pro: number;
+  con: number;
+  currentStake: number;
+  payout?: number;
+  priorPayout?: number;
+}
 /** One whole-message contract, cumulative across rounds for this revision only. */
 export interface DiscussionBalance {
+  hasPreviousRound?: boolean;
+  mine?: DiscussionPosition;
   pro: DiscussionSide;
   con: DiscussionSide;
   people: number;
@@ -52,6 +66,7 @@ export interface DiscussionBalance {
 }
 export interface DiscussionPage {
   message: FeedPreview & { content: string };
+  terms?: DiscussionTerms;
   /** Only sent to the current member. A closer decision overrides an inherited follow. */
   followState?: DiscussionFollowState;
   /** Personal discovery preference. No other item's ID is disclosed here. */

@@ -1,10 +1,16 @@
 import type { Rules } from './types.js';
+import type { ModerationPolicy } from './moderation.js';
 
 export type Participation = 'start' | 'reply' | 'reference' | 'agree' | 'disagree' | 'recap';
+/** Public inputs for comparing actions before opening a draft. A signed
+ * submission still checks the quoted version against the live policy. */
+export interface DiscussionTerms extends Pick<Rules, 'version' | 'protocolFee' | 'settlementDelayMs'> {
+  moderation?: Pick<ModerationPolicy, 'enabled' | 'fee' | 'deposit'>;
+}
 
 /** Text and a link are two separate messages. Only the text incurs a review.
  * Plain messages and non-stance links use the minimum value investment. */
-export function participationCost(action: Participation | 'follow', hasReason: boolean, points: number, rules: Pick<Rules, 'moderation' | 'protocolFee'>) {
+export function participationCost(action: Participation | 'follow', hasReason: boolean, points: number, rules: Pick<DiscussionTerms, 'moderation' | 'protocolFee'>) {
   const stance = action === 'agree' || action === 'disagree';
   const text = action !== 'follow' && (!stance || hasReason);
   const reviewed = text && rules.moderation?.enabled ? rules.moderation : null;

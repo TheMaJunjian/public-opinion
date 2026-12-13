@@ -235,6 +235,31 @@ async (label, cost, payout, net, first, second, pool) => {
   expect(api.withDiscussionBatch).not.toHaveBeenCalled();
 });
 
+it('keeps the new total and keyboard focus together after advancing past an expanded distribution', async () => {
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockClear();
+  try {
+    mount('/discussion?example=1');
+    fireEvent.click(await screen.findByRole('button', { name: '支持 6 点' }));
+    expect(scroll).not.toHaveBeenCalled();
+    fireEvent.click(button('模拟结算'));
+    const split = screen.getByText('这 31 点怎么分？');
+    expect(split).toHaveFocus();
+    fireEvent.click(split);
+    expect(screen.getByRole('table', { name: '模拟分配明细' })).toBeVisible();
+    scroll.mockClear();
+    const next = button('再看下一轮');
+    next.focus();
+    fireEvent.click(next);
+    const updated = screen.getByText('这 43 点怎么分？');
+    expect(updated).toHaveFocus();
+    expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
+    expect(scroll.mock.instances[0]).toContainElement(screen.getByText('模拟累计变化'));
+    expect(scroll.mock.instances[0]).toContainElement(updated);
+    fireEvent.click(button('重置'));
+    expect(scroll).toHaveBeenCalledTimes(1);
+  } finally { scroll.mockRestore(); }
+});
+
 it('keeps ordinary replies readable when the last filterable response disappears', async () => {
   const reply = { ...preview('reply'), relationId: 'link-reply', relation: 'reply' };
   const recap = { ...preview('recap'), relationId: 'link-recap', relation: 'recap' };

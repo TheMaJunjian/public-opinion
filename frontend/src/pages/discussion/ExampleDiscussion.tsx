@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { pointChange } from '../../utils/discussionRoutes';
 import ParticipationPanel from './ParticipationPanel';
@@ -29,15 +29,23 @@ function Distribution({ distribution }: { distribution: NonNullable<ReturnType<t
 export default function ExampleDiscussion() {
   const [choice, setChoice] = useState<Choice>();
   const [stage, setStage] = useState<Stage>(0);
+  const trial = useRef<HTMLElement>(null);
   const { stance, cost, first, second, last } = rehearse(choice, stage);
   const agree = choice?.direction === 'pro';
   function choose(option?: Choice) { setChoice(option); setStage(0); }
+  useLayoutEffect(() => {
+    if (!stage || !trial.current) return;
+    // Closing the previous table can put the new total above the viewport
+    // and remove the button that held focus. Keep the new split within reach.
+    trial.current.querySelector('summary')?.focus();
+    trial.current.scrollIntoView({ block: 'nearest' });
+  }, [stage]);
   return <div className="discussion-grid">
     <article className="reader-card discussion-original">
       <div className="reader-byline"><strong>互动示例</strong><span>仅在本页模拟，不发布、不扣点</span></div>
       <h1>周五下午要不要取消组内例会？</h1>
       <p className="discussion-body">小周提议把周五下午留给专注工作，先试行四周。</p>
-      <section className="reader-trial" aria-label="模拟表态">
+      <section ref={trial} className="reader-trial" aria-label="模拟表态">
         <div className="reader-row">
           <h2>{second ? '第二轮 · 结果反转' : first ? '第一轮 · 查看分配' : '试着表个态'}</h2>
           <button className="reader-quiet" type="button" disabled={!choice} onClick={() => choose()}>重置</button>

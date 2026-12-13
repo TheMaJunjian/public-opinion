@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Navigate, Routes, useLocation, useNavigationType, type Location, type NavigationType } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import RecentWorkbenchViews from './RecentWorkbenchViews';
@@ -11,7 +11,19 @@ function PageRoutes({ location, navigationType, children }: {
   if (navigationType !== 'POP') viewerState.current = location.state;
   // Native Back clones route state. The retained file must keep its live data identity.
   const route = location.pathname === '/viewer' ? { ...location, state: viewerState.current } : location;
-  return <Routes location={route}>{children}</Routes>;
+  // A fresh link can point to a parent already present in a reply's partial
+  // snapshot. Start its own scope and close the old subscription. In-canvas
+  // history keeps the router key; query cleanup replaces it in the same session.
+  const online = /^\/messages(\/|$)/.test(location.pathname);
+  const entry = useRef({ key: location.key, aliases: new Set([location.key]) });
+  const sameEntry = navigationType === 'REPLACE' || entry.current.aliases.has(location.key);
+  const session = sameEntry ? entry.current.key : location.key;
+  useLayoutEffect(() => {
+    if (!online) return;
+    if (session !== entry.current.key) entry.current = { key: session, aliases: new Set() };
+    entry.current.aliases.add(location.key);
+  }, [online, session, location.key]);
+  return <Routes key={online ? session : undefined} location={route}>{children}</Routes>;
 }
 
 /** Keep home history entries and workbenches alive while sharing browser navigation. */

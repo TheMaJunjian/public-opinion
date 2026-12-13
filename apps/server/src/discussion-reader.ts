@@ -124,13 +124,19 @@ async function balance(store: Store, viewer: string | undefined, keys: string[],
   const mine: DiscussionBalance['mine'] = own ? { pro: Number(own.pro ?? 0), con: Number(own.con ?? 0),
     currentStake: Number(own.currentStake ?? 0) } : undefined;
   if (mine && (latest.status === 'settled' || latest.previousRoundId)) {
-    // Query only this member's actual distributions, including zero on the losing
-    // side. Never recalculate payouts from a truncated list of contributors.
-    const payouts = await store.db.prepare(`SELECT r.id, COALESCE((
-        SELECT SUM((p->>'amount')::bigint) FROM jsonb_array_elements(r.body::jsonb->'payouts') p
-        WHERE p->>'userId'=$3
-      ),0) AS amount FROM rounds r WHERE r."targetKey"=$1 AND r.id=ANY($2::text[])
-        AND r.body::jsonb->>'status'='settled' AND r.body::jsonb->>'distributionId' IS NOT NULL`)
+    // Absence from a complete distribution means zero. An absent or partial
+    // history must not look like a loss. Only the reader's share leaves SQL.
+    const payouts = await store.db.prepare(`WITH history AS MATERIALIZED (
+        SELECT id, body::jsonb AS data FROM rounds WHERE "targetKey"=$1 AND id=ANY($2::text[])
+      ), allocations AS (
+        SELECT id, (data->>'pro')::bigint + (data->>'con')::bigint AS total,
+          p->>'userId' AS recipient, CASE WHEN jsonb_typeof(p->'amount')='number' THEN (p->>'amount')::numeric END AS amount
+        FROM history CROSS JOIN LATERAL jsonb_array_elements(
+          CASE WHEN jsonb_typeof(data->'payouts')='array' THEN data->'payouts' ELSE '[]'::jsonb END) p
+        WHERE data->>'status'='settled' AND data->>'distributionId' IS NOT NULL
+      ) SELECT id, COALESCE(SUM(amount) FILTER (WHERE recipient=$3),0) AS amount
+        FROM allocations GROUP BY id,total
+        HAVING count(recipient)=count(*) AND count(amount)=count(*) AND SUM(amount)=total`)
       .all<{ id: string; amount: string }>(latest.targetKey, [latest.id, latest.previousRoundId].filter(Boolean), viewer);
     for (const row of payouts) {
       if (row.id === latest.id) mine.payout = Number(row.amount);

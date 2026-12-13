@@ -289,6 +289,23 @@ it('isolates each reader’s own cumulative stakes, paid amounts and reversals b
   expect((await bob.agent.get('/api/ui/public-feed').expect(200)).text).not.toMatch(/"mine"|priorPayout|currentStake/);
 });
 
+it('does not turn an incomplete historical distribution into a personal payout of zero', async () => {
+  const { member, store } = await meeting();
+  const alice = await member('alice');
+  const id = await alice.say('缺失分配记录');
+  await alice.close(id, 'VALUE');
+  const mine = async () => (await alice.agent.get('/api/ui/discussion').query({ id }).expect(200)).body.value.mine;
+  expect(await mine()).toHaveProperty('payout', 1);
+  for (const content of [null, '[]', 'null', '[{"amount":1}]', '[{"userId":"other","amount":2}]']) {
+    await store.transaction(async () => {
+      await store.db.prepare(`UPDATE rounds SET body=CASE WHEN $2::text IS NULL
+        THEN (body::jsonb-'payouts')::text ELSE jsonb_set(body::jsonb,'{payouts}',$2::text::jsonb)::text END
+        WHERE body::jsonb->>'subjectId'=$1 AND body::jsonb->>'settlementType'='VALUE'`).run(id, content);
+    });
+    expect(await mine()).toEqual({ pro: 1, con: 0, currentStake: 1 });
+  }
+});
+
 it('matches all three free rehearsal paths to two rounds of actual distributions and protocol charges', async () => {
   const { member, store } = await meeting();
   const author = await member('zhou'), chen = await member('chen'), lin = await member('lin');

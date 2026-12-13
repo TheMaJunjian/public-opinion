@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom';
 import type { FeedItem } from '@gonglun/core';
 import { discussionDate, draftPath } from '../../utils/discussionRoutes';
 import { actionNames, isVote } from './participation';
-import { discardDraft, useLocalDrafts, type LocalDraft } from './draftStorage';
+import { discardDraft, useDraftReminder, useLocalDrafts, type LocalDraft } from './draftStorage';
 
-function DraftRow({ entry, subject }: { entry: LocalDraft; subject?: string }) {
+function DraftRow({ entry, subject, waiting }: { entry: LocalDraft; subject?: string; waiting: boolean }) {
   const { id, draft, sending } = entry;
   const [view, setView] = useState<'text' | 'delete' | 'error'>();
   const { action, content, revision, savedAt } = draft;
@@ -15,6 +15,7 @@ function DraftRow({ entry, subject }: { entry: LocalDraft; subject?: string }) {
       <strong>{label}{isVote(action) && <> · {draft.points} 点{draft.omitReason && ' · 仅表态'}</>}</strong>
       <span>{revision && <>第 {revision} 版{savedAt && ' · '}</>}{savedAt && discussionDate(new Date(savedAt).toISOString())}</span>
     </div>
+    {waiting && <p>已设置点数提醒</p>}
     {subject && <p className="draft-target">回应 <span>{subject}</span></p>}
     {content && <p className="draft-snippet">{content.slice(0, 180)}{content.length > 180 && '…'}</p>}
     {view === 'text' && <textarea rows={4} readOnly value={content} aria-label="草稿全文"
@@ -38,6 +39,7 @@ function DraftRow({ entry, subject }: { entry: LocalDraft; subject?: string }) {
  * post. Show only the reader's own writing, and only on explicit disclosure. */
 export default function DraftShelf({ owner, items }: { owner?: string; items: FeedItem[] }) {
   const drafts = useLocalDrafts(owner);
+  const reminder = useDraftReminder(owner);
   const [open, setOpen] = useState(false);
   const latest = drafts.find(row => !row.sending);
   if (!drafts.length) return null;
@@ -51,13 +53,15 @@ export default function DraftShelf({ owner, items }: { owner?: string; items: Fe
     <div className="reader-row">
       <button className="draft-toggle" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
         我的草稿 <span>{drafts.length}</span></button>
-      {!open && latest && <Link to={draftPath(latest.id)} state={{ fromFeed: true, resumeDraft: true }}>
-        继续上次编辑 <span aria-hidden="true">→</span></Link>}
+      {!open && latest && (reminder && reminder.id === latest.id ? <span>仅存于本标签页</span> :
+        <Link to={draftPath(latest.id)} state={{ fromFeed: true, resumeDraft: true }}>
+          继续上次编辑 <span aria-hidden="true">→</span></Link>)}
       {!latest && !open && <span role="status">正在发布…</span>}
     </div>
     {open && <>
       <p>草稿只暂存在本标签页。关闭前可取回文字，另存重要内容。</p>
-      <ul>{drafts.map(entry => <DraftRow key={entry.key} entry={entry} subject={entry.id && subjects.get(entry.id)} />)}</ul>
+      <ul>{drafts.map(entry => <DraftRow key={entry.key} entry={entry} subject={entry.id && subjects.get(entry.id)}
+        waiting={!!reminder && reminder.id === entry.id} />)}</ul>
     </>}
   </section>;
 }

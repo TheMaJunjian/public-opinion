@@ -47,6 +47,7 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
   const [draftChoice, setDraftChoice] = useState(!!ownDraft && !!visitorDraft &&
     (!!visitorDraft.content.trim() || isVote(visitorDraft.action)));
   const [draft, setDraft] = useState(saved ?? initial(choices[0]!));
+  const [checkingPrice, setCheckingPrice] = useState(false);
   const [open, setOpen] = useState(!target || !!saved);
   const [preview, setPreview] = useState(false);
   const [failure, setFailure] = useState('');
@@ -90,6 +91,7 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
       else if (parked.current !== undefined && current !== parked.current) {
         const latest = restoreDraft(current, choices);
         setDraft(latest ?? initial(choices[0]!));
+        setCheckingPrice(false);
         setOpen(!target || !!latest); setDraftChoice(false);
       }
     }
@@ -99,25 +101,30 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
   useEffect(() => {
     if (!open || draftChoice || !active.current) return;
     try {
-      storeDraft(key, draft.content || isVote(draft.action) ? { ...draft, revision: draft.revision ?? target?.revision } : null);
+      // Looking at the minimum price alone should not create a saved stance.
+      const keep = draft.content || isVote(draft.action) && !checkingPrice;
+      storeDraft(key, keep ? { ...draft, revision: draft.revision ?? target?.revision } : null);
       if (visitorDraft) storeDraft(draftKey(undefined, target?.id), null);
       setStorageError(false);
     } catch { setStorageError(true); }
-  }, [key, draft, open, visitorDraft, draftChoice, target?.id, target?.revision]);
+  }, [key, draft, open, visitorDraft, draftChoice, checkingPrice, target?.id, target?.revision]);
 
   function choose(next: Participation) {
     if (sending) return;
     onStart?.();
     setPreview(false); setFailure(''); setPreviousQuote(undefined); setOpen(true);
+    if (next !== action) setCheckingPrice(isVote(next));
     setDraft(current => ({ ...current, action: next, points: current.action === next ? current.points : '1' }));
     if (!isVote(next)) requestAnimationFrame(() => input.current?.focus());
   }
   function readWhileWaiting() {
     if (!user || !rules || !cost || !missing || !ready || draftChoice || sending || storageError) return;
+    if (checkingPrice && !rememberAction()) return;
     if (!startReminder(user.id, target?.id, draft, cost.total, rules.version)) {
       setFailure('提醒未保存，请先复制草稿再离开。');
       return;
     }
+    setCheckingPrice(false);
     if (location.state?.fromFeed) navigate(-1);
     else navigate('/');
   }
@@ -221,7 +228,7 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
         </div>}
         {keepReason && <p className="reader-note">只提交表态，理由留作本标签页的回复草稿。以后发回复会另行计费。</p>}
         {vote && <label className="reader-amount">{label}投入 <input type="text" inputMode="numeric" disabled={!editable} value={draft.points}
-          onChange={event => setDraft({ ...draft, points: event.target.value })} /> 点</label>}
+          onChange={event => { setCheckingPrice(false); setDraft({ ...draft, points: event.target.value }); }} /> 点</label>}
       </>}
       {outlineOnly && <p className="reader-note">请在提纲下写下内容，可以删去用不到的标题。</p>}
       {invalid && <p role="alert">投入须为有效正整数</p>}
@@ -252,7 +259,7 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
         </> : <>
           <span>{storageError ? '草稿未保存' : content ? '草稿暂存于本标签页' : '预览免费，不会发布'}</span>
           <button className="reader-primary" type="button" disabled={!ready || sending || draftChoice}
-            onClick={() => setPreview(true)}>{action === 'start' ? '预览讨论' : vote ? '预览表态' : '预览' + (action === 'reference' ? '依据' : action === 'recap' ? '小结' : '回复')}</button>
+            onClick={() => { setCheckingPrice(false); setPreview(true); }}>{action === 'start' ? '预览讨论' : vote ? '预览表态' : '预览' + (action === 'reference' ? '依据' : action === 'recap' ? '小结' : '回复')}</button>
         </>}
       </div>
     </div>}

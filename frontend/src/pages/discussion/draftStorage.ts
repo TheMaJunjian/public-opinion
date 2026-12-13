@@ -34,7 +34,7 @@ export function storeDraft(key: string, draft: Draft | null) {
   sessionStorage.setItem(key, JSON.stringify({ ...draft, savedAt: Date.now() }));
 }
 
-export type LocalDraft = { key: string; id?: string; draft: Saved; sending: boolean };
+export type LocalDraft = { key: string; owner?: string; id?: string; draft: Saved; sending: boolean };
 function listDrafts(owner?: string) {
   const entries: LocalDraft[] = [];
   try {
@@ -49,7 +49,7 @@ function listDrafts(owner?: string) {
       if (key !== draftKey(owner, id)) continue;
       const draft = restoreDraft(readDraft(key), id ? responses : ['start']);
       if (!draft || !draft.content.trim() && draft.action !== 'agree' && draft.action !== 'disagree') continue;
-      entries.push({ key, id: id ?? undefined, draft, sending: publishing.has(key) });
+      entries.push({ key, owner, id: id ?? undefined, draft, sending: publishing.has(key) });
     }
   } catch { return []; }
   return entries.sort((a, b) => (b.draft.savedAt ?? 0) - (a.draft.savedAt ?? 0));
@@ -70,6 +70,7 @@ export function discardDraft(entry: LocalDraft) {
   try {
     const current = restoreDraft(readDraft(entry.key), [entry.draft.action]);
     if (!current || current.savedAt !== entry.draft.savedAt) return false;
+    if (entry.owner) stopReminder(entry.owner, entry.id);
     storeDraft(entry.key, null);
     listeners.forEach(notify => notify());
     return true;

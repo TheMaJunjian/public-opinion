@@ -334,6 +334,7 @@ it('keeps the omission choice and stake when returning, and drops the reminder i
   await screen.findByRole('heading', { name: '值得继续的讨论' });
   click('我的草稿 1'); click('删除'); click('确认删除');
   expect(screen.queryByRole('complementary', { name: '草稿点数提醒' })).toBeNull();
+  expect(JSON.stringify(sessionStorage)).not.toContain('gonglun:discussion-reminder:');
   expect(api.createRelation).not.toHaveBeenCalled();
 });
 
@@ -501,4 +502,54 @@ it('leaves room for both the ready draft and the wrapped feed update when jumpin
   fireEvent.click(jump);
   expect(list.getBoundingClientRect().top).toBeGreaterThan(176);
   expect(list.getBoundingClientRect().top).toBeLessThan(215);
+});
+
+it('does not promote a price check to a saved stance ahead of actual writing', async () => {
+  mount();
+  await prepareReply('仍在编辑的建议');
+  await goHome();
+  fireEvent.click(await screen.findByRole('link', { name: '原文 two' }));
+  fireEvent.click(await screen.findByRole('button', { name: '支持' }));
+  await screen.findByText('发布需 2 点');
+  click('收起');
+  await goHome();
+  expect(screen.getByRole('link', { name: '继续上次编辑' })).toHaveAttribute('href', '/discussion?msg=one');
+  expect(button('我的草稿 1')).toBeVisible();
+  expect(sessionStorage.getItem('gonglun:discussion-draft:["writer","two"]')).toBeNull();
+});
+
+it('keeps an intentional one-point stance through a preview and a separate reminder without repeating the shortcut', async () => {
+  balance(0); mount();
+  fireEvent.click(await screen.findByRole('button', { name: '反对' }));
+  await screen.findByText('发布需 2 点');
+  click('预览表态');
+  click('继续编辑');
+  await goHome();
+  fireEvent.click(screen.getByRole('link', { name: '继续上次编辑' }));
+  expect(await screen.findByLabelText('反对投入 点')).toHaveValue('1');
+  fireEvent.click(await screen.findByRole('button', { name: '先去读讨论' }));
+  await screen.findByRole('heading', { name: '值得继续的讨论' });
+  expect(screen.queryByRole('link', { name: '继续上次编辑' })).toBeNull();
+  expect(within(reminder()).getByRole('link')).toHaveAttribute('href', '/discussion?msg=one');
+  click('我的草稿 1');
+  expect(screen.getByText('已设置点数提醒')).toBeVisible();
+  click('删除'); click('确认删除');
+  expect(JSON.stringify(sessionStorage)).not.toContain('gonglun:discussion-reminder:');
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it('can save an unedited minimum vote explicitly while waiting, and keeps a different latest draft shortcut', async () => {
+  balance(0); mount();
+  fireEvent.click(await screen.findByRole('button', { name: '支持' }));
+  fireEvent.click(await screen.findByRole('button', { name: '先去读讨论' }));
+  fireEvent.click(await screen.findByRole('link', { name: '原文 two' }));
+  await prepareReply('第二条的回复');
+  await goHome();
+  expect(screen.getByRole('link', { name: '继续上次编辑' })).toHaveAttribute('href', '/discussion?msg=two');
+  expect(within(reminder()).getByRole('link')).toHaveAttribute('href', '/discussion?msg=one');
+  click('我的草稿 2');
+  expect(screen.getByText('已设置点数提醒').closest('li')).toHaveTextContent('支持 · 1 点');
+  click('关闭点数提醒');
+  expect(screen.queryByText('已设置点数提醒')).toBeNull();
+  expect(button('我的草稿 2')).toBeVisible();
 });

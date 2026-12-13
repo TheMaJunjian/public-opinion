@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { participationCost, type DiscussionBalance, type DiscussionTerms, type FeedPreview, type Participation } from '@gonglun/core';
 import { useAuth } from '../../context/AuthContext';
 import ReaderPrice from './ReaderPrice';
+import DraftChoice from './DraftChoice';
 import GuestEntry from './GuestEntry';
 import { useParticipationQuote } from './useParticipationQuote';
 import { discussionSignInPath } from '../../utils/discussionRoutes';
@@ -40,7 +41,8 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
   const params = new URLSearchParams(location.search);
   const resume = !!user && params.get('resume') === '1';
   const [ownDraft] = useState(() => restoreDraft(readDraft(key), choices));
-  const [visitorDraft] = useState(() => resume ? restoreDraft(readDraft(draftKey(undefined, target?.id)), choices) : null);
+  const guestKey = draftKey(undefined, target?.id);
+  const [visitorDraft, setVisitorDraft] = useState(() => resume ? restoreDraft(readDraft(guestKey), choices) : null);
   const saved = ownDraft ?? visitorDraft;
   const panel = useResumePanel(!!target && !!saved && (location.state?.resumeDraft === true ||
     location.state?.returnedFromAuth === true || resume && params.get('intent') !== 'follow'));
@@ -63,7 +65,7 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
   const points = Number(draft.points);
   const text = publicText(draft);
   const keepReason = vote && !!content.trim() && !text;
-  const quote = useParticipationQuote(open, user?.id, action, terms, !!text, points);
+  const quote = useParticipationQuote(open && !draftChoice, user?.id, action, terms, !!text, points);
   const { rules, prices, cost, missing } = quote;
   const alone = vote && prices ? participationCost(action, false, points, prices).total : undefined;
   const extra = vote && prices ? reasonCost(prices) : undefined;
@@ -96,8 +98,17 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
       // discarded or published its draft. Never restore a paid confirmation.
       setPreview(false); setFailure(''); quote.reload();
       const current = readDraft(key);
-      if (current === undefined) setStorageError(true);
-      else if (parked.current !== undefined && current !== parked.current) {
+      const visitor = draftChoice ? readDraft(guestKey) : null;
+      if (current === undefined || visitor === undefined) setStorageError(true);
+      else if (draftChoice) {
+        // Another visit may have resolved this choice without changing the
+        // account draft, so check both copies before offering either again.
+        const account = restoreDraft(current, choices);
+        const guest = restoreDraft(visitor, choices);
+        setVisitorDraft(guest); setDraftChoice(!!account && !!guest);
+        setDraft(account ?? guest ?? initial(choices[0]!));
+        setOpen(!target || !!account || !!guest);
+      } else if (parked.current !== undefined && current !== parked.current) {
         const latest = restoreDraft(current, choices);
         setDraft(latest ?? initial(choices[0]!));
         setCheckingPrice(false);
@@ -113,10 +124,10 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
       // Looking at the minimum price alone should not create a saved stance.
       const keep = draft.content || isVote(draft.action) && !checkingPrice;
       storeDraft(key, keep ? { ...draft, revision: draft.revision ?? target?.revision } : null);
-      if (visitorDraft) storeDraft(draftKey(undefined, target?.id), null);
+      if (visitorDraft) { storeDraft(guestKey, null); setVisitorDraft(null); }
       setStorageError(false);
     } catch { setStorageError(true); }
-  }, [key, draft, open, visitorDraft, draftChoice, checkingPrice, target?.id, target?.revision]);
+  }, [key, guestKey, draft, open, visitorDraft, draftChoice, checkingPrice, target?.revision]);
 
   function choose(next: Participation) {
     if (sending) return;
@@ -193,6 +204,9 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
       setFailure(error instanceof Error ? error.message : '发送失败，请重试');
     } finally { submission.end(); }
   }
+  if (draftChoice && visitorDraft) return <section className="discussion-composer" ref={panel} aria-label="核对两份草稿">
+    <DraftChoice visitor={visitorDraft} account={draft} choose={value => { setDraft(value); setDraftChoice(false); }} />
+  </section>;
   const label = actionNames[action];
   const note = action === 'recap' ? '最新小结会显示在原文下方。小结代表发起人意见，原发言和结算保持不变。'
     : action === 'reference' ? '请写清来源和它支持或质疑的具体说法。'
@@ -201,15 +215,8 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
           : '只发布文字回应，不会替你投支持或反对。';
   return <section className="discussion-composer" ref={panel} aria-label={target ? '参与讨论' : '起草讨论'}>
     {target && <ParticipationOptions choices={choices} active={open ? action : undefined} prices={prices} showHint={!hasNotice}
-      owner={user?.id} disabled={sending || draftChoice && open} choose={choose} />}
+      owner={user?.id} disabled={sending} choose={choose} />}
     {open && <div className="reader-form">
-      {draftChoice && visitorDraft && <div className="reader-correction">
-        这个账号已有草稿。请选择保留哪一份。
-        <div className="reader-row">
-          <button type="button" onClick={() => { setDraft(visitorDraft); setDraftChoice(false); }}>使用刚才的访客草稿</button>
-          <button type="button" onClick={() => setDraftChoice(false)}>保留账号草稿</button>
-        </div>
-      </div>}
       <div className="reader-row"><strong>{preview ? '发布前确认' : target ? label : '讨论原文'}</strong>
         {target && <button type="button" className="reader-quiet" disabled={sending}
           onClick={() => { setOpen(false); setPreview(false); }}>收起</button>}</div>

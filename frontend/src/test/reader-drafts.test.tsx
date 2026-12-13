@@ -42,6 +42,7 @@ function BrowserControls() {
     <button onClick={() => navigate('/')}>浏览首页</button>
     <button onClick={() => navigate(-1)}>后退</button>
     <button onClick={() => navigate('/discussion?msg=one')}>重开原文</button>
+    <button onClick={() => navigate('/discussion?msg=one&resume=1')}>重新核对草稿</button>
   </>;
 }
 function AccountEntry() {
@@ -695,4 +696,33 @@ it('retires a failed confirmation and brings the read-only receipt check to the 
   expect(await screen.findByText(/已确认上次发布/)).toBeVisible();
   expect(screen.queryByText('原稿')).toBeNull();
   expect(api.withDiscussionBatch).toHaveBeenCalledTimes(1);
+});
+
+it('compares the whole guest reason with the saved reply and never revives the discarded version on Back', async () => {
+  const visitor = '访客的理由。'.repeat(70);
+  sessionStorage.setItem('gonglun:discussion-draft:[null,"one"]', JSON.stringify({
+    action: 'agree', content: visitor, points: '6', revision: 1, omitReason: true,
+  }));
+  sessionStorage.setItem('gonglun:discussion-draft:["writer","one"]', JSON.stringify({
+    action: 'reply', content: '我的原稿', points: '1', revision: 1,
+  }));
+  mount('/discussion?msg=one&resume=1');
+  const guest = await screen.findByLabelText('访客草稿全文');
+  expect(guest).toHaveValue(visitor);
+  expect(guest.closest('section')).toHaveTextContent(/支持.*6 点.*第 1 版/);
+  expect(guest.closest('section')).toHaveTextContent('理由不随表态公开');
+  expect(screen.getByLabelText('账号草稿全文')).toHaveValue('我的原稿');
+  expect(screen.queryByRole('button', { name: '收起' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '反对' })).toBeNull();
+  expect(api.getCurrentRules).not.toHaveBeenCalled();
+  await goHome(); click('重新核对草稿');
+  fireEvent.click(await screen.findByRole('button', { name: '保留账号草稿' }));
+  expect(await screen.findByText('发布需 20 点')).toBeVisible();
+  expect(field()).toHaveValue('我的原稿');
+  click('后退'); await screen.findByRole('heading', { name: '值得继续的讨论' }); click('后退');
+  await screen.findByRole('heading', { name: '原文 one' });
+  expect(screen.queryByText(/使用刚才的访客草稿/)).toBeNull();
+  expect(field()).toHaveValue('我的原稿');
+  expect(sessionStorage.getItem('gonglun:discussion-draft:[null,"one"]')).toBeNull();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
 });

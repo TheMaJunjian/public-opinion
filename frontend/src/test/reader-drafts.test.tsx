@@ -644,6 +644,7 @@ it('recovers a paid stance at zero balance and keeps the private omitted text as
   expect(api.verifyDiscussion).toHaveBeenLastCalledWith(actor.id, batch);
   expect(JSON.parse(sessionStorage.getItem(key)!)).toMatchObject({ action: 'reply', content: reason });
   click('回复');
+  await screen.findByText('发布需 20 点');
   expect(field()).toHaveValue(reason);
   expect(api.withDiscussionBatch).not.toHaveBeenCalled();
 });

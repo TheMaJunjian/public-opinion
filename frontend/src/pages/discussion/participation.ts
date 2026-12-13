@@ -3,7 +3,7 @@ import { api } from '../../api';
 import type { CurrentRule } from '../../types';
 
 export interface Draft { action: Participation; content: string; points: string; omitReason?: boolean; revision?: number }
-export type PriceRules = Pick<DiscussionTerms, 'version' | 'protocolFee' | 'moderation'>;
+export type PriceRules = Pick<DiscussionTerms, 'version' | 'protocolFee' | 'moderation'> & Partial<Pick<Rules, 'initialGrant'>>;
 export const actionNames: Record<Participation, string> = {
   start: '发起讨论', reply: '回复', reference: '补充依据', agree: '支持', disagree: '反对', recap: '写小结',
 };
@@ -14,11 +14,12 @@ export const reasonCost = (prices: PriceRules) =>
   participationCost('agree', true, 1, prices).total - participationCost('agree', false, 1, prices).total;
 
 export function priceRules(rule: CurrentRule): PriceRules {
-  const { protocolFee, moderation } = rule.parameters as Partial<Rules>;
+  const { protocolFee, moderation, initialGrant } = rule.parameters as Partial<Rules>;
   const amount = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
   if (!amount(rule.version) || !amount(protocolFee) || !moderation || typeof moderation.enabled !== 'boolean'
     || moderation.enabled && (!amount(moderation.deposit) || !amount(moderation.fee))) throw new Error('收费规则不完整，暂时无法发布');
-  return { version: rule.version, protocolFee: protocolFee!, moderation };
+  return { version: rule.version, protocolFee: protocolFee!, moderation,
+    initialGrant: amount(initialGrant) ? initialGrant : undefined };
 }
 
 export function waitText(missing: number, timer: UsageEstimate | null) {

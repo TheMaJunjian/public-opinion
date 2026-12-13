@@ -133,6 +133,10 @@
 .reader-actions button[aria-pressed=true] { box-shadow: inset 0 0 0 1px currentColor; font-weight: 600; }
 .reader-actions button small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; line-height: 1.45; font-variant-numeric: tabular-nums; }
 .reader-entry { margin: 10px 0 0; }
+.reader-guest-entry { margin-top: 10px; }
+.reader-guest-entry > div { display: flex; align-items: center; flex-wrap: wrap; gap: 0 16px; }
+.reader-guest-entry a { color: var(--fragment-accent); font-weight: 550; display: inline-flex; align-items: center; min-height: 40px; }
+.reader-guest-entry + .reader-submit { margin-top: 4px; }
 .discussion-composer, .reader-follow-confirm { scroll-margin-top: 18px; }
 .reader .reader-try { display: inline-flex; min-height: 44px; align-items: center; font-size: 13px; color: var(--fragment-accent); }
 .reader-try + .reader-submit { margin-top: 0; }

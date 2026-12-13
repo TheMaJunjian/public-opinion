@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter, Route, useNavigate } from 'react-router-dom';
+import { MemoryRouter, Route, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_RULES, type DiscussionPage as Page, type FeedItem } from '@gonglun/core';
 import { publishReaderPoints } from '../components/readerPoints';
@@ -41,11 +41,17 @@ function BrowserControls() {
     <button onClick={() => navigate('/discussion?msg=one')}>重开原文</button>
   </>;
 }
+function AccountEntry() {
+  const { state, pathname } = useLocation();
+  return <p>{pathname} → {state.returnTo}</p>;
+}
 function mount(path = '/discussion?msg=one') {
   return render(<MemoryRouter initialEntries={[path]}><BrowserControls />
     <RetainedAppRoutes>
       <Route path="/" element={<FeedPage guest={!auth.user} owner={auth.user?.id} />} />
       <Route path="/discussion" element={<DiscussionPage />} />
+      <Route path="/login" element={<AccountEntry />} />
+      <Route path="/register" element={<AccountEntry />} />
     </RetainedAppRoutes>
   </MemoryRouter>);
 }
@@ -361,4 +367,61 @@ it('never treats a transient storage read failure as a deliberate discard on bro
   expect(screen.queryByText(/确认发布/)).toBeNull();
   expect(field()).toHaveValue('暂时读不到也要保留');
   expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['先登录', '/login', '回复', ''],
+  ['直接注册', '/register', '补充依据', '仅我可见的资料'],
+] as const)('offers %s before preview to earn while writing and restores the chosen action without exposing the text',
+async (label, route, action, content) => {
+  auth.user = null; mount();
+  fireEvent.click(await screen.findByRole('button', { name: action }));
+  if (content) enter(content);
+  await screen.findByText('发布需 20 点');
+  expect(screen.getByText(/新账号.*20 点.*3 分 30 秒/)).toBeVisible();
+  const early = screen.getByRole('link', { name: label });
+  expect(early).toHaveAttribute('href', route);
+  fireEvent.click(early);
+  expect(await screen.findByText(route + ' → /discussion?msg=one&resume=1')).toBeVisible();
+  cleanup(); auth.user = actor; balance(0); mount('/discussion?msg=one&resume=1');
+  await screen.findByText('发布需 20 点');
+  expect(button(action)).toHaveAttribute('aria-pressed', 'true');
+  expect(field()).toHaveValue(content);
+  expect(screen.queryByText(/确认发布/)).toBeNull();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it('preserves an existing account draft when signing in from an empty editor', async () => {
+  mount(); await prepareReply('此前的草稿');
+  cleanup(); auth.user = null; mount();
+  fireEvent.click(await screen.findByRole('button', { name: '补充依据' }));
+  fireEvent.click(await screen.findByRole('link', { name: '先登录' }));
+  cleanup(); auth.user = actor; mount('/discussion?msg=one&resume=1');
+  expect(await screen.findByLabelText('正文')).toHaveValue('此前的草稿');
+  expect(field()).toBeEnabled();
+  expect(button('回复')).toHaveAttribute('aria-pressed', 'true');
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it('uses active initial points for the first-time estimate without gating a guest preview', async () => {
+  auth.user = null;
+  api.getCurrentRules.mockResolvedValue({ version: 3, parameters: { ...DEFAULT_RULES, initialGrant: 16 } });
+  mount('/discussion?new=1');
+  await screen.findByText('发布需 18 点');
+  expect(screen.getByText(/新账号.*18 点.*约 3 秒/)).toBeVisible();
+  enter('建议下周试行');
+  click('预览讨论');
+  expect(screen.getByText('建议下周试行')).toBeVisible();
+  expect(screen.getByRole('link', { name: '直接注册' })).toHaveAttribute('href', '/register');
+  expect(screen.getByRole('link', { name: '登录后继续' })).toHaveAttribute('href', '/login');
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it('does not promise a waiting time without a verified starting balance', async () => {
+  auth.user = null;
+  api.getCurrentRules.mockResolvedValue({ version: 3, parameters: { ...DEFAULT_RULES, initialGrant: undefined } });
+  mount('/discussion?new=1');
+  await screen.findByText('发布需 18 点');
+  expect(screen.queryByText(/新账号.*秒/)).toBeNull();
+  expect(screen.getByRole('link', { name: '直接注册' })).toBeVisible();
 });

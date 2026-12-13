@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { participationCost, type DiscussionBalance, type DiscussionTerms, type FeedPreview, type Participation } from '@gonglun/core';
 import { useAuth } from '../../context/AuthContext';
 import ReaderPrice from './ReaderPrice';
+import GuestEntry from './GuestEntry';
 import { useParticipationQuote } from './useParticipationQuote';
 import { discussionSignInPath } from '../../utils/discussionRoutes';
 import { actionNames, isVote, publicText, publishDraft, reasonCost, type Draft } from './participation';
@@ -43,7 +44,8 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
   const saved = ownDraft ?? visitorDraft;
   const panel = useResumePanel(!!target && !!saved && (location.state?.resumeDraft === true ||
     location.state?.returnedFromAuth === true || resume && params.get('intent') !== 'follow'));
-  const [draftChoice, setDraftChoice] = useState(!!ownDraft && !!visitorDraft);
+  const [draftChoice, setDraftChoice] = useState(!!ownDraft && !!visitorDraft &&
+    (!!visitorDraft.content.trim() || isVote(visitorDraft.action)));
   const [draft, setDraft] = useState(saved ?? initial(choices[0]!));
   const [open, setOpen] = useState(!target || !!saved);
   const [preview, setPreview] = useState(false);
@@ -118,6 +120,14 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
     }
     if (location.state?.fromFeed) navigate(-1);
     else navigate('/');
+  }
+  function rememberAction() {
+    // An empty text editor is normally not a draft. On an explicit trip to
+    // sign-in, carry the action too so the user can start writing on return.
+    try {
+      storeDraft(key, { ...draft, revision: draft.revision ?? target?.revision });
+      return true;
+    } catch { setStorageError(true); return false; }
   }
   function insertOutline() {
     if (content || !editable || action !== 'recap') return;
@@ -218,6 +228,9 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
       {previousQuote && rules && previousQuote.version !== rules.version && cost && cost.total !== previousQuote.total &&
         <p className="reader-correction">上次预估为 {previousQuote.total} 点，收费规则已更新。请重新核对费用。</p>}
       <ReaderPrice quote={quote} invalid={invalid} />
+      {!user && rules && cost && !invalid && !storageError &&
+        <GuestEntry total={cost.total} initialGrant={rules.initialGrant} preview={preview}
+          returnTo={returnTo} remember={rememberAction} />}
       {!!missing && user && ready && !storageError && !draftChoice && !sending && <div className="reader-later">
         <button type="button" onClick={readWhileWaiting}>{reminder ? '改为提醒这份草稿' : '先去读讨论'}</button>
         <span>{reminder ? '上一份仍保留在首页。' : '点数够了，在本标签页提醒你。'}</span>

@@ -1,4 +1,4 @@
-import { annotationValueSide, bindRoles, referenceKey, relations, resolveStance, textOf, type Allocation, type Distribution, type Json, type Message, type Reference, type RelationPart, type Round } from '@gonglun/core';
+import { allocateByWeight, annotationValueSide, bindRoles, referenceKey, relations, resolveStance, textOf, type Allocation, type Distribution, type Json, type Message, type Reference, type RelationPart, type Round } from '@gonglun/core';
 import { DomainError, id, integer, Mutation, now, Store } from './db.js';
 import { recordStance } from './projections.js';
 import { validateJoinApproval } from './organizations.js';
@@ -261,17 +261,6 @@ async function placeResolvedWager(tx: Mutation, message: Message, amount: number
     }
     await saveRound(tx.store, round);
 }
-function allocate(total:number,weights:Array<{userId:string;weight:number;messageId:string}>,reason:string):Allocation[] {
-  if(total<=0||weights.length===0)return [];
-  const weightSum=weights.reduce((sum,w)=>sum+BigInt(w.weight),0n);
-  if(weightSum===0n)return [];
-  const allocations=weights.map(w=>({userId:w.userId,amount:Number(BigInt(total)*BigInt(w.weight)/weightSum),reason,messageIds:[w.messageId]}));
-  let remaining=total-allocations.reduce((sum,a)=>sum+a.amount,0);
-  // Stable largest-remainder allocation; message identity breaks ties deterministically.
-  const order=weights.map((w,i)=>({i,remainder:BigInt(total)*BigInt(w.weight)%weightSum,id:w.messageId})).sort((a,b)=>a.remainder===b.remainder?a.id.localeCompare(b.id):a.remainder>b.remainder?-1:1);
-  for(const item of order) {if(!remaining)break;allocations[item.i]!.amount++;remaining--;}
-  return allocations.filter(a=>a.amount>0);
-}
 export async function terminate(tx: Mutation, message: Message) {
     const targets = relations(message).find(part => part.relation === 'terminate')?.roles.target?.map(binding => binding.reference) ?? [];
     if (!targets.length)
@@ -327,7 +316,7 @@ async function settle(tx: Mutation, round: SavedRound, triggerId: string) {
     const con = integer(bets.filter(b => b.side === 'con').reduce((s, b) => integer(s + b.amount), 0));
     const result = pro === con ? 'tie' : pro > con ? 'pro' : 'con';
     const winners = result === 'tie' ? bets : bets.filter(b => b.side === result);
-    const payouts = allocate(integer(pro + con), winners.map(b => ({ userId: b.userId, weight: b.amount, messageId: b.messageId })), result === 'tie' ? '平局退还本金' : pro === 0 || con === 0 ? '单边胜出退还本金' : '胜方按出资比例分配');
+    const payouts = allocateByWeight(integer(pro + con), winners.map(b => ({ userId: b.userId, weight: b.amount, messageId: b.messageId })), result === 'tie' ? '平局退还本金' : pro === 0 || con === 0 ? '单边胜出退还本金' : '胜方按出资比例分配');
     const output = await distribution(tx, round.target, { source: 'wager', total: integer(pro + con), ruleVersion: (await store.rules()).version, inputs: { roundId: round.id, previousRoundId: round.previousRoundId, triggerId, pro, con, result, betIds: bets.map(b => b.id) }, allocations: payouts });
     for (const bet of bets)
         await store.ledger(bet.userId, output.id, 0, -bet.amount, '结束对赌锁定', true);
@@ -458,7 +447,7 @@ export async function distributeOperations(tx: Mutation, message: Message) {
     });
     const weights = attribution.filter(w => w.weight > 0);
     const byContribution = new Map(attribution.map(item => [item.messageId, item]));
-    const allocations = allocate(total, weights, '按消息贡献权重分配').map(allocation => ({ ...allocation, reason: byContribution.get(allocation.messageIds[0]!)?.reason ?? allocation.reason }));
+    const allocations = allocateByWeight(total, weights, '按消息贡献权重分配').map(allocation => ({ ...allocation, reason: byContribution.get(allocation.messageIds[0]!)?.reason ?? allocation.reason }));
     const distributed = allocations.reduce((sum, a) => sum + a.amount, 0);
     const output = await distribution(tx, { messageId: message.id }, { source: 'operations', total: distributed, ruleVersion: rules.version, inputs: { available, requested: total, previousDistributionSequence: previous?.sequence ?? 0, toSequence: await tx.store.latestSequence(), parameters: rules.contributionWeights, attribution: attribution as unknown as Json, recognition: Object.fromEntries(recognition), excludedMessageIds: [...excluded] }, allocations });
     await tx.store.operating(-distributed);

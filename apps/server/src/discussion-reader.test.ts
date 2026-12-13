@@ -64,6 +64,11 @@ async function meeting() {
         targetRefs: [quote ? { kind: 'text-fragment', messageId: target, text: quote } : { kind: 'message', messageId: target }],
         relationType: wager > 0 ? 'AGREE' : 'DISAGREE', wager: Math.abs(wager),
       }),
+      close: async (target: string, dimension: 'TRUTH' | 'VALUE') => {
+        const round = await store.db.prepare(`SELECT id FROM rounds WHERE body::jsonb->>'subjectId'=$1
+          AND body::jsonb->>'settlementType'=$2 ORDER BY position DESC LIMIT 1`).get(target, dimension);
+        await send(`/rounds/${round!.id}/close-and-settle`, {});
+      },
       hide: (messageId: string) => agent.post('/api/ui/feed/hidden').set('x-csrf-token', register.body.csrf)
         .send({ messageId, hidden: true }).expect(200),
     };
@@ -252,11 +257,6 @@ it('isolates each reader’s own cumulative stakes, paid amounts and reversals b
   const id = await alice.say('我们应不应该试行一个月？');
   const as = async (who: typeof alice): Promise<DiscussionPage> =>
     (await who.agent.get('/api/ui/discussion').query({ id }).expect(200)).body;
-  async function settle(dimension: 'TRUTH' | 'VALUE') {
-    const row = await store.db.prepare(`SELECT "roundId" FROM stake_positions
-      WHERE "subjectId"=$1 AND "settlementType"=$2 ORDER BY "createdAt" DESC LIMIT 1`).get(id, dimension);
-    await alice.send(`/rounds/${row!.roundId}/close-and-settle`, {});
-  }
   await bob.vote(id, 3);
   await carol.vote(id, -2);
   const guest = await read(id);
@@ -268,7 +268,7 @@ it('isolates each reader’s own cumulative stakes, paid amounts and reversals b
   expect(open.stance?.mine).toEqual({ pro: 3, con: 0, currentStake: 3 });
   expect(open.value).not.toHaveProperty('mine');
   const before = await store.account(bob.user.id);
-  await settle('TRUTH');
+  await alice.close(id, 'TRUTH');
   const paid = await as(bob);
   expect(paid.stance).toMatchObject({ status: 'settled', result: 'pro', mine: { payout: 5 } });
   expect((await as(carol)).stance?.mine?.payout).toBe(0);
@@ -277,16 +277,40 @@ it('isolates each reader’s own cumulative stakes, paid amounts and reversals b
   expect((await as(bob)).stance).toMatchObject({ status: 'open', hasPreviousRound: true,
     mine: { pro: 3, con: 0, currentStake: 0, priorPayout: 5 } });
   expect((await as(bob)).stance?.mine).not.toHaveProperty('payout');
-  await settle('TRUTH');
+  await alice.close(id, 'TRUTH');
   const reversed = await as(bob);
   expect(reversed.stance).toMatchObject({ result: 'con', mine: { currentStake: 0, payout: 0, priorPayout: 5 } });
   expect((await store.account(bob.user.id)).available).toBe(before.available);
   expect((await as(carol)).stance?.mine).toEqual({ pro: 0, con: 5, currentStake: 3, priorPayout: 0, payout: 8 });
-  await settle('VALUE');
+  await alice.close(id, 'VALUE');
   expect((await as(alice)).value?.mine).toEqual({ pro: 1, con: 0, currentStake: 1, payout: 1 });
   expect((await as(alice)).stance).not.toHaveProperty('mine');
   expect(JSON.stringify(await read(id))).not.toMatch(/"mine"|priorPayout|currentStake|distributionId|betIds/);
   expect((await bob.agent.get('/api/ui/public-feed').expect(200)).text).not.toMatch(/"mine"|priorPayout|currentStake/);
+});
+
+it('matches all three free rehearsal paths to two rounds of actual distributions and protocol charges', async () => {
+  const { member, store } = await meeting();
+  const author = await member('zhou'), chen = await member('chen'), lin = await member('lin');
+  const yu = await member('yu'), qi = await member('qi'), me = await member('me');
+  for (const [vote, first, result] of [[6, 11, 'pro'], [-6, 9, 'con'], [5, 5, 'tie']] as const) {
+    const id = await author.say('周五下午要不要取消组内例会？');
+    const receipt = async () => (await me.agent.get('/api/ui/discussion').query({ id }).expect(200)).body.stance;
+    const available = async () => (await store.account(me.user.id)).available;
+    await chen.vote(id, 4); await lin.vote(id, 3); await yu.vote(id, 3); await qi.vote(id, -15);
+    const before = await available();
+    await me.vote(id, vote);
+    const paid = before - Math.abs(vote) - 1;
+    expect(await available()).toBe(paid);
+    await author.close(id, 'TRUTH');
+    expect(await receipt()).toMatchObject({ status: 'settled', result, mine: { payout: first, currentStake: Math.abs(vote) } });
+    expect(await available()).toBe(paid + first);
+    await author.vote(id, vote > 0 ? -12 : 12);
+    await author.close(id, 'TRUTH');
+    expect(await receipt()).toMatchObject({ status: 'settled', result: vote > 0 ? 'con' : 'pro',
+      mine: { currentStake: 0, payout: 0, priorPayout: first } });
+    expect(await available()).toBe(paid);
+  }
 });
 
 it('keeps both sides of my position without expanding either public list beyond the first twelve', async () => {

@@ -9,6 +9,9 @@ it('quotes independent text, stance, evidence, and review costs from the active 
     expect(participationCost(action, true, 1, DEFAULT_RULES)).toMatchObject({ messages: 2, total: 20, value: 2, wager: 0 });
   }
   expect(participationCost('agree', false, 1, DEFAULT_RULES)).toMatchObject({ total: 2, value: 0, wager: 1 });
+  expect(participationCost('follow', false, 1, DEFAULT_RULES)).toEqual({
+    messages: 1, total: 2, value: 1, wager: 0, review: 0, deposit: 0, protocol: 1,
+  });
   expect(participationCost('disagree', true, 5, DEFAULT_RULES)).toMatchObject({ total: 24, value: 1, wager: 5 });
   const cheaper = { protocolFee: 2, moderation: { ...DEFAULT_RULES.moderation!, enabled: false } };
   expect(participationCost('reply', true, 1, cheaper)).toMatchObject({ total: 6, deposit: 0, review: 0 });

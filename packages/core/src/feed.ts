@@ -19,13 +19,15 @@ export interface FeedPreview {
 export interface FeedItem extends FeedPreview {
   version?: string;
   reasons: string[];
-  updates: FeedPreview[];
+  updates: (FeedPreview & { relation?: DiscussionLink })[];
   /** A visible, author-linked parent. Classification alone never implies a reply. */
   inReplyTo?: DiscussionParent;
 }
 export type DiscussionLink = 'reply' | 'reference' | 'annotation' | 'agree' | 'disagree' | 'recap';
 export const discussionFilters = ['all', 'agree', 'disagree', 'evidence', 'recap'] as const;
 export type DiscussionFilter = typeof discussionFilters[number];
+export const discussionFollowStates = ['none', 'direct', 'inherited'] as const;
+export type DiscussionFollowState = typeof discussionFollowStates[number];
 export interface DiscussionParent {
   relation: DiscussionLink;
   message: FeedPreview;
@@ -50,6 +52,8 @@ export interface DiscussionBalance {
 }
 export interface DiscussionPage {
   message: FeedPreview & { content: string };
+  /** Only sent to the current member. A closer decision overrides an inherited follow. */
+  followState?: DiscussionFollowState;
   inReplyTo?: DiscussionParent;
   /** Newest visible, author-written recap, independent of the active response window. */
   latestRecap?: DiscussionResponse;

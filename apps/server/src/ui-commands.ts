@@ -1,6 +1,6 @@
 import { bindRoles, organization, relations, replaceReference, textOf, type Json, type Part, type Reference, type User } from '@gonglun/core';
 import { z } from 'zod';
-import { messageDisplayDependency } from '@gonglun/core';
+import { discussionFollowStates, messageDisplayDependency } from '@gonglun/core';
 import { DomainError, id, Store } from './db.js';
 import { send } from './messages.js';
 import { dataOf, valueRoundFor } from './economy.js';
@@ -10,6 +10,7 @@ import {bindCommandContexts} from './reference-contexts.js';
 import { withCommandIdentities } from './command-identities.js';
 import { assertActiveAccount } from './account-access.js';
 import { sanitizeModeration } from './moderation-visibility.js';
+import { visiblePreviews } from './feed.js';
 export type Signature = {
     deviceId: string;
     publicKey: string;
@@ -109,6 +110,18 @@ export async function createRelation(context: CommandContext, parent: string, bo
             if ((await store.message(target.messageId)).revision !== target.revision)
                 throw new DomainError('原文已更新，请刷新讨论后再确认', 409, 'DISCUSSION_CHANGED');
         }
+    }
+    // The write transaction serializes this check with recording the new mark.
+    // A second tab can have a different request ID but the same stale quote.
+    if (type === 'ATTENTION' && body.expectedFollowState !== undefined) {
+        const expected = z.enum(discussionFollowStates).parse(body.expectedFollowState);
+        if (refs.length !== 1 || payload.subType !== (expected === 'none' ? 'YES' : 'NO'))
+            throw new DomainError('关注确认与操作不匹配');
+        const target = refs[0]!.messageId;
+        const { previews, followed } = await visiblePreviews(store, context.user.id, [target], [], 'direct');
+        if (!previews.has(target)) throw new DomainError('这条内容暂时无法在讨论页查看', 404);
+        if ((followed.get(target) ?? 'none') !== expected)
+            throw new DomainError('关注状态已变化，请刷新讨论后再确认', 409, 'FOLLOW_CHANGED');
     }
     if (payload.operationType === 'TERMINATE_SETTLEMENT' && !refs.length && Array.isArray(payload.targetMessageIds))
         for (const target of payload.targetMessageIds) {

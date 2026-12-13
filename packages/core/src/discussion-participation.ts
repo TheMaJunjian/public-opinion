@@ -4,9 +4,9 @@ export type Participation = 'start' | 'reply' | 'reference' | 'agree' | 'disagre
 
 /** Text and a link are two separate messages. Only the text incurs a review.
  * Plain messages and non-stance links use the minimum value investment. */
-export function participationCost(action: Participation, hasReason: boolean, points: number, rules: Pick<Rules, 'moderation' | 'protocolFee'>) {
+export function participationCost(action: Participation | 'follow', hasReason: boolean, points: number, rules: Pick<Rules, 'moderation' | 'protocolFee'>) {
   const stance = action === 'agree' || action === 'disagree';
-  const text = !stance || hasReason;
+  const text = action !== 'follow' && (!stance || hasReason);
   const reviewed = text && rules.moderation?.enabled ? rules.moderation : null;
   const messages = Number(text) + Number(action !== 'start');
   const value = Number(text) + Number(action !== 'start' && !stance);

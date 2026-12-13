@@ -89,8 +89,11 @@ it('finds followed discussions beyond the recent pool and recommends each member
   expect(following.items).toHaveLength(2);
   expect(following.items[0]).toMatchObject({ id: member.id, reasons: ['你关注的消息或分类'], updates: [] });
   expect(following.items[1]?.id).toBe(parent.id);
+  const followState = async () => (await alice.agent.get('/api/ui/discussion').query({ id: member.id }).expect(200)).body.followState;
+  expect(await followState()).toBe('inherited');
   expect((await page(alice)).items[0]?.id).toBe(member.id);
   await send(alice, [rel('follow', parent.id, 'NO')]);
+  expect(await followState()).toBe('none');
   expect((await page(alice, { mode: 'following' })).items).toEqual([]);
 }, 30_000);
 

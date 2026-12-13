@@ -6,6 +6,7 @@ import { inaccessibleMessages } from './moderation-visibility.js';
 import { retiredOrganizationIds } from './retired-organizations.js';
 import { recommendedAncestors } from './recommended-memberships.js';
 import { FeedSessions } from './feed-sessions.js';
+import { edgeSql, type Edge } from './discussion-links.js';
 
 export const feedQuerySchema = z.object({ mode: z.enum(['recommended', 'following', 'latest']).default('recommended'),
   limit: z.coerce.number().int().min(1).max(30).default(20), cursor: z.string().max(1000).optional() }).strict();
@@ -16,7 +17,7 @@ export const feedRefreshSchema = feedQuerySchema.omit({ cursor: true }).extend({
 export const feedHiddenSchema = z.object({ messageId: z.string().min(1).max(200), hidden: z.boolean() }).strict();
 type Query = z.infer<typeof feedQuerySchema> & { retain?: string[]; versions?: string[] };
 interface Entry extends FeedPreview { authorId: string; sequence: number; groupId: string }
-interface Signals { followed: Set<string>; related: Set<string>; hidden: Set<string>; read: Set<string>; ancestors: Map<string, string[]> }
+interface Signals { followed: Map<string, 'direct' | 'inherited'>; related: Set<string>; hidden: Set<string>; read: Set<string>; ancestors: Map<string, string[]> }
 interface Group { id: string; score: number; sequence: number; authorId: string }
 const sessions = new WeakMap<Store,FeedSessions>();
 const CANDIDATES = 180;
@@ -37,7 +38,7 @@ function preview(entry: Entry): FeedPreview {
 async function signals(store: Store, userId: string | undefined, rows: Entry[], edges: string[] = [], purpose: 'feed' | 'preview' | 'direct' = 'feed'): Promise<Signals> {
   const ancestors = await recommendedAncestors(store, rows.map(row => row.id));
   const ids = [...new Set([...rows.flatMap(row => [row.id, row.groupId, ...ancestors.get(row.id) ?? []]), ...edges])];
-  const result: Signals = { followed: new Set(), related: new Set(), hidden: new Set(), read: new Set(), ancestors };
+  const result: Signals = { followed: new Map(), related: new Set(), hidden: new Set(), read: new Set(), ancestors };
   if (!ids.length) return result;
   for (const id of await retiredOrganizationIds(store)) result.hidden.add(id);
   if (!userId) return result;
@@ -51,7 +52,7 @@ async function signals(store: Store, userId: string | undefined, rows: Entry[], 
   for (const row of rows) {
     // The nearest explicit decision wins, so unfollowing a child excludes that subtree.
     const decision = [row.id, ...ancestors.get(row.id) ?? [], row.groupId].find(id => following.has(id));
-    if (decision && following.get(decision)) result.followed.add(row.id);
+    if (decision && following.get(decision)) result.followed.set(row.id, decision === row.id ? 'direct' : 'inherited');
   }
   // "减少此讨论" affects discovery, not an explicit visit to the original.
   // Blocking, review decisions and all access checks still apply.
@@ -92,10 +93,32 @@ export async function visiblePreviews(store: Store, userId: string | undefined, 
   const blocked = await inaccessibleMessages(store, [...new Set([...ids, ...edges])], userId);
   for (const id of state.hidden) blocked.add(id);
   const previews = new Map(rows.filter(row => !blocked.has(row.id) && !excluded(row, state)).map(row => [row.id, preview(row)]));
-  return { previews, blocked, hidden: state.hidden };
+  return { previews, blocked, hidden: state.hidden, followed: state.followed };
 }
 const reasons = (row: Entry, state: Signals, mode: FeedMode): string[] => mode === 'latest' ? ['按发布时间和更新顺序展示']
   : [follows(row, state) ? '你关注的消息或分类' : relevant(row, state) ? '与你的参与有关' : '近期讨论，发现新的内容'];
+
+/** Rank followed subjects by recent readable activity. Bound the work per subject
+ * and never move a subject up on the strength of a hidden relation or source. */
+async function followingActivity(store: Store, userId: string, ids: string[]) {
+  const result = new Map<string, { sequence: number; updates: FeedItem['updates'] }>();
+  if (!ids.length) return result;
+  const rows = await store.db.prepare(`SELECT * FROM (
+    SELECT *, row_number() OVER (PARTITION BY target ORDER BY sequence DESC,id DESC) AS position
+    FROM (${edgeSql('target')}) edges
+  ) ranked WHERE position<=6 ORDER BY sequence DESC,id DESC`).all<Edge>(ids);
+  if (!rows.length) return result;
+  const { previews, blocked } = await visiblePreviews(store, userId, rows.map(row => row.source), rows.map(row => row.id));
+  for (const row of rows) {
+    const source = previews.get(row.source);
+    if (!source || blocked.has(row.id)) continue;
+    const entry = result.get(row.target) ?? { sequence: row.sequence, updates: [] };
+    if (entry.updates.length >= 2 || entry.updates.some(update => update.id === source.id)) continue;
+    entry.updates.push({ ...source, relation: row.relation });
+    result.set(row.target, entry);
+  }
+  return result;
+}
 
 /** Every content message competes independently, regardless of classification depth. */
 async function createSession(store: Store, userId: string, mode: FeedMode, retained: string[] = []) {
@@ -128,6 +151,8 @@ async function createSession(store: Store, userId: string, mode: FeedMode, retai
     const score = (follows(row, state) ? 60 : 0) + (relevant(row, state) ? 30 : 0) + (!state.read.has(row.id) ? 8 : 0) + 14 / (1 + (Number.isFinite(age) ? age : 0));
     groups.set(row.id, { id: row.id, score, sequence: row.sequence, authorId: row.authorId });
   }
+  const activity = mode === 'following' ? await followingActivity(store, userId, [...groups.keys()]) : undefined;
+  for (const [id, entry] of activity ?? []) groups.get(id)!.sequence = entry.sequence;
   const remaining = [...groups.values()].sort((a, b) => (mode === 'recommended' ? b.score - a.score : 0) || b.sequence - a.sequence || b.id.localeCompare(a.id));
   const ordered: Group[] = [];
   while (remaining.length) {
@@ -138,7 +163,7 @@ async function createSession(store: Store, userId: string, mode: FeedMode, retai
     const index = differentAuthor >= 0 ? differentAuthor : discovery >= 0 ? discovery : 0;
     ordered.push(remaining.splice(index, 1)[0]!);
   }
-  return { ids:ordered.map(group=>group.id), available, state };
+  return { ids:ordered.map(group=>group.id), available, state, activity };
 }
 
 export async function feedPage(store: Store, userId: string, query: Query): Promise<FeedPage> {
@@ -148,10 +173,10 @@ export async function feedPage(store: Store, userId: string, query: Query): Prom
   const items: FeedItem[] = [];
   if (!query.cursor) {
     // Ranking already loaded and authorized the first window in this same read snapshot.
-    const {ids,available,state} = await createSession(store,userId,query.mode,query.retain);
+    const {ids,available,state,activity} = await createSession(store,userId,query.mode,query.retain);
     for (const id of ids.slice(0,query.limit)) {
       const row = available.get(id)!;
-      items.push({...preview(row),reasons:reasons(row,state,query.mode),updates:[]});
+      items.push({...preview(row),reasons:reasons(row,state,query.mode),updates:activity?.get(id)?.updates ?? []});
     }
     const nextCursor = ids.length > items.length ? cache.remember(userId,query.mode,ids)+':'+items.length : null;
     return {mode:query.mode,items,nextCursor};
@@ -178,6 +203,10 @@ export async function feedPage(store: Store, userId: string, query: Query): Prom
       items.push({ ...preview(row), reasons: reasons(row,state,query.mode), updates: [] });
       if (items.length===query.limit) break;
     }
+  }
+  if (query.mode === 'following') {
+    const activity = await followingActivity(store, userId, items.map(item => item.id));
+    for (const item of items) item.updates = activity.get(item.id)?.updates ?? [];
   }
   return { mode: query.mode, items, nextCursor: offset < ids.length ? match[1]+':'+offset : null };
 }

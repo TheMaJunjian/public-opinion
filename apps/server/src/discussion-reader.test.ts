@@ -73,6 +73,88 @@ async function meeting() {
   return { app, store, member, read };
 }
 
+it('checks the viewer’s current follow decision before charging, even for concurrent confirmations and retries', async () => {
+  const { member, store, read } = await meeting();
+  const alice = await member('alice'), bob = await member('bob');
+  const id = await alice.say('观测四周再复盘');
+  const before = await store.account(bob.user.id);
+  const expectedRuleVersion = (await store.rules()).version;
+  const confirm = (expectedFollowState: 'none' | 'direct') => ({ requestId: randomUUID(), commands: [
+    { method: 'POST', path: '/relations', id: randomUUID(), body: {
+      expectedRuleVersion, expectedFollowState, relationType: 'ATTENTION', recommendation: 1,
+      targetRefs: [{ kind: 'message', messageId: id, reference: { messageId: id, revision: 1, context: { kind: 'MESSAGE' } } }],
+      payload: { subType: expectedFollowState === 'none' ? 'YES' : 'NO' },
+    } },
+  ] });
+  const personal = async () => (await bob.agent.get('/api/ui/discussion').query({ id }).expect(200)).body;
+  const feed = async (): Promise<FeedPage> => (await bob.agent.get('/api/ui/feed?mode=following').expect(200)).body;
+  const tabs = [confirm('none'), confirm('none')];
+  const results = await Promise.allSettled(tabs.map(request => executeBatch(store, bob.user, request)));
+  expect(results.filter(row => row.status === 'fulfilled')).toHaveLength(1);
+  expect(results.find(row => row.status === 'rejected')).toMatchObject({ reason: { code: 'FOLLOW_CHANGED' } });
+  await executeBatch(store, bob.user, tabs[results.findIndex(row => row.status === 'fulfilled')]);
+  expect((await store.account(bob.user.id)).available).toBe(before.available - 2);
+  expect((await personal()).followState).toBe('direct');
+  expect((await read(id)).value).toMatchObject({ pro: { points: 2 }, con: { points: 0 } });
+  expect(await read(id)).not.toHaveProperty('followState');
+  expect((await alice.agent.get('/api/ui/discussion').query({ id })).body.followState).toBe('none');
+  expect((await feed()).items.map(item => item.id)).toEqual([id]);
+  await executeBatch(store, bob.user, confirm('direct'));
+  await expect(executeBatch(store, bob.user, confirm('direct'))).rejects.toMatchObject({ code: 'FOLLOW_CHANGED' });
+  expect((await store.account(bob.user.id)).available).toBe(before.available - 4);
+  expect((await personal()).followState).toBe('none');
+  expect((await read(id)).value).toMatchObject({ pro: { points: 2 }, con: { points: 1 } });
+  expect((await read(id)).stance).toBeNull();
+  expect((await feed()).items).toEqual([]);
+});
+
+it('refreshes followed cards with visible direct replies and drops hidden and rejected previews', async () => {
+  const { member, store } = await meeting();
+  const alice = await member('alice'), bob = await member('bob');
+  const id = await alice.say('本周安排');
+  await bob.send('/relations', { relationType: 'ATTENTION', recommendation: 1,
+    targetRefs: [{ kind: 'message', messageId: id }], payload: { subType: 'YES' } });
+  const card = async () => ((await bob.agent.get('/api/ui/feed?mode=following').expect(200)).body as FeedPage).items[0]!;
+  const initial = await card();
+  const recap = await alice.say('先试一周');
+  await alice.link(id, recap, 'REPLY', true);
+  const reply = await alice.say('周末见');
+  await alice.link(id, reply);
+  const hidden = await alice.say('用户选择隐藏的回应');
+  await alice.link(id, hidden);
+  await bob.hide(hidden);
+  const latest = await card();
+  expect(latest.version).not.toBe(initial.version);
+  expect(latest.updates).toMatchObject([{ id: reply, relation: 'reply' }, { id: recap, relation: 'recap' }]);
+  await store.transaction(async () => {
+    await store.db.prepare("UPDATE moderation_cases SET status='rejected' WHERE \"messageId\"=$1").run(reply);
+  });
+  expect((await card()).updates.map(update => update.id)).toEqual([recap]);
+  await bob.hide(recap);
+  expect((await card()).updates).toHaveLength(0);
+});
+
+it('ranks followed cards by visible activity and rechecks later pages before exposing previews', async () => {
+  const { member } = await meeting();
+  const alice = await member('alice'), bob = await member('bob');
+  const old = await alice.say('原先的讨论'), recent = await alice.say('今天的讨论');
+  for (const messageId of [old, recent]) {
+    await bob.send('/relations', { relationType: 'ATTENTION', recommendation: 1,
+      targetRefs: [{ kind: 'message', messageId }], payload: { subType: 'YES' } });
+  }
+  const feed = async (cursor?: string): Promise<FeedPage> =>
+    (await bob.agent.get('/api/ui/feed').query({ mode: 'following', limit: 1, cursor }).expect(200)).body;
+  const first = await feed();
+  expect(first.items[0]?.id).toBe(recent);
+  const id = await alice.say('今天的追问');
+  await alice.link(old, id);
+  expect((await feed()).items[0]).toMatchObject({ id: old, updates: [{ id }] });
+  expect((await feed(first.nextCursor!)).items[0]).toMatchObject({ id: old, updates: [{ id }] });
+  await bob.hide(id);
+  expect((await feed()).items[0]?.id).toBe(recent);
+  expect((await feed(first.nextCursor!)).items[0]).toMatchObject({ id: old, updates: [] });
+});
+
 it('lets a visitor read just public messages, navigate a thread and page through real links without creating any state', async () => {
   const { app, store, member, read } = await meeting();
   const alice = await member('alice'), bob = await member('bob');

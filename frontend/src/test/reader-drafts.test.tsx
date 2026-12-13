@@ -12,7 +12,7 @@ const { api, auth } = vi.hoisted(() => ({
   auth: { user: null as { id: string; username: string } | null, loading: false },
   api: { getPublicFeed: vi.fn(), getFeed: vi.fn(), getDiscussion: vi.fn(), getCurrentRules: vi.fn(),
     withDiscussionBatch: vi.fn(), createMessage: vi.fn(), createRelation: vi.fn(),
-    pendingDiscussion: vi.fn(), verifyDiscussion: vi.fn() },
+    pendingDiscussion: vi.fn(), verifyDiscussion: vi.fn(), stopDiscussion: vi.fn() },
 }));
 vi.mock('../api', () => ({ api }));
 vi.mock('../api/commandBatch', () => ({ pendingDiscussion: api.pendingDiscussion }));
@@ -612,7 +612,7 @@ function interrupted(batch: CommandEnvelope) {
   api.pendingDiscussion.mockImplementation(owner => owner === actor.id ? batch : undefined);
   api.verifyDiscussion.mockImplementation(async () => {
     api.pendingDiscussion.mockReturnValue(undefined);
-    return true;
+    return 'confirmed';
   });
 }
 
@@ -628,7 +628,7 @@ it('recovers a paid stance at zero balance and keeps the private omitted text as
   sessionStorage.setItem(key, JSON.stringify({ action: 'agree', points: '1', content: reason, omitReason: true, revision: 1 }));
   const batch = voteBatch();
   interrupted(batch);
-  api.verifyDiscussion.mockResolvedValueOnce(false);
+  api.verifyDiscussion.mockResolvedValueOnce('missing');
   balance(0); mount();
   expect(await screen.findByLabelText('理由（可选）')).toHaveValue(reason);
   click('预览表态');
@@ -645,6 +645,93 @@ it('recovers a paid stance at zero balance and keeps the private omitted text as
   expect(JSON.parse(sessionStorage.getItem(key)!)).toMatchObject({ action: 'reply', content: reason });
   click('回复');
   expect(field()).toHaveValue(reason);
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it('offers a separate, cancellable stop after a missing receipt and keeps the latest draft for a new preview', async () => {
+  const batch = voteBatch();
+  interrupted(batch);
+  api.verifyDiscussion.mockResolvedValueOnce('missing');
+  api.stopDiscussion.mockImplementationOnce(async () => {
+    api.pendingDiscussion.mockReturnValue(undefined);
+    return 'stopped';
+  });
+  mount();
+  await prepareReply('我改主意了，先试行四周。');
+  expect(screen.queryByText('停止这次发送')).toBeNull();
+  click('核对上次发布');
+  fireEvent.click(await screen.findByRole('button', { name: '停止这次发送' }));
+  expect(screen.getByText(/如果已经发布/)).toBeVisible();
+  expect(button('继续等待')).toHaveFocus();
+  click('继续等待');
+  expect(api.stopDiscussion).not.toHaveBeenCalled();
+  click('停止这次发送');
+  click('确认停止');
+  await screen.findByText(/上次发送已停止/);
+  expect(api.stopDiscussion).toHaveBeenCalledExactlyOnceWith(actor.id, batch);
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+  expect(screen.queryByText('确认发布 · 20 点')).toBeNull();
+  expect(field()).toHaveValue('我改主意了，先试行四周。');
+  expect(screen.queryByText('查看已发布的讨论')).toBeNull();
+  click('预览回复'); click('确认发布 · 20 点');
+  await screen.findByText(/已公开发布/);
+  expect(api.createMessage).toHaveBeenCalledExactlyOnceWith('root', expect.objectContaining({ content: '我改主意了，先试行四周。' }));
+});
+
+it('brings an unrelated blocked submission back to the original receipt check and retires its paid preview', async () => {
+  interrupted(voteBatch());
+  mount('/discussion?new=1');
+  fireEvent.change(await screen.findByLabelText('正文'), { target: { value: '另一篇新讨论' } });
+  await screen.findByText('发布需 18 点');
+  click('预览讨论');
+  api.withDiscussionBatch.mockImplementationOnce(async () => {
+    window.dispatchEvent(new CustomEvent('gonglun:discussion-batch', { detail: { owner: actor.id, blocked: true } }));
+    throw Object.assign(new Error('还有一笔不同的发送'), { code: 'PENDING_DISCUSSION' });
+  });
+  click('确认发布 · 18 点');
+  await screen.findByText(/这次操作未发送/);
+  expect(button('核对上次发布')).toHaveFocus();
+  expect(screen.queryByText('确认发布 · 18 点')).toBeNull();
+  expect(field()).toHaveValue('另一篇新讨论');
+  expect(api.createMessage).not.toHaveBeenCalled();
+  expect(api.stopDiscussion).not.toHaveBeenCalled();
+});
+
+it('recovers a lost stop response using only another read and never discards a draft', async () => {
+  interrupted(voteBatch());
+  api.verifyDiscussion.mockResolvedValueOnce('missing').mockImplementationOnce(async () => {
+    api.pendingDiscussion.mockReturnValue(undefined);
+    return 'stopped';
+  });
+  api.stopDiscussion.mockRejectedValueOnce(new Error('offline'));
+  mount(); await prepareReply('改过的原稿');
+  click('核对上次发布');
+  fireEvent.click(await screen.findByRole('button', { name: '停止这次发送' }));
+  click('确认停止');
+  await screen.findByText(/停止结果尚未确认/);
+  expect(screen.queryByText('停止这次发送')).toBeNull();
+  click('核对上次发布');
+  await screen.findByText(/上次发送已停止/);
+  expect(field()).toHaveValue('改过的原稿');
+  expect(api.verifyDiscussion).toHaveBeenCalledTimes(2);
+  expect(api.stopDiscussion).toHaveBeenCalledOnce();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it('reports a committed request that wins the race with stop without claiming it was cancelled', async () => {
+  interrupted(voteBatch());
+  api.verifyDiscussion.mockResolvedValueOnce('missing');
+  api.stopDiscussion.mockImplementationOnce(async () => {
+    api.pendingDiscussion.mockReturnValue(undefined);
+    return 'confirmed';
+  });
+  balance(0); mount('/');
+  fireEvent.click(await screen.findByRole('button', { name: '核对上次发布' }));
+  fireEvent.click(await screen.findByRole('button', { name: '停止这次发送' }));
+  click('确认停止');
+  await screen.findByText(/已确认上次发布/);
+  expect(screen.getByRole('link', { name: '查看已发布的讨论' })).toHaveAttribute('href', '/discussion?msg=one');
+  expect(screen.queryByText(/已停止/)).toBeNull();
   expect(api.withDiscussionBatch).not.toHaveBeenCalled();
 });
 

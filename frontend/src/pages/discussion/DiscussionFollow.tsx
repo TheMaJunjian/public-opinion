@@ -5,6 +5,7 @@ import { api } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { discussionSignInPath } from '../../utils/discussionRoutes';
 import { changeFollow } from './participation';
+import { useLateResult } from './draftStorage';
 import ReaderPrice from './ReaderPrice';
 import { useParticipationQuote } from './useParticipationQuote';
 import { useResumePanel } from './useResumePanel';
@@ -62,6 +63,9 @@ export default function DiscussionFollow({ target, terms, state, reduction, refr
   const following = current !== 'none';
   const label = following ? '取消关注' : '关注';
   const title = current === 'inherited' ? '随上级关注' : following ? '已关注' : '关注讨论';
+  useLateResult(result => {
+    if ((result.stopped || result.verified) && result.owner === user?.id) { setOffer(undefined); setFailure(''); }
+  });
   useEffect(() => {
     // Don't reopen an old quote if another tab follows and later unfollows.
     setOffer(previous => previous === current ? previous : undefined);
@@ -82,6 +86,7 @@ export default function DiscussionFollow({ target, terms, state, reduction, refr
     } catch (error) {
       if ((error as { unknownOutcome?: boolean }).unknownOutcome) { setOffer(undefined); return; }
       const code = (error as { code?: string }).code;
+      if (code === 'PENDING_DISCUSSION') { setOffer(undefined); return; }
       if (code === 'RULES_CHANGED') quote.reload();
       if (code === 'FOLLOW_CHANGED' || code === 'DISCUSSION_CHANGED') {
         setOffer(undefined);

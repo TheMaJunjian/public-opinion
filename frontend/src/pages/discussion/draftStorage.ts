@@ -131,7 +131,7 @@ export function useDraftReminder(owner?: string) {
 const publishing = new Map<string, symbol>();
 // A result that arrives after navigation belongs to the currently visible
 // reader for this account. Never cache a command, draft text or error payload.
-export type LateResult = { owner: string; recoveredKey?: string; verified?: boolean } &
+export type LateResult = { owner: string; recoveredKey?: string; verified?: boolean; stopped?: boolean } &
   ({ id: string; receipt: string } | { id?: string; receipt?: undefined });
 const receivers = new Set<(result: LateResult) => void>();
 export function reportLateResult(result: LateResult) {

@@ -6,33 +6,47 @@ import { discussionPath, draftPath } from '../../utils/discussionRoutes';
 import { publicationTarget, recoverPublication, reportLateResult, useLateResult, type LateResult } from './draftStorage';
 
 function CheckReceipt({ owner, pending, current, feed, recent }: {
-  owner: string; pending: CommandEnvelope; current?: string; feed?: boolean; recent: boolean;
+  owner: string; pending: CommandEnvelope; current?: string; feed?: boolean; recent: boolean | 'blocked';
 }) {
   const { target } = publicationTarget(pending);
   const here = !feed && current === target;
   const button = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
-    if (here && recent) {
+    if (here && recent || recent === 'blocked') {
       button.current?.focus({ preventScroll: true });
       button.current?.parentElement?.scrollIntoView?.({ block: 'center' });
     }
-  }, [here, recent]);
-  const [state, setState] = useState<'ready' | 'checking' | 'missing' | 'offline'>('ready');
-  async function check() {
-    setState('checking');
+  }, [here, recent, pending]);
+  const [state, setState] = useState<'ready' | 'checking' | 'missing' | 'offline' | 'confirm' | 'stopping' | 'uncertain'>('ready');
+  const busy = state === 'checking' || state === 'stopping';
+  async function check(stop = false) {
+    if (busy) return;
+    setState(stop ? 'stopping' : 'checking');
     try {
-      if (!await api.verifyDiscussion(owner, pending)) { setState('missing'); return; }
-      reportLateResult({ ...recoverPublication(owner, pending), verified: true });
-    } catch { setState('offline'); }
+      const outcome = stop ? await api.stopDiscussion(owner, pending) : await api.verifyDiscussion(owner, pending);
+      if (outcome === 'stopped') reportLateResult({ owner, stopped: true });
+      else if (outcome === 'confirmed') reportLateResult({ ...recoverPublication(owner, pending), verified: true });
+      else setState(stop ? 'uncertain' : 'missing');
+    } catch { setState(stop ? 'uncertain' : 'offline'); }
   }
+  if (state === 'confirm' || state === 'stopping') return <div className="reader-row reader-correction">
+    <span role="status">停止上次发送？尚未发布的请求将被拦下，草稿保留。如果已经发布，只显示回执，无法撤回。</span>
+    <button type="button" autoFocus disabled={busy} onClick={() => setState('missing')}>继续等待</button>
+    <button type="button" className="reader-primary" disabled={busy} onClick={() => void check(true)}>
+      {busy ? '正在停止…' : '确认停止'}
+    </button>
+  </div>;
   return <div className="reader-row reader-correction">
     <span role="status">{state === 'offline' ? '未能连接，请稍后再核对。' :
-      state === 'missing' ? '暂时查不到回执。可稍后再查，或按原内容重新预览并确认。' :
+      state === 'uncertain' ? '停止结果尚未确认。请检查网络和登录状态，再次核对。' :
+      state === 'missing' ? '暂时查不到回执。可按原内容重新预览并确认。想改稿或不再发布，可停止这次发送。' :
+      recent === 'blocked' ? '这次操作未发送。请先核对上次发布，核对不重发、不扣点。' :
         '上次发布尚未确认。核对只查记录，不重发、不扣点。'}</span>
     {!here && <Link to={draftPath(target)} state={{ fromFeed: !!feed, fromDiscussion: !feed }}>
       {target ? '回到原讨论' : '查看原草稿'}</Link>}
-    <button ref={button} type="button" className="reader-primary" disabled={state === 'checking'} onClick={() => void check()}>
-      {state === 'checking' ? '正在核对…' : '核对上次发布'}
+    {state === 'missing' && <button type="button" className="reader-quiet" onClick={() => setState('confirm')}>停止这次发送</button>}
+    <button ref={button} type="button" className="reader-primary" disabled={busy} onClick={() => void check()}>
+      {busy ? '正在核对…' : '核对上次发布'}
     </button>
   </div>;
 }
@@ -44,9 +58,15 @@ export default function PublicationNotice({ owner, current, feed, onSent }: {
 }) {
   const [result, setResult] = useState<LateResult>();
   const [pending, setPending] = useState<CommandEnvelope>();
-  const [recent, setRecent] = useState(false);
+  const [recent, setRecent] = useState<boolean | 'blocked'>(false);
   useLayoutEffect(() => {
-    const read = (event?: Event) => { setRecent(!!event); setPending(pendingDiscussion(owner)); };
+    const read = (event?: Event) => {
+      const detail = (event as CustomEvent<{ owner: string; blocked: boolean }> | undefined)?.detail;
+      if (detail && detail.owner !== owner) return;
+      if (event) setResult(undefined);
+      setRecent(detail?.blocked ? 'blocked' : !!event);
+      setPending(pendingDiscussion(owner));
+    };
     read();
     window.addEventListener('gonglun:discussion-batch', read);
     return () => window.removeEventListener('gonglun:discussion-batch', read);
@@ -64,8 +84,9 @@ export default function PublicationNotice({ owner, current, feed, onSent }: {
     feed={feed} recent={recent} />;
   if (!result || result.owner !== owner) return null;
   const dismiss = () => setResult(undefined);
-  return <div className={'reader-row ' + (result.receipt ? 'reader-success' : 'reader-correction')}>
-    <span role="status">{result.receipt ?? '上次发布结果未确认，请先核对是否已发布，避免重复扣点。'}</span>
+  return <div className={'reader-row ' + (result.receipt || result.stopped ? 'reader-success' : 'reader-correction')}>
+    <span role="status">{result.stopped ? '上次发送已停止，没有发布或扣点。可以继续编辑。' :
+      result.receipt ?? '上次发布结果未确认，请先核对是否已发布，避免重复扣点。'}</span>
     {result.id && (!result.receipt || result.id !== current) && <Link to={discussionPath(result.id)} state={{ fromFeed: !!feed, fromDiscussion: !feed }}
       onClick={dismiss}>{result.receipt ? '查看已发布的讨论' : '核对原讨论'}</Link>}
     <button type="button" className="reader-quiet" onClick={dismiss} aria-label="关闭发布提示">关闭</button>

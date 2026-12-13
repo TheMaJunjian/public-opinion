@@ -50,13 +50,78 @@ it('keeps the pending discussion until a matching receipt is verified, even with
   const pending = api.pendingDiscussion('u')!;
   expect(pending.requestId).toBeTruthy();
   expect(api.pendingDiscussion('other')).toBeUndefined();
-  expect(await api.verifyDiscussion('u', pending)).toBe(false);
+  expect(await api.verifyDiscussion('u', pending)).toBe('missing');
   expect(api.pendingDiscussion('u')).toEqual(pending);
-  expect(await api.verifyDiscussion('u', pending)).toBe(true);
+  expect(await api.verifyDiscussion('u', pending)).toBe('confirmed');
   expect(api.pendingDiscussion('u')).toBeUndefined();
   expect(sessionStorage.length).toBe(0);
   expect(getOperations()).toEqual([]);
   expect(fetcher.mock.calls.map(([, init]) => init.method ?? 'GET')).toEqual(['POST', 'GET', 'GET', 'GET']);
+});
+
+it('explicitly stops only the saved request, sending no draft; the next publication has a fresh ID', async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({}, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ confirmed: false }))
+    .mockResolvedValueOnce(Response.json({ confirmed: false, stopped: true }))
+    .mockResolvedValueOnce(Response.json({}));
+  vi.stubGlobal('fetch', fetcher);
+  await expect(postReply()).rejects.toMatchObject({ unknownOutcome: true });
+  const pending = api.pendingDiscussion('u')!;
+  const refresh = vi.fn();
+  window.addEventListener('points-refresh', refresh);
+  try {
+    expect(await api.stopDiscussion('other', pending)).toBe('missing');
+    expect(await api.stopDiscussion('u', { ...pending, requestId: 'stale' })).toBe('missing');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(await api.stopDiscussion('u', pending)).toBe('stopped');
+    const [url, init] = fetcher.mock.calls[2];
+    expect(url).toBe('/api/ui/commands/stop');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body)).toEqual({ requestId: pending.requestId, digest: '010203' });
+    expect(init.headers).toMatchObject({ 'X-Request-Id': pending.requestId, 'X-CSRF-Token': 'csrf', 'X-Signature': 'signature' });
+    expect(refresh).not.toHaveBeenCalled();
+    expect(sessionStorage.length).toBe(0);
+    await postReply();
+    expect(JSON.parse(fetcher.mock.calls[3][1].body).requestId).not.toBe(pending.requestId);
+    expect(refresh).toHaveBeenCalledOnce();
+  } finally { window.removeEventListener('points-refresh', refresh); }
+});
+
+it('identifies a blocked edit to the active account without sending it or changing the saved request', async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({}, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ confirmed: false }));
+  vi.stubGlobal('fetch', fetcher);
+  await expect(postReply()).rejects.toMatchObject({ unknownOutcome: true });
+  const pending = api.pendingDiscussion('u')!;
+  const notice = vi.fn();
+  window.addEventListener('gonglun:discussion-batch', notice);
+  try {
+    await expect(api.withDiscussionBatch('u', () =>
+      api.createMessage('root', { content: '另一份稿件', recommendation: 1, expectedRuleVersion: 4 })))
+      .rejects.toMatchObject({ code: 'PENDING_DISCUSSION' });
+    expect(notice.mock.calls[0][0].detail).toEqual({ blocked: true, owner: 'u' });
+    expect(api.pendingDiscussion('u')).toEqual(pending);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  } finally { window.removeEventListener('gonglun:discussion-batch', notice); }
+});
+
+it('keeps the original when a stop loses both responses, then resolves it by a read alone', async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({}, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ confirmed: false }))
+    .mockRejectedValueOnce(new Error('lost')).mockRejectedValueOnce(new Error('lost'))
+    .mockResolvedValueOnce(Response.json({ confirmed: true, stopped: true }))
+    .mockResolvedValueOnce(Response.json({ confirmed: false, stopped: true }));
+  vi.stubGlobal('fetch', fetcher);
+  await expect(postReply()).rejects.toMatchObject({ unknownOutcome: true });
+  const pending = api.pendingDiscussion('u')!;
+  await expect(api.stopDiscussion('u', pending)).rejects.toBeInstanceOf(UncertainRequestError);
+  expect(api.pendingDiscussion('u')).toEqual(pending);
+  expect(await api.verifyDiscussion('u', pending)).toBe('missing');
+  expect(api.pendingDiscussion('u')).toEqual(pending);
+  expect(await api.verifyDiscussion('u', pending)).toBe('stopped');
+  expect(fetcher.mock.calls.map(([, init]) => init.method ?? 'GET')).toEqual(['POST', 'GET', 'POST', 'POST', 'GET', 'GET']);
+  expect(fetcher.mock.calls[2][1].body).toBe(fetcher.mock.calls[3][1].body);
+  expect(sessionStorage.length).toBe(0);
 });
 
 it('does not erase a replacement batch when a receipt check returns late', async () => {
@@ -69,7 +134,7 @@ it('does not erase a replacement batch when a receipt check returns late', async
     });
   vi.stubGlobal('fetch', fetcher);
   await expect(postReply()).rejects.toMatchObject({ unknownOutcome: true });
-  expect(await api.verifyDiscussion('u', api.pendingDiscussion('u')!)).toBe(false);
+  expect(await api.verifyDiscussion('u', api.pendingDiscussion('u')!)).toBe('missing');
   expect(api.pendingDiscussion('u')?.requestId).toBe('new-id');
 });
 
@@ -83,7 +148,7 @@ it('leaves the original journal untouched if the account changes during receipt 
   vi.stubGlobal('fetch', fetcher);
   await expect(postReply()).rejects.toMatchObject({ unknownOutcome: true });
   const pending = api.pendingDiscussion('u')!;
-  expect(await api.verifyDiscussion('u', pending)).toBe(false);
+  expect(await api.verifyDiscussion('u', pending)).toBe('missing');
   expect(api.pendingDiscussion('other')).toBeUndefined();
   localStorage.setItem('user', JSON.stringify({ id: 'u' }));
   expect(api.pendingDiscussion('u')).toEqual(pending);

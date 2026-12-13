@@ -78,6 +78,9 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
   const returnTo = discussionSignInPath(location);
 
   useLateResult(result => {
+    if ((result.stopped || result.verified) && result.owner === user?.id) {
+      setPreview(false); setFailure('');
+    }
     if (result.recoveredKey !== key) return;
     setPreview(false); setFailure(''); setPreviousQuote(undefined);
     if (storageError || draftChoice) return;
@@ -195,6 +198,7 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
       if (!active.current) return reportLateResult({ owner: user.id, id: target?.id });
       if ((error as { unknownOutcome?: boolean }).unknownOutcome) { setPreview(false); return; }
       const code = (error as { code?: string }).code;
+      if (code === 'PENDING_DISCUSSION') { setPreview(false); return; }
       if (code === 'RULES_CHANGED') {
         quote.reload(); setPreview(false);
       } else if (code === 'DISCUSSION_CHANGED') {

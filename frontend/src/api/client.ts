@@ -315,25 +315,41 @@ export function withCommandBatch<T>(work: () => Promise<T>, onCommitted?: (comma
   return runCommandBatch(work, body => request('/commands', { method: 'POST', body: JSON.stringify(body) }), onCommitted, { apiBase: CORE_URL, reviewContext });
 }
 export { pendingDiscussion };
-async function hasReceipt(owner: string, envelope: CommandEnvelope) {
+type Receipt = { confirmed: boolean; stopped?: boolean };
+type PublicationOutcome = 'missing' | 'confirmed' | 'stopped';
+async function publicationOutcome(owner: string, envelope: CommandEnvelope, stop = false): Promise<PublicationOutcome> {
   const version = sessionVersion;
-  const body = JSON.stringify(envelope);
-  const digest = await bodyDigest(body);
-  if (owner !== requestOwner() || version !== sessionVersion) return false;
-  const query = new URLSearchParams({ requestId: envelope.requestId, digest });
-  const result = await requestCore<{ confirmed: boolean }>(`/commands/receipt?${query}`, { cache: 'no-store' }, owner);
-  if (result?.confirmed !== true || owner !== requestOwner() || version !== sessionVersion) return false;
+  const digest = await bodyDigest(JSON.stringify(envelope));
+  const check = { requestId: envelope.requestId, digest };
+  const body = JSON.stringify(check);
+  if (owner !== requestOwner() || version !== sessionVersion) return 'missing';
+  const result = stop
+    ? await requestCore<Receipt>('/commands/stop', { method: 'POST', body }, owner)
+    : await requestCore<Receipt>(`/commands/receipt?${new URLSearchParams(check)}`, { cache: 'no-store' }, owner);
+  const confirmed = result?.confirmed === true && result.stopped === undefined;
+  const stopped = result?.confirmed === false && result.stopped === true;
+  if (!confirmed && !stopped) return 'missing';
+  // A lost stop response can also be resolved by a later read.
+  const stopDigest = await bodyDigest(body);
+  if (owner !== requestOwner() || version !== sessionVersion) return 'missing';
   clearWriteRequestIdentity(JSON.stringify([owner, BASE_URL + '/commands', 'POST', digest]));
-  return true;
+  clearWriteRequestIdentity(JSON.stringify([owner, BASE_URL + '/commands/stop', 'POST', stopDigest]));
+  return confirmed ? 'confirmed' : 'stopped';
 }
 
-export async function verifyDiscussion(owner: string, envelope: CommandEnvelope) {
+async function resolvePending(owner: string, envelope: CommandEnvelope, stop: boolean): Promise<PublicationOutcome> {
   const pending = pendingDiscussion(owner);
-  if (!pending || JSON.stringify(pending) !== JSON.stringify(envelope)) return false;
-  return await hasReceipt(owner, envelope) && finishVerifiedDiscussion(owner, envelope);
+  if (!pending || JSON.stringify(pending) !== JSON.stringify(envelope)) return 'missing';
+  const outcome = await publicationOutcome(owner, envelope, stop);
+  if (outcome === 'missing' || !finishVerifiedDiscussion(owner, envelope, outcome)) return 'missing';
+  return outcome;
 }
+
+export const verifyDiscussion = (owner: string, envelope: CommandEnvelope) => resolvePending(owner, envelope, false);
+export const stopDiscussion = (owner: string, envelope: CommandEnvelope) => resolvePending(owner, envelope, true);
 
 export async function withDiscussionBatch<T>(expectedOwner: string, work: () => Promise<T>) {
+  let blocked = false;
   try {
     return await runCommandBatch(work, async body => {
       const options = { method: 'POST', body: JSON.stringify(body) };
@@ -344,13 +360,22 @@ export async function withDiscussionBatch<T>(expectedOwner: string, work: () => 
         if (error instanceof UncertainRequestError) {
           // The reader shows an actionable status for this exact request.
           dismissOperationByKey(operationKeyFor(expectedOwner, '/commands', options));
-          if (await hasReceipt(expectedOwner, body).catch(() => false)) return {};
+          const outcome = await publicationOutcome(expectedOwner, body).catch(() => 'missing');
+          if (outcome === 'confirmed') return {};
+          if (outcome === 'stopped') throw new ApiError('这次发送已停止，没有发布或扣点。', {
+            status: 409, path: '/commands', code: 'PUBLICATION_STOPPED',
+          });
           if (requestOwner() === expectedOwner) window.dispatchEvent(new Event('points-refresh'));
         }
         throw error;
       }
     }, undefined, { apiBase: CORE_URL, expectedOwner });
-  } finally { window.dispatchEvent(new Event('gonglun:discussion-batch')); }
+  } catch (error) {
+    blocked = (error as { code?: string })?.code === 'PENDING_DISCUSSION';
+    throw error;
+  } finally {
+    window.dispatchEvent(new CustomEvent('gonglun:discussion-batch', { detail: { blocked, owner: expectedOwner } }));
+  }
 }
 
 export async function getWorkbenchSnapshot({ signal, ...query }: import('../data/workbench').SnapshotQuery) {

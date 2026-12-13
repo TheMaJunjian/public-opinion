@@ -54,11 +54,11 @@ export function pendingDiscussion(expectedOwner: string): CommandEnvelope | unde
   } catch { /* Unavailable or damaged storage must not prevent reading. */ }
 }
 
-export function finishVerifiedDiscussion(owner: string, envelope: CommandEnvelope) {
+export function finishVerifiedDiscussion(owner: string, envelope: CommandEnvelope, outcome: 'confirmed' | 'stopped') {
   const current = pendingDiscussion(owner);
   if (!current || JSON.stringify(current) !== JSON.stringify(envelope)) return false;
   sessionStorage.removeItem(readerContext(owner).key);
-  publishCommit();
+  if (outcome === 'confirmed') publishCommit();
   return true;
 }
 function definiteRejection(error: unknown): boolean {
@@ -180,8 +180,12 @@ export async function runCommandBatch<T>(work: () => Promise<T>, commit: (input:
     if (!previous && !batch.commands.length) return result;
     const envelope = previous ?? { requestId: batch.requestId, commands: batch.commands };
     const matching = !preparationError && sameIntent(batch, envelope);
-    if (previous && !matching && (options?.expectedOwner || isDiscussion(previous)))
-      throw new Error('还有一笔不同的发送尚未确认，请先回到原讨论核对。当前草稿已保留。');
+    if (previous && !matching) {
+      if (isDiscussion(previous)) throw Object.assign(
+        new Error('还有一笔不同的发送尚未确认，请先在首页或原讨论核对。当前草稿已保留。'),
+        { code: 'PENDING_DISCUSSION' });
+      if (options?.expectedOwner) throw new Error('工作台还有一笔不同的发送尚未确认，请先回工作台核对。当前草稿已保留。');
+    }
     sessionStorage.setItem(context.key, JSON.stringify(envelope));
     let committed: CommandCommit | undefined;
     try { committed = await commit(envelope) as CommandCommit | undefined; }

@@ -1,4 +1,4 @@
-import { useRef, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Participation } from '@gonglun/core';
 import type { Draft } from './participation';
 
@@ -10,19 +10,69 @@ export function readDraft(key: string): string | null {
   catch { return null; }
 }
 
-export function restoreDraft(raw: string | null, actions: Participation[]): Draft | null {
+type Saved = Draft & { savedAt?: number };
+const responses: Participation[] = ['reply', 'agree', 'disagree', 'recap', 'reference'];
+export function restoreDraft(raw: string | null, actions: Participation[]): Saved | null {
   if (!raw) return null;
   try {
     const saved = JSON.parse(raw);
     if (saved && actions.includes(saved.action) && typeof saved.content === 'string' && typeof saved.points === 'string')
-      return { action: saved.action, content: saved.content, points: saved.points, omitReason: saved.omitReason === true };
+      return { action: saved.action, content: saved.content, points: saved.points, omitReason: saved.omitReason === true,
+        revision: Number.isSafeInteger(saved.revision) && saved.revision > 0 ? saved.revision : undefined,
+        savedAt: Number.isSafeInteger(saved.savedAt) && saved.savedAt > 0 && saved.savedAt < 8.64e15 ? saved.savedAt : undefined };
   } catch { /* A malformed entry must not prevent reading a discussion. */ }
   return null;
 }
 
 export function storeDraft(key: string, draft: Draft | null) {
-  if (draft) sessionStorage.setItem(key, JSON.stringify(draft));
-  else sessionStorage.removeItem(key);
+  if (!draft) { sessionStorage.removeItem(key); return; }
+  const previous = restoreDraft(readDraft(key), [draft.action]);
+  // Merely reopening an old editor should not reorder the user's drafts.
+  if (previous && previous.content === draft.content && previous.points === draft.points &&
+    previous.omitReason === !!draft.omitReason && previous.revision === draft.revision) return;
+  sessionStorage.setItem(key, JSON.stringify({ ...draft, savedAt: Date.now() }));
+}
+
+export type LocalDraft = { key: string; id?: string; draft: Saved; sending: boolean };
+function listDrafts(owner?: string) {
+  const entries: LocalDraft[] = [];
+  try {
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const key = sessionStorage.key(i);
+      if (!key?.startsWith(prefix)) continue;
+      let parts;
+      try { parts = JSON.parse(key.slice(prefix.length)); } catch { continue; }
+      if (!Array.isArray(parts) || parts.length !== 2 || parts[0] !== (owner ?? null)) continue;
+      const id = parts[1];
+      if (id !== null && (typeof id !== 'string' || !id.trim() || id.length > 200)) continue;
+      if (key !== draftKey(owner, id)) continue;
+      const draft = restoreDraft(readDraft(key), id ? responses : ['start']);
+      if (!draft || !draft.content.trim() && draft.action !== 'agree' && draft.action !== 'disagree') continue;
+      entries.push({ key, id: id ?? undefined, draft, sending: publishing.has(key) });
+    }
+  } catch { return []; }
+  return entries.sort((a, b) => (b.draft.savedAt ?? 0) - (a.draft.savedAt ?? 0));
+}
+
+export function useLocalDrafts(owner?: string) {
+  const [entries, setEntries] = useState<LocalDraft[]>([]);
+  useLayoutEffect(() => {
+    const refresh = () => setEntries(listDrafts(owner));
+    refresh();
+    return subscribe(refresh);
+  }, [owner]);
+  return entries;
+}
+
+export function discardDraft(entry: LocalDraft) {
+  if (publishing.has(entry.key)) return false;
+  try {
+    const current = restoreDraft(readDraft(entry.key), [entry.draft.action]);
+    if (!current || current.savedAt !== entry.draft.savedAt) return false;
+    storeDraft(entry.key, null);
+    listeners.forEach(notify => notify());
+    return true;
+  } catch { return false; }
 }
 
 // A retained editor can still be waiting for its signed batch when a second

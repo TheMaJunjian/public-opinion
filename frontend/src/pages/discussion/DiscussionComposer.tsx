@@ -40,7 +40,8 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
   const [ownDraft] = useState(() => restoreDraft(readDraft(key), choices));
   const [visitorDraft] = useState(() => resume ? restoreDraft(readDraft(draftKey(undefined, target?.id)), choices) : null);
   const saved = ownDraft ?? visitorDraft;
-  const panel = useResumePanel(!!target && !!saved && (location.state?.returnedFromAuth === true || resume && params.get('intent') !== 'follow'));
+  const panel = useResumePanel(!!target && !!saved && (location.state?.resumeDraft === true ||
+    location.state?.returnedFromAuth === true || resume && params.get('intent') !== 'follow'));
   const [draftChoice, setDraftChoice] = useState(!!ownDraft && !!visitorDraft);
   const [draft, setDraft] = useState(saved ?? initial(choices[0]!));
   const [open, setOpen] = useState(!target || !!saved);
@@ -63,7 +64,8 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
   const prior = (action === 'agree' ? stance?.pro : stance?.con)?.points ?? 0;
   const invalid = vote && (!/^[1-9]\d*$/.test(draft.points) || !Number.isSafeInteger(points + prior) || (cost && !Number.isSafeInteger(cost.total)));
   const outlineOnly = text.startsWith('【') && text.split('\n').every(line => !line.trim() || recapHeadings.includes(line.trim()));
-  const ready = !invalid && !outlineOnly && (!!text || vote) && content.length <= 50000;
+  const changed = target && draft.revision != null && draft.revision !== target.revision;
+  const ready = !changed && !invalid && !outlineOnly && (!!text || vote) && content.length <= 50000;
   const editable = !sending && !preview && !draftChoice;
   const returnTo = discussionSignInPath(location);
 
@@ -86,11 +88,11 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
   useEffect(() => {
     if (!open || draftChoice || !active.current) return;
     try {
-      storeDraft(key, draft.content || isVote(draft.action) ? draft : null);
+      storeDraft(key, draft.content || isVote(draft.action) ? { ...draft, revision: draft.revision ?? target?.revision } : null);
       if (visitorDraft) storeDraft(draftKey(undefined, target?.id), null);
       setStorageError(false);
     } catch { setStorageError(true); }
-  }, [key, draft, open, visitorDraft, draftChoice, target?.id]);
+  }, [key, draft, open, visitorDraft, draftChoice, target?.id, target?.revision]);
 
   function choose(next: Participation) {
     if (sending) return;
@@ -115,7 +117,7 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
       const id = await publishDraft(user.id, draft, rules, target);
       // A paid stance must never reappear as a second pending stance. Only its
       // unsubmitted text can survive, as an independently priced ordinary reply.
-      const next = keepReason ? { ...initial('reply'), content, omitReason: true } : initial(choices[0]!);
+      const next = keepReason ? { ...initial('reply'), content, omitReason: true, revision: target?.revision } : initial(choices[0]!);
       let stored = true;
       try {
         storeDraft(key, null);
@@ -159,6 +161,11 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
       <div className="reader-row"><strong>{preview ? '发布前确认' : target ? label : '讨论原文'}</strong>
         {target && <button type="button" className="reader-quiet" disabled={sending}
           onClick={() => { setOpen(false); setPreview(false); }}>收起</button>}</div>
+      {changed && !draftChoice && <div className="reader-correction" role="status">
+        草稿针对第 {draft.revision} 版，原文现为第 {target.revision} 版。请先核对上方原文。
+        <button type="button" className="reader-quiet" onClick={() => setDraft({ ...draft, revision: target.revision })}>
+          已核对第 {target.revision} 版</button>
+      </div>}
       {preview ? <div className="reader-preview">
         <p>{user?.username ?? '登录后'}将公开{label}{vote ? ` · 投入 ${points} 点` : ''}</p>
         {target && <p>回应 {target.author.username} 的原文 · 第 {target.revision} 版</p>}

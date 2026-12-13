@@ -1,6 +1,7 @@
 import type { DiscussionLink } from '@gonglun/core';
 
 export const discussionPath = (id: string) => `/discussion?msg=${encodeURIComponent(id)}`;
+export const draftPath = (id?: string) => id ? discussionPath(id) : '/discussion?new=1';
 export const graphPath = (id: string) => `/messages?msg=${encodeURIComponent(id)}&locate=1`;
 
 /** Only an in-tab sign-in carries the visitor draft. Shared links stay canonical. */

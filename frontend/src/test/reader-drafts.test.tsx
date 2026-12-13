@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_RULES, type DiscussionPage as Page, type FeedItem } from '@gonglun/core';
@@ -44,7 +44,7 @@ function BrowserControls() {
 function mount(path = '/discussion?msg=one') {
   return render(<MemoryRouter initialEntries={[path]}><BrowserControls />
     <RetainedAppRoutes>
-      <Route path="/" element={<FeedPage guest={!auth.user} />} />
+      <Route path="/" element={<FeedPage guest={!auth.user} owner={auth.user?.id} />} />
       <Route path="/discussion" element={<DiscussionPage />} />
     </RetainedAppRoutes>
   </MemoryRouter>);
@@ -125,4 +125,106 @@ it('holds a single submission across two visits and does not revive its text aft
   expect(screen.queryByText(/确认发布/)).toBeNull();
   expect(screen.queryByDisplayValue('第一份方案')).toBeNull();
   expect(api.withDiscussionBatch).toHaveBeenCalledTimes(1);
+});
+
+it('finds a private draft outside the current feed page and reopens the exact revision for editing', async () => {
+  mount('/discussion?msg=older');
+  await prepareReply('只有我能看到的提议');
+  await goHome();
+  expect(screen.queryByText('只有我能看到的提议')).toBeNull();
+  expect(api.getDiscussion).toHaveBeenCalledTimes(1);
+  click('我的草稿 1');
+  expect(screen.getByText('只有我能看到的提议')).toBeVisible();
+  const link = screen.getByRole('link', { name: '继续编辑回复' });
+  expect(link).toHaveAttribute('href', '/discussion?msg=older');
+  fireEvent.click(link);
+  expect(await screen.findByLabelText('正文')).toHaveValue('只有我能看到的提议');
+  expect(screen.queryByText(/确认发布/)).toBeNull();
+  click('预览回复');
+  fireEvent.click(await screen.findByRole('button', { name: '确认发布 · 20 点' }));
+  await screen.findByText(/已公开发布/);
+  click('← 返回讨论列表');
+  await screen.findByRole('heading', { name: '值得继续的讨论' });
+  expect(screen.queryByRole('button', { name: /我的草稿/ })).toBeNull();
+  expect(api.createMessage).toHaveBeenCalledTimes(1);
+});
+
+it('keeps earlier local drafts separate by owner, ignores broken entries and confirms a single discard', async () => {
+  const stash = (owner: string | null, target: string | null, content: string) => {
+    const key = 'gonglun:discussion-draft:' + JSON.stringify([owner, target]);
+    sessionStorage.setItem(key, JSON.stringify({ action: target ? 'reply' : 'start', content, points: '1' }));
+    return key;
+  };
+  const mine = stash('writer', 'one', '以前的内容');
+  const other = stash('writer', null, '新议题');
+  const theirs = stash('someone-else', 'one', '其他账号的内容');
+  const guest = stash(null, 'one', '访客的内容');
+  sessionStorage.setItem('gonglun:discussion-draft:["writer","broken"]', '{');
+  sessionStorage.setItem('gonglun:discussion-draft:[', '{}');
+  mount('/');
+  click('我的草稿 2');
+  expect(screen.queryByText(/其他账号的内容|访客的内容/)).toBeNull();
+  expect(screen.getByRole('link', { name: '继续起草讨论' })).toHaveAttribute('href', '/discussion?new=1');
+  const first = within(screen.getByText('以前的内容').closest('li')!);
+  fireEvent.click(first.getByRole('button', { name: '删除' }));
+  fireEvent.click(first.getByRole('button', { name: '保留' }));
+  expect(sessionStorage.getItem(mine)).toBeTruthy();
+  fireEvent.click(first.getByRole('button', { name: '删除' }));
+  fireEvent.click(first.getByRole('button', { name: '确认删除' }));
+  expect(button('我的草稿 1')).toBeVisible();
+  expect(sessionStorage.getItem(mine)).toBeNull();
+  for (const key of [other, theirs, guest]) expect(sessionStorage.getItem(key)).toBeTruthy();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+  cleanup(); auth.user = null; mount('/');
+  click('我的草稿 1');
+  expect(screen.getByText('访客的内容')).toBeVisible();
+  expect(screen.queryByText(/新议题|其他账号的内容/)).toBeNull();
+});
+
+it('recovers the complete private text on the homepage even if a topic becomes unavailable', async () => {
+  const text = '只在草稿里保存的文字。'.repeat(60);
+  mount(); await prepareReply(text); await goHome();
+  api.getDiscussion.mockRejectedValue(Object.assign(new Error('这条内容暂时无法查看'), { status: 404 }));
+  fireEvent.click(screen.getByRole('link', { name: '继续上次编辑' }));
+  await screen.findByText('这条内容暂时无法查看');
+  click('后退');
+  await screen.findByRole('heading', { name: '值得继续的讨论' });
+  click('我的草稿 1');
+  click('取回文字');
+  expect(screen.getByRole('textbox', { name: '草稿全文' })).toHaveValue(text);
+  expect(api.createMessage).not.toHaveBeenCalled();
+});
+
+it('requires a fresh acknowledgement before a saved reason can be applied to a new version', async () => {
+  mount();
+  await prepareReply('这个判断只针对上一版');
+  await goHome();
+  api.getDiscussion.mockResolvedValue(page('one', 2));
+  click('重开原文');
+  expect(await screen.findByLabelText('正文')).toHaveValue('这个判断只针对上一版');
+  expect(screen.getByText(/草稿针对第 1 版/)).toBeVisible();
+  expect(button('预览回复')).toBeDisabled();
+  enter('我已修改判断');
+  expect(button('预览回复')).toBeDisabled();
+  click('已核对第 2 版');
+  click('预览回复');
+  expect(screen.getByText('回应 陈果 的原文 · 第 2 版')).toBeVisible();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole('button', { name: '确认发布 · 20 点' }));
+  await screen.findByText(/已公开发布/);
+  expect(api.createRelation).toHaveBeenCalledWith('root', expect.objectContaining({
+    targetRefs: [expect.objectContaining({ reference: expect.objectContaining({ revision: 2 }) })],
+  }));
+});
+
+it('identifies a target from visible feed data without storing its title or requesting missing topics', async () => {
+  mount();
+  await prepareReply('我会记下这个结论');
+  await goHome();
+  await screen.findByRole('link', { name: '原文 one' });
+  click('我的草稿 1');
+  const shelf = within(screen.getByRole('region', { name: '本标签页的草稿' }));
+  expect(shelf.getByText('原文 one')).toBeVisible();
+  expect(JSON.stringify(sessionStorage)).not.toContain('原文 one');
+  expect(api.getDiscussion).toHaveBeenCalledTimes(1);
 });

@@ -2,7 +2,7 @@ import { estimateUsageMs, participationCost, type DiscussionFollowState, type Di
 import { api } from '../../api';
 import type { CurrentRule } from '../../types';
 
-export interface Draft { action: Participation; content: string; points: string; omitReason?: boolean }
+export interface Draft { action: Participation; content: string; points: string; omitReason?: boolean; revision?: number }
 export type PriceRules = Pick<DiscussionTerms, 'version' | 'protocolFee' | 'moderation'>;
 export const actionNames: Record<Participation, string> = {
   start: '发起讨论', reply: '回复', reference: '补充依据', agree: '支持', disagree: '反对', recap: '写小结',

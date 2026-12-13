@@ -4,6 +4,7 @@ import type { FeedItem, FeedMode, FeedPreview } from '@gonglun/core';
 import { api } from '../api';
 import AboutLink from '../components/AboutLink';
 import ReducedDiscussions from './ReducedDiscussions';
+import DraftShelf from './discussion/DraftShelf';
 import { discussionPath, discussionLinks, graphPath } from '../utils/discussionRoutes';
 import { startEntryTiming } from '../utils/entryTiming';
 import '../theme/reader.css';
@@ -72,7 +73,7 @@ const Preview = memo(function Preview({ item, update = false, parent, root }: {
 });
 
 /** Discovery has no dependency on the workbench, its catalog worker or graph model. */
-export default function FeedPage({ guest = false }: { guest?: boolean }) {
+export default function FeedPage({ guest = false, owner }: { guest?: boolean; owner?: string }) {
   const [params, setParams] = useSearchParams();
   const selected = params.get('feed');
   const mode: FeedMode = guest ? 'latest' : selected === 'following' || selected === 'latest' ? selected : 'recommended';
@@ -333,6 +334,7 @@ export default function FeedPage({ guest = false }: { guest?: boolean }) {
       <button type="button" onClick={() => window.dispatchEvent(new Event('open-export-viewer'))}>打开讨论或文件</button>
       <Link to="/login">登录公论</Link>
     </div>}
+    <DraftShelf key={owner ?? 'guest'} owner={owner} items={items} />
     <div className="feed-navigation">
       {guest ? <h2>最新公开讨论</h2> : <nav className="feed-tabs" aria-label="内容范围">{tabs.map(tab => <Link key={tab.mode}
         to={tab.mode === 'recommended' ? '/' : `/?feed=${tab.mode}`} aria-current={mode === tab.mode ? 'page' : undefined}>{tab.label}</Link>)}</nav>}

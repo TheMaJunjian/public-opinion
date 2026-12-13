@@ -7,7 +7,7 @@ import ParticipationAgreementField from '../components/ParticipationAgreementFie
 import PromptModal from '../components/PromptModal';
 import { dialogStyles } from '../components/dialogStyles';
 import { AutoAuthEntryContext } from '../context/AutoAuthEntryContext';
-import { authReturnPath } from '../utils/authReturnPath';
+import { authReturnPath, readerExit } from '../utils/authReturnPath';
 
 export default function RegisterPage({ onClose, onLogin, onSuccess, closeText = '返回首页' }: {
   onClose?: () => void;
@@ -25,7 +25,11 @@ export default function RegisterPage({ onClose, onLogin, onSuccess, closeText = 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [accepted, setAccepted] = useState(false);
-  const close = useCallback(() => onClose ? onClose() : navigate('/', { replace: true }), [navigate, onClose]);
+  const exit = !onClose && location.pathname === '/register' ? readerExit(location.state) : undefined;
+  const destination = exit?.path ?? '/';
+  const close = useCallback(() => onClose ? onClose() : navigate(destination, {
+    replace: true, state: destination === '/' ? null : { returnedFromAuth: true },
+  }), [navigate, onClose, destination]);
 
   useEffect(() => {
     if (suspended) return;
@@ -47,7 +51,8 @@ export default function RegisterPage({ onClose, onLogin, onSuccess, closeText = 
     setLoading(true);
     try {
       await register(normalizedUsername, password, PARTICIPATION_AGREEMENT_VERSION);
-      localStorage.setItem('registration-guide-pending', 'true');
+      try { localStorage.setItem('registration-guide-pending', 'true'); }
+      catch { /* The optional workbench guide must not obscure a successful registration. */ }
       if (onSuccess) onSuccess();
       else navigate(authReturnPath(location.state), { replace: true });
     } catch (err: unknown) {
@@ -63,6 +68,9 @@ export default function RegisterPage({ onClose, onLogin, onSuccess, closeText = 
   return (
     <PromptModal open title="注册公论" hideActions onConfirm={() => {}} onCancel={close} onClose={close}
       dialogProps={{ style: { width: 'min(400px, 100%)' } }} message={<div style={{ whiteSpace: 'normal' }}>
+        {exit && <p className="text-center text-[color:var(--ink-d1d5db)] text-sm mb-6">
+          注册后{exit.label}，不会自动发布或扣点。
+        </p>}
         {error && (
           <div role="alert" className="bg-[color:var(--surface-450a0a)] border border-[color:var(--line-991b1b)] text-[color:var(--ink-fecaca-2)] rounded px-3 py-2 text-sm mb-4">
             {error}
@@ -109,11 +117,11 @@ export default function RegisterPage({ onClose, onLogin, onSuccess, closeText = 
           已有账户？{' '}
           {onLogin
             ? <button type="button" onClick={onLogin} className="text-[color:var(--ink-60a5fa-2)] hover:underline font-medium">立即登录</button>
-            : <Link to="/login" state={location.state} className="text-[color:var(--ink-60a5fa-2)] hover:underline font-medium">立即登录</Link>}
+            : <Link to="/login" replace={!!exit} state={location.state} className="text-[color:var(--ink-60a5fa-2)] hover:underline font-medium">立即登录</Link>}
         </p>
         <button type="button" onClick={() => { close(); window.dispatchEvent(new Event('open-export-viewer')); }}
           style={{ ...dialogStyles.button, width: '100%', marginTop: 16 }}>打开讨论或文件</button>
-        <button type="button" onClick={close} style={{ ...dialogStyles.button, width: '100%', marginTop: 16 }}>{closeText}</button>
+        <button type="button" onClick={close} style={{ ...dialogStyles.button, width: '100%', marginTop: 16 }}>{exit?.label ?? closeText}</button>
       </div>} />
   );
 }

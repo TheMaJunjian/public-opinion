@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { PARTICIPATION_AGREEMENT_PATH, PARTICIPATION_AGREEMENT_VERSION } from '@gonglun/core';
 import { ApiError } from '../api/client';
 import RegisterPage from '../pages/RegisterPage';
@@ -15,6 +15,61 @@ function fill(username: string, password: string) {
   fireEvent.change(screen.getByLabelText('密码'), { target: { value: password } });
 }
 const required = () => new ApiError('请阅读并确认当前版本的《公论参与协议》', {status:428,code:'AGREEMENT_REQUIRED',path:'/login'});
+
+function Destination() {
+  const { pathname, search } = useLocation();
+  return <p>{pathname + search}</p>;
+}
+
+function fromReader(returnTo: string) {
+  render(<MemoryRouter initialEntries={[{ pathname: '/login', state: { returnTo } }]}>
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
+      <Route path="*" element={<Destination />} />
+    </Routes>
+  </MemoryRouter>);
+}
+
+it.each([
+  ['/discussion?msg=a%2Fb&resume=1&intent=follow', '返回原讨论', '/discussion?msg=a%2Fb'],
+  ['/discussion?new=1&resume=1', '返回草稿', '/discussion?new=1'],
+  ['/discussion?example=1', '返回互动示例', '/discussion?example=1'],
+  ['/messages?msg=private', '返回首页', '/'],
+  ['//outside.invalid/discussion?msg=1', '返回首页', '/'],
+])('cancels sign-in or registration without carrying an unfinished intent to %s', (returnTo, label, expected) => {
+  fromReader(returnTo);
+  expect(screen.getByRole('button', { name: label })).toBeEnabled();
+  fireEvent.click(screen.getByRole('link', { name: '立即注册' }));
+  fireEvent.click(screen.getByRole('button', { name: label }));
+  expect(screen.getByText(expected)).toBeVisible();
+  expect(login).not.toHaveBeenCalled();
+  expect(register).not.toHaveBeenCalled();
+});
+
+it('returns to a draft on Escape and keeps the registration agreement opt-in', () => {
+  fromReader('/discussion?new=1&resume=1');
+  fireEvent.click(screen.getByRole('link', { name: '立即注册' }));
+  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  fireEvent.click(screen.getByRole('link', { name: '立即登录' }));
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.getByText('/discussion?new=1')).toBeVisible();
+  expect(register).not.toHaveBeenCalled();
+});
+
+it('resumes after successful registration even if the optional guide cannot be saved', async () => {
+  const destination = '/discussion?msg=topic&resume=1';
+  fromReader(destination);
+  fireEvent.click(screen.getByRole('link', { name: '立即注册' }));
+  fill('新成员', 'password');
+  fireEvent.click(screen.getByRole('checkbox'));
+  const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('storage unavailable'); });
+  try {
+    fireEvent.click(screen.getByRole('button', { name: '注册账户' }));
+    expect(await screen.findByText(destination)).toBeVisible();
+    expect(register).toHaveBeenCalledExactlyOnceWith('新成员', 'password', PARTICIPATION_AGREEMENT_VERSION);
+  } finally { blocked.mockRestore(); }
+});
 
 it.each(['1','密码'.repeat(100)])('requires explicit registration consent with a versioned document', async password => {
   render(<MemoryRouter><RegisterPage /></MemoryRouter>);

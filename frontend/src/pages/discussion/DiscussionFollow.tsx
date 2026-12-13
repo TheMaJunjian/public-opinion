@@ -7,6 +7,7 @@ import { discussionSignInPath } from '../../utils/discussionRoutes';
 import { changeFollow } from './participation';
 import ReaderPrice from './ReaderPrice';
 import { useParticipationQuote } from './useParticipationQuote';
+import { useResumePanel } from './useResumePanel';
 
 interface Props {
   target: FeedPreview;
@@ -55,6 +56,7 @@ export default function DiscussionFollow({ target, terms, state, reduction, refr
   const locked = useRef(false);
   const current = state ?? 'none';
   const open = offer !== undefined && offer === current;
+  const panel = useResumePanel(open);
   const quote = useParticipationQuote(open, user?.id, 'follow', terms);
   const { rules, cost, missing, prices } = quote;
   const following = current !== 'none';
@@ -97,7 +99,7 @@ export default function DiscussionFollow({ target, terms, state, reduction, refr
       {children}
     </div>
     {user && reduction && <RestoreVisibility target={target} reduction={reduction} refresh={refresh} />}
-    {open && <section className="reader-follow-confirm" aria-label={`确认${label}`}>
+    {open && <section className="reader-follow-confirm" ref={panel} aria-label={`确认${label}`}>
       <strong>{label}这条讨论？</strong>
       {current === 'inherited' && <p>你已通过上级关注这条讨论。单独取消后，上级仍会保留关注。</p>}
       <p>{following

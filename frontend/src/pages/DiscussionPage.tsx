@@ -154,8 +154,8 @@ export default function DiscussionPage() {
   }
   return <section className="reader discussion-page" aria-label="讨论详情">
     <nav aria-label="讨论导航" className="reader-row reader-navigation">
-      {state?.fromFeed || state?.fromDiscussion ? <button type="button" onClick={() => navigate(-1)}>
-        ← {state?.fromDiscussion ? '返回上一条' : '返回讨论列表'}</button> : <Link to="/">← 讨论首页</Link>}
+      {state?.fromFeed || state?.fromDiscussion || state?.fromDraft ? <button type="button" onClick={() => navigate(-1)}>
+        ← {state?.fromDraft ? '返回草稿' : state?.fromDiscussion ? '返回上一条' : '返回讨论列表'}</button> : <Link to="/">← 讨论首页</Link>}
       {id && <Link to="/discussion?new=1" state={{ fromDiscussion: true }}>＋ 发起讨论</Link>}
     </nav>
     {loading ? <p role="status">正在确认会话…</p> : id ? <Topic key={JSON.stringify([user?.id, id])} id={id} />

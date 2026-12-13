@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import PromptModal from '../components/PromptModal';
 import { dialogStyles } from '../components/dialogStyles';
 import { AutoAuthEntryContext } from '../context/AutoAuthEntryContext';
-import { authReturnPath } from '../utils/authReturnPath';
+import { authReturnPath, readerExit } from '../utils/authReturnPath';
 import { PARTICIPATION_AGREEMENT_VERSION } from '@gonglun/core';
 import { ApiError } from '../api/client';
 import ParticipationAgreementField from '../components/ParticipationAgreementField';
@@ -34,7 +34,11 @@ function PasswordLogin({onClose, onRegister, onSuccess, closeText = '返回首�
   const [loading, setLoading] = useState(false);
   const [agreementRequired, setAgreementRequired] = useState(false);
   const [accepted, setAccepted] = useState(false);
-  const close = useCallback(() => onClose ? onClose() : navigate('/', { replace: true }), [navigate, onClose]);
+  const exit = !onClose && location.pathname === '/login' ? readerExit(location.state) : undefined;
+  const destination = exit?.path ?? '/';
+  const close = useCallback(() => onClose ? onClose() : navigate(destination, {
+    replace: true, state: destination === '/' ? null : { returnedFromAuth: true },
+  }), [navigate, onClose, destination]);
   useEffect(() => {
     if (suspended) return;
     const dismiss = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
@@ -66,7 +70,9 @@ function PasswordLogin({onClose, onRegister, onSuccess, closeText = '返回首�
   return (
     <PromptModal open title={redirectReason ? '请先登录' : '登录公论'} hideActions onConfirm={() => {}} onCancel={close} onClose={close}
       dialogProps={{ style: { width: 'min(400px, 100%)' } }} message={<div style={{ whiteSpace: 'normal' }}>
-        <p className="text-center text-[color:var(--ink-d1d5db)] text-sm mb-6">登录您的与会者账户，参与公论</p>
+        <p className="text-center text-[color:var(--ink-d1d5db)] text-sm mb-6">
+          {exit ? `登录后${exit.label}，不会自动发布或扣点。` : '登录您的与会者账户，参与公论'}
+        </p>
         {redirectReason && (
           <div role="status" className="bg-[color:var(--surface-451a03)] border border-[color:var(--line-92400e)] text-[color:var(--ink-fde68a-2)] rounded-lg px-3 py-2 text-sm mb-4">
             {redirectReason}
@@ -123,11 +129,11 @@ function PasswordLogin({onClose, onRegister, onSuccess, closeText = '返回首�
           还没有账户？{' '}
           {onRegister
             ? <button type="button" onClick={onRegister} className="text-[color:var(--ink-60a5fa-2)] hover:underline font-medium">立即注册</button>
-            : <Link to="/register" state={location.state} className="text-[color:var(--ink-60a5fa-2)] hover:underline font-medium">立即注册</Link>}
+            : <Link to="/register" replace={!!exit} state={location.state} className="text-[color:var(--ink-60a5fa-2)] hover:underline font-medium">立即注册</Link>}
         </p>
         <button type="button" onClick={() => { close(); window.dispatchEvent(new Event('open-export-viewer')); }}
           style={{ ...dialogStyles.button, width: '100%', marginTop: 16 }}>打开讨论或文件</button>
-        <button type="button" onClick={close} style={{ ...dialogStyles.button, width: '100%', marginTop: 16 }}>{closeText}</button>
+        <button type="button" onClick={close} style={{ ...dialogStyles.button, width: '100%', marginTop: 16 }}>{exit?.label ?? closeText}</button>
       </div>} />
   );
 }

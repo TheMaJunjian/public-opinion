@@ -7,6 +7,7 @@ import { useParticipationQuote } from './useParticipationQuote';
 import { discussionSignInPath } from '../../utils/discussionRoutes';
 import { actionNames, isVote, publicText, publishDraft, reasonCost, type Draft } from './participation';
 import { ParticipationOptions, VotePreview } from './ParticipationOptions';
+import { useResumePanel } from './useResumePanel';
 
 const initial = (action: Participation): Draft => ({ action, content: '', points: '1' });
 const recapHeadings = ['【已有共识】', '【仍有分歧】', '【下一步】'];
@@ -35,10 +36,12 @@ export default function DiscussionComposer({ target, terms, stance, hasNotice, o
   const choices: Participation[] = target ? ['reply', 'agree', 'disagree', 'reference'] : ['start'];
   if (target && user?.id === target.author.id) choices.push('recap');
   const key = draftKey(user?.id, target);
-  const resume = !!user && new URLSearchParams(location.search).get('resume') === '1';
+  const params = new URLSearchParams(location.search);
+  const resume = !!user && params.get('resume') === '1';
   const [ownDraft] = useState(() => restore(key, choices));
   const [visitorDraft] = useState(() => resume ? restore(draftKey(undefined, target), choices) : null);
   const saved = ownDraft ?? visitorDraft;
+  const panel = useResumePanel(!!target && !!saved && (location.state?.returnedFromAuth === true || resume && params.get('intent') !== 'follow'));
   const [draftChoice, setDraftChoice] = useState(!!ownDraft && !!visitorDraft);
   const [draft, setDraft] = useState(saved ?? initial(choices[0]!));
   const [open, setOpen] = useState(!target || !!saved);
@@ -130,7 +133,7 @@ export default function DiscussionComposer({ target, terms, stance, hasNotice, o
       : action === 'start' ? '第一行写清问题，换行补充背景、选项或你准备如何作决定。'
         : vote ? `表态计入这篇原文的立场点数。${extra != null && !content.trim() ? `附上理由另需 ${extra} 点。` : ''}`
           : '只发布文字回应，不会替你投支持或反对。';
-  return <section className="discussion-composer" aria-label={target ? '参与讨论' : '起草讨论'}>
+  return <section className="discussion-composer" ref={panel} aria-label={target ? '参与讨论' : '起草讨论'}>
     {target && <ParticipationOptions choices={choices} active={open ? action : undefined} prices={prices} showHint={!hasNotice}
       owner={user?.id} disabled={sending || draftChoice && open} choose={choose} />}
     {open && <div className="reader-form">
@@ -176,6 +179,8 @@ export default function DiscussionComposer({ target, terms, stance, hasNotice, o
       {outlineOnly && <p className="reader-note">请在提纲下写下内容，可以删去用不到的标题。</p>}
       {invalid && <p role="alert">投入须为有效正整数</p>}
       <ReaderPrice quote={quote} invalid={invalid} />
+      {vote && editable && !storageError && !invalid && !!missing &&
+        <Link className="reader-try" to="/discussion?example=1" state={{ fromDraft: true }}>用模拟点数试一试</Link>}
       {failure && <p role="alert">{failure}</p>}
       {storageError && <p role="alert">浏览器无法暂存草稿，请先复制正文再离开。</p>}
       <div className="reader-submit">

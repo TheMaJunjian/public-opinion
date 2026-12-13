@@ -9,6 +9,7 @@ import AboutLink from './AboutLink';
 import { useInterfaceZoom } from '../context/InterfaceZoomContext';
 import { discussionSignInPath } from '../utils/discussionRoutes';
 import { cloudViewerProvider, useCloudViewer, requestCloudMeetingLogout, tabCloudMeetingId } from '../utils/cloudMeetingAccount';
+import '../theme/compact-navbar.css';
 const ReviewQueueModal = lazy(() => import('./ReviewQueueModal'));
 
 interface NavbarProps {
@@ -25,7 +26,7 @@ export default function Navbar({ onOpenViewer, onOpenTutorial, onOpenWelfare, on
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const reading = location.pathname === '/' || location.pathname === '/discussion';
+  const reading = ['/', '/discussion', '/login', '/register'].includes(location.pathname);
   const cloudSource = useCloudViewer(location.state);
   const cloudViewer = location.pathname === '/viewer' && cloudSource;
   const authState = { returnTo: discussionSignInPath(location) };

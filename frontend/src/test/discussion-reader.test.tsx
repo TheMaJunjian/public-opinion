@@ -522,6 +522,45 @@ it('clarifies that a repeat or opposite vote adds to the existing stakes and sho
   expect(api.withDiscussionBatch).not.toHaveBeenCalled();
 });
 
+it('returns to a distant draft only on auth resume and never takes the keyboard or scrolls on later balance updates', async () => {
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: '回复' }));
+  fireEvent.change(screen.getByLabelText('正文'), { target: { value: '接着写' } });
+  cleanup();
+  const bounds = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 1000, 340, 500));
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+  try {
+    mount();
+    await screen.findByText('发布需 20 点');
+    await new Promise<void>(done => requestAnimationFrame(() => done()));
+    expect(scroll).not.toHaveBeenCalled();
+    cleanup(); auth.user = owner; budget(0); mount('/discussion?msg=root&resume=1');
+    await waitFor(() => expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: 'start' }));
+    expect(scroll.mock.instances[0]).toBe(screen.getByRole('region', { name: '参与讨论' }));
+    expect(screen.getByLabelText('正文')).not.toHaveFocus();
+    act(() => budget(30));
+    fireEvent.click(button('刷新讨论'));
+    await screen.findByRole('button', { name: '刷新讨论' });
+    await new Promise<void>(done => requestAnimationFrame(() => done()));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+  } finally { bounds.mockRestore(); scroll.mockRestore(); }
+});
+
+it('offers a free rehearsal from a shortfall and returns to the original draft without a paid command', async () => {
+  auth.user = owner; budget(2); mount();
+  fireEvent.click(await screen.findByRole('button', { name: '支持' }));
+  fireEvent.change(screen.getByLabelText('理由（可选）'), { target: { value: '要再核实一条数据' } });
+  fireEvent.click(await screen.findByRole('link', { name: '用模拟点数试一试' }));
+  fireEvent.click(await screen.findByRole('button', { name: '支持 6 点' }));
+  fireEvent.click(button('模拟结算'));
+  fireEvent.click(button('← 返回草稿'));
+  expect(await screen.findByLabelText('理由（可选）')).toHaveValue('要再核实一条数据');
+  expect(await screen.findByText('发布需 20 点')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /确认发布/ })).toBeNull();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
 it('refreshes a pending quote before publishing a reason and never carries a stale confirmation across policies', async () => {
   auth.user = owner; budget(22); mount();
   fireEvent.click(await screen.findByRole('button', { name: '反对' }));

@@ -1,0 +1,29 @@
+/* Shared reading surfaces. Keep the canvas's intrinsic width and zoom isolated. */
+.app-shell:has(> .app-navbar[data-reading]) { width: 100% !important; }
+.app-navbar[data-reading] .app-navbar-account { position: static; }
+.app-navbar[data-reading] [data-guide-points] > span:first-child > span[title^='累计'] { display: none; }
+.reader-menu { position: relative; font-size: 14px; }
+.reader-menu summary { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; list-style: none; }
+.reader-menu summary span { max-width: 10em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reader-menu summary::after { content: ''; width: 6px; height: 6px; transform: rotate(45deg) translateY(-2px); border-right: 1px solid; border-bottom: 1px solid; margin-right: 3px; }
+.reader-menu > div { display: grid; position: absolute; z-index: 60; top: 100%; right: 0; min-width: 192px; max-height: calc(100dvh - 80px); overflow: auto; padding: 8px; background: var(--surface-card); color: var(--text-primary); border: 1px solid var(--border-default); border-radius: 10px; box-shadow: 0 8px 30px #0002; }
+.reader-menu > div > * { display: block; padding: 10px 12px; text-align: left; border-radius: 6px; overflow-wrap: anywhere; min-height: 42px; }
+.reader-menu > div > :is(button,a):hover { background: var(--surface-panel); }
+.app-navbar[data-reading] .app-navbar-account > [title='打开讨论或文件'] { white-space: nowrap; }
+@media (max-width: 900px) {
+  .app-navbar[data-reading] { padding: 6px 14px; }
+  .app-navbar[data-reading] .app-navbar-primary > :not(:first-child),
+  .app-navbar[data-reading] .app-navbar-primary > a:first-child > span:last-child,
+  .app-navbar[data-reading] .app-navbar-account > [title='打开讨论或文件'],
+  .app-navbar[data-reading] .reader-menu summary span,
+  .app-navbar[data-reading] .notification-bell span:not(.notification-count),
+  .app-navbar[data-reading] [data-guide-points] > span:first-child > span[title^='待结算'] { display: none; }
+  .app-navbar[data-reading] .app-navbar-account { gap: 14px; }
+  .app-navbar[data-reading] [data-guide-points-panel] { position: fixed; top: 55px; right: 12px; margin-top: 0; }
+}
+@media (max-width: 390px) {
+  .app-navbar[data-reading] { padding-inline: 10px; }
+  .app-navbar[data-reading] .app-navbar-account { gap: 9px; }
+  .app-navbar[data-reading] .app-navbar-account > a { padding-inline: 6px; }
+  .app-navbar[data-reading] [data-guide-points] { max-width: 68px; overflow: hidden; }
+}

@@ -80,6 +80,7 @@ export default function DiscussionFollow({ target, terms, state, reduction, refr
       setOffer(undefined);
       refresh();
     } catch (error) {
+      if ((error as { unknownOutcome?: boolean }).unknownOutcome) { setOffer(undefined); return; }
       const code = (error as { code?: string }).code;
       if (code === 'RULES_CHANGED') quote.reload();
       if (code === 'FOLLOW_CHANGED' || code === 'DISCUSSION_CHANGED') {

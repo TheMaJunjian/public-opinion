@@ -9,7 +9,7 @@ import { discussionSignInPath } from '../../utils/discussionRoutes';
 import { actionNames, isVote, publicText, publishDraft, reasonCost, type Draft } from './participation';
 import { ParticipationOptions, ReasonChoice, VotePreview } from './ParticipationOptions';
 import { useResumePanel } from './useResumePanel';
-import { draftKey, readDraft, reportLateResult, restoreDraft, startReminder, stopReminder, storeDraft, useDraftReminder, useDraftSubmission } from './draftStorage';
+import { draftKey, readDraft, reportLateResult, restoreDraft, startReminder, stopReminder, storeDraft, useDraftReminder, useDraftSubmission, useLateResult } from './draftStorage';
 
 const initial = (action: Participation): Draft => ({ action, content: '', points: '1' });
 const recapHeadings = ['【已有共识】', '【仍有分歧】', '【下一步】'];
@@ -75,6 +75,15 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
   const editable = !sending && !preview && !draftChoice;
   const returnTo = discussionSignInPath(location);
 
+  useLateResult(result => {
+    if (result.recoveredKey !== key) return;
+    setPreview(false); setFailure(''); setPreviousQuote(undefined);
+    if (storageError || draftChoice) return;
+    const latest = restoreDraft(readDraft(key), choices);
+    setDraft(latest ?? initial(choices[0]!));
+    setCheckingPrice(false); setOpen(!target);
+  });
+
   useLayoutEffect(() => {
     const returning = !active.current;
     active.current = true;
@@ -115,7 +124,12 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
     setPreview(false); setFailure(''); setPreviousQuote(undefined); setOpen(true);
     if (next !== action) setCheckingPrice(isVote(next));
     setDraft(current => ({ ...current, action: next, points: current.action === next ? current.points : '1' }));
-    if (!isVote(next)) requestAnimationFrame(() => input.current?.focus());
+    if (!isVote(next)) {
+      const origin = document.activeElement;
+      requestAnimationFrame(() => {
+        if (active.current && document.activeElement === origin) input.current?.focus();
+      });
+    }
   }
   function readWhileWaiting() {
     if (!user || !rules || !cost || !missing || !ready || draftChoice || sending || storageError) return;
@@ -168,6 +182,7 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
       onSent(id, receipt);
     } catch (error) {
       if (!active.current) return reportLateResult({ owner: user.id, id: target?.id });
+      if ((error as { unknownOutcome?: boolean }).unknownOutcome) { setPreview(false); return; }
       const code = (error as { code?: string }).code;
       if (code === 'RULES_CHANGED') {
         quote.reload(); setPreview(false);

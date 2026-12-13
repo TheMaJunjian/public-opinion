@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterEach, expect, it } from 'vitest';
 import { PARTICIPATION_AGREEMENT_VERSION, type DiscussionPage, type FeedPage } from '@gonglun/core';
@@ -6,6 +6,32 @@ import { cleanupTestDatabases, createTestApp } from './test-database.js';
 import { executeBatch, executeCommand } from './ui-commands.js';
 
 afterEach(cleanupTestDatabases);
+
+it('checks only the signed-in author’s exact committed batch without posting or exposing its contents', async () => {
+  const { app, store, member } = await meeting();
+  const alice = await member('alice'), bob = await member('bob');
+  const batch = { requestId: randomUUID(), commands: [
+    { id: randomUUID(), method: 'POST', path: '/messages', body: {
+      content: '核对这篇原文', recommendation: 1, expectedRuleVersion: (await store.rules()).version,
+    } },
+  ] };
+  const endpoint = '/api/ui/commands/receipt';
+  const check = { requestId: batch.requestId, digest: createHash('sha256').update(JSON.stringify(batch)).digest('hex') };
+  await request(app).get(endpoint).query(check).expect(401);
+  await alice.agent.get(endpoint).query({ ...check, digest: 'broken' }).expect(400);
+  await alice.agent.get(endpoint).query(check).expect(200, { confirmed: false });
+  await executeBatch(store, alice.user, batch);
+  const after = await store.account(alice.user.id);
+  const sequence = await store.latestSequence();
+  await bob.agent.get(endpoint).query(check).expect(200, { confirmed: false });
+  await alice.agent.get(endpoint).query({ ...check, digest: '0'.repeat(64) }).expect(200, { confirmed: false });
+  await alice.agent.get(endpoint).query({ ...check, requestId: randomUUID() }).expect(200, { confirmed: false });
+  for (let i = 0; i < 2; i++) {
+    await alice.agent.get(endpoint).query(check).expect('Cache-Control', /no-store/).expect(200, { confirmed: true });
+  }
+  expect(await store.account(alice.user.id)).toEqual(after);
+  expect(await store.latestSequence()).toBe(sequence);
+});
 
 it('charges exactly the quoted amount once, and rolls back both messages for old rules or stale original revisions', async () => {
   const { member, store, read } = await meeting();

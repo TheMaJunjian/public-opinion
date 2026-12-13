@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { sendExport } from './export-response.js';
 import { readingState, markReading, readingUpdateSchema } from './reading-state.js';
 import { Router, type Request, type Response, type NextFunction } from 'express';
@@ -325,6 +326,18 @@ export function createUiRouter(store: Store, publish: () => Promise<void>) {
     catch (e) {
         next(e);
     } });
+    // An interrupted publication can be checked even after the available
+    // balance has dropped to zero. Never replay a command to answer this read.
+    get('/commands/receipt', async (req, res) => {
+        const { user } = await requireSession(store, req);
+        const { requestId, digest } = z.object({
+            requestId: z.guid(), digest: z.string().regex(/^[a-f0-9]{64}$/),
+        }).strict().parse(req.query);
+        const row = await store.db.prepare('SELECT input FROM command_requests WHERE "userId"=$1 AND "requestId"=$2')
+            .get(user.id, requestId);
+        const confirmed = !!row && createHash('sha256').update(String(row.input)).digest('hex') === digest;
+        res.set('Cache-Control', 'private, no-store').json({ confirmed });
+    });
     router.post('/commands/preview', async (req, res, next) => { try {
         const session = await requireCsrf(store, req);
         await verifyDeviceSignature(store, req, session);

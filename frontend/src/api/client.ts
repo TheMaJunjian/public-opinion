@@ -1,8 +1,11 @@
 import { signPayloadWithPrivateJwk } from '../utils/signature';
 import type { Session, Reference, ReadingMark,BodyVersion,Message as CoreMessage, DiscussionFilter, DiscussionPage, FeedMode, FeedPage } from '@gonglun/core';
 import { decodeWorkbenchSnapshot, type CompactSnapshot } from '@gonglun/core';
-import { cancelCommandBatch, isPendingMessage, queueCommand, runCommandBatch, prepareCommandBatch as prepareBatch, commitPreparedBatch, type PreparedCommandBatch, type CommandCommit } from './commandBatch';
-import { beginRequestOperation, clearWriteRequestIdentity, fetchJsonWithDeadline, requestOwner, singleRequest, UncertainRequestError, writeRequestIdentity } from '../utils/requestLifecycle';
+import {
+  cancelCommandBatch, isPendingMessage, queueCommand, runCommandBatch, prepareCommandBatch as prepareBatch,
+  commitPreparedBatch, finishVerifiedDiscussion, pendingDiscussion, type PreparedCommandBatch, type CommandCommit, type CommandEnvelope,
+} from './commandBatch';
+import { beginRequestOperation, clearWriteRequestIdentity, dismissOperationByKey, fetchJsonWithDeadline, requestOwner, singleRequest, UncertainRequestError, writeRequestIdentity } from '../utils/requestLifecycle';
 
 const CORE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
 const BASE_URL = `${CORE_URL}/ui`;
@@ -65,6 +68,9 @@ export function getPrivateKeyForUser(username: string): string | null {
   return null;
 }
 
+const operationKeyFor = (owner: string, path: string, options: RequestInit) =>
+  JSON.stringify([owner, path, options.method, options.body]);
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (path === '/points/activity' || path.startsWith('/notifications') || path === '/feed/hidden') return requestCore<T>(path, options);
   const readOnly=['/snapshot/query','/snapshot/discussion','/body-versions/resolve','/feed/refresh'].includes(path.split('?')[0]);
@@ -82,7 +88,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     : path.endsWith('/votes') ? '提交投票' : path.endsWith('/rounds') ? '发起仲裁'
       : path === '/reading-state' ? '保存阅读状态'
         : path === '/login' ? '登录' : path === '/register' ? '注册' : path === '/logout' ? '退出登录' : '提交操作';
-  const operationKey = JSON.stringify([owner, path, options.method, options.body]);
+  const operationKey = operationKeyFor(owner, path, options);
   // A corrected login replaces its previous error even when credentials changed.
   const feedbackKey = path === '/login' ? JSON.stringify([owner, path, options.method]) : operationKey;
   const perform = async () => {
@@ -135,6 +141,11 @@ export async function markReading(marks:ReadingMark[]) {
   return {marks:saved};
 }
 
+async function bodyDigest(serialized: string) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(serialized));
+  return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
+}
+
 async function requestCore<T>(path: string, options: RequestInit, owner = requestOwner()): Promise<T> {
   const rehearsal = path === '/commands/preview';
   options.signal?.throwIfAborted();
@@ -168,8 +179,7 @@ async function requestCore<T>(path: string, options: RequestInit, owner = reques
       const rawKey = getPrivateKeyForCurrentUser();
       if (!rawKey) throw new Error('本设备缺少签名密钥，请重新登录以绑定当前设备');
       const keyData = JSON.parse(rawKey) as JsonWebKey;
-      const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(body)));
-      const bodyHash = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
+      const bodyHash = await bodyDigest(JSON.stringify(body));
       identityKey = rehearsal ? undefined : JSON.stringify([owner, url, options.method, bodyHash]);
       const requestId = identityKey ? writeRequestIdentity(identityKey, body.requestId) : crypto.randomUUID();
       headers['X-Request-Id'] = requestId;
@@ -304,8 +314,43 @@ export function confirmCommandPreview(prepared: PreparedCommandBatch) {
 export function withCommandBatch<T>(work: () => Promise<T>, onCommitted?: (commandCount: number) => void, reviewContext?: import('@gonglun/core').ReviewContext): Promise<T> {
   return runCommandBatch(work, body => request('/commands', { method: 'POST', body: JSON.stringify(body) }), onCommitted, { apiBase: CORE_URL, reviewContext });
 }
-export function withDiscussionBatch<T>(expectedOwner: string, work: () => Promise<T>) {
-  return runCommandBatch(work, body => request('/commands', { method: 'POST', body: JSON.stringify(body) }), undefined, { apiBase: CORE_URL, expectedOwner });
+export { pendingDiscussion };
+async function hasReceipt(owner: string, envelope: CommandEnvelope) {
+  const version = sessionVersion;
+  const body = JSON.stringify(envelope);
+  const digest = await bodyDigest(body);
+  if (owner !== requestOwner() || version !== sessionVersion) return false;
+  const query = new URLSearchParams({ requestId: envelope.requestId, digest });
+  const result = await requestCore<{ confirmed: boolean }>(`/commands/receipt?${query}`, { cache: 'no-store' }, owner);
+  if (result?.confirmed !== true || owner !== requestOwner() || version !== sessionVersion) return false;
+  clearWriteRequestIdentity(JSON.stringify([owner, BASE_URL + '/commands', 'POST', digest]));
+  return true;
+}
+
+export async function verifyDiscussion(owner: string, envelope: CommandEnvelope) {
+  const pending = pendingDiscussion(owner);
+  if (!pending || JSON.stringify(pending) !== JSON.stringify(envelope)) return false;
+  return await hasReceipt(owner, envelope) && finishVerifiedDiscussion(owner, envelope);
+}
+
+export async function withDiscussionBatch<T>(expectedOwner: string, work: () => Promise<T>) {
+  try {
+    return await runCommandBatch(work, async body => {
+      const options = { method: 'POST', body: JSON.stringify(body) };
+      try { return await request('/commands', options); }
+      catch (error) {
+        // A read can settle a lost response. A negative or failed read says
+        // nothing about a still-running write and must keep the original ID.
+        if (error instanceof UncertainRequestError) {
+          // The reader shows an actionable status for this exact request.
+          dismissOperationByKey(operationKeyFor(expectedOwner, '/commands', options));
+          if (await hasReceipt(expectedOwner, body).catch(() => false)) return {};
+          if (requestOwner() === expectedOwner) window.dispatchEvent(new Event('points-refresh'));
+        }
+        throw error;
+      }
+    }, undefined, { apiBase: CORE_URL, expectedOwner });
+  } finally { window.dispatchEvent(new Event('gonglun:discussion-batch')); }
 }
 
 export async function getWorkbenchSnapshot({ signal, ...query }: import('../data/workbench').SnapshotQuery) {

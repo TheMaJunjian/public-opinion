@@ -9,6 +9,16 @@ beforeEach(() => { sessionStorage.clear(); localStorage.setItem('user', JSON.str
 const add = (body: object) => queueCommand('/messages', { method: 'POST', body: JSON.stringify(body) });
 
 describe('workbench sends', () => {
+  it('does not replay an unresolved paid discussion while sending an unrelated workspace message', async () => {
+    const commit = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({});
+    const send = () => runCommandBatch(async () => add({ content: '来自讨论页', expectedRuleVersion: 3 }),
+      commit, undefined, { expectedOwner: 'u', apiBase: '/api' });
+    await expect(send()).rejects.toMatchObject({ unknownOutcome: true });
+    await expect(runCommandBatch(async () => add({ content: '另一项工作' }), commit)).rejects.toThrow('原讨论');
+    expect(commit).toHaveBeenCalledOnce();
+    await send();
+    expect(commit.mock.calls[1]).toEqual(commit.mock.calls[0]);
+  });
   it('never submits a different pending command or acts on behalf of a changed account in the reader', async () => {
     const options = { apiBase: '/api', expectedOwner: 'u' };
     const commit = vi.fn().mockRejectedValueOnce(new Error('no response')).mockResolvedValue({});

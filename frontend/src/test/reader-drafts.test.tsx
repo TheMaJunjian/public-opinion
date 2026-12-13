@@ -3,6 +3,7 @@ import { MemoryRouter, Route, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_RULES, type DiscussionPage as Page, type FeedItem } from '@gonglun/core';
 import { publishReaderPoints } from '../components/readerPoints';
+import type { CommandEnvelope } from '../api/commandBatch';
 import RetainedAppRoutes from '../components/RetainedAppRoutes';
 import DiscussionPage from '../pages/DiscussionPage';
 import FeedPage from '../pages/FeedPage';
@@ -10,9 +11,11 @@ import FeedPage from '../pages/FeedPage';
 const { api, auth } = vi.hoisted(() => ({
   auth: { user: null as { id: string; username: string } | null, loading: false },
   api: { getPublicFeed: vi.fn(), getFeed: vi.fn(), getDiscussion: vi.fn(), getCurrentRules: vi.fn(),
-    withDiscussionBatch: vi.fn(), createMessage: vi.fn(), createRelation: vi.fn() },
+    withDiscussionBatch: vi.fn(), createMessage: vi.fn(), createRelation: vi.fn(),
+    pendingDiscussion: vi.fn(), verifyDiscussion: vi.fn() },
 }));
 vi.mock('../api', () => ({ api }));
+vi.mock('../api/commandBatch', () => ({ pendingDiscussion: api.pendingDiscussion }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => auth }));
 
 const item = (id: string): FeedItem => ({ id, revision: 1, excerpt: '原文 ' + id, kind: '讨论', author: { id: 'other', username: '陈果' },
@@ -601,5 +604,95 @@ it('does not deliver a delayed payment receipt to a different account', async ()
   await act(async () => finish('one'));
   expect(screen.queryByText(/已公开发布|我的原回复/)).toBeNull();
   expect(screen.queryByRole('button', { name: '关闭发布提示' })).toBeNull();
+  expect(api.withDiscussionBatch).toHaveBeenCalledTimes(1);
+});
+
+function interrupted(batch: CommandEnvelope) {
+  api.pendingDiscussion.mockImplementation(owner => owner === actor.id ? batch : undefined);
+  api.verifyDiscussion.mockImplementation(async () => {
+    api.pendingDiscussion.mockReturnValue(undefined);
+    return true;
+  });
+}
+
+function voteBatch(): CommandEnvelope {
+  return { requestId: 'original', commands: [{ id: 'vote-id', method: 'POST', path: '/relations',
+    body: { expectedRuleVersion: 1, relationType: 'AGREE', wager: 1,
+      targetRefs: [{ messageId: 'one', reference: { messageId: 'one', revision: 1 } }] } }] };
+}
+
+it('recovers a paid stance at zero balance and keeps the private omitted text as a reply', async () => {
+  const key = 'gonglun:discussion-draft:["writer","one"]';
+  const reason = '暂时不要公开的意见';
+  sessionStorage.setItem(key, JSON.stringify({ action: 'agree', points: '1', content: reason, omitReason: true, revision: 1 }));
+  const batch = voteBatch();
+  interrupted(batch);
+  api.verifyDiscussion.mockResolvedValueOnce(false);
+  balance(0); mount();
+  expect(await screen.findByLabelText('理由（可选）')).toHaveValue(reason);
+  click('预览表态');
+  expect(button('确认发布 · 2 点')).toBeDisabled();
+  click('核对上次发布');
+  expect(await screen.findByText(/暂时查不到回执/)).toBeVisible();
+  expect(sessionStorage.getItem(key)).toContain(reason);
+  click('核对上次发布');
+  const checked = await screen.findByText(/已确认上次发布/);
+  expect(checked.compareDocumentPosition(screen.getByRole('heading', { name: '原文 one' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.queryByRole('link', { name: '查看已发布的讨论' })).toBeNull();
+  expect(screen.queryByText(/确认发布 ·/)).toBeNull();
+  expect(api.verifyDiscussion).toHaveBeenLastCalledWith(actor.id, batch);
+  expect(JSON.parse(sessionStorage.getItem(key)!)).toMatchObject({ action: 'reply', content: reason });
+  click('回复');
+  expect(field()).toHaveValue(reason);
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it('preserves more recent writing and does not publish it when a receipt is checked', async () => {
+  interrupted(voteBatch()); balance(0); mount();
+  fireEvent.click(await screen.findByRole('button', { name: '回复' }));
+  enter('另一条回复');
+  click('核对上次发布');
+  await screen.findByText(/已确认上次发布/);
+  expect(field()).toHaveValue('另一条回复');
+  await goHome(); click('我的草稿 1');
+  expect(screen.getByText('另一条回复')).toBeVisible();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it('lets the author find a newly published topic after a reload without revealing the private text on the feed', async () => {
+  const content = '下个月要不要调整例会？';
+  sessionStorage.setItem('gonglun:discussion-draft:["writer",null]', JSON.stringify({ action: 'start', points: '1', content }));
+  interrupted({ requestId: 'sent', commands: [
+    { id: 'published', method: 'POST', path: '/messages', body: { content, recommendation: 1, expectedRuleVersion: 1 } },
+  ] });
+  balance(0); mount('/');
+  await screen.findByRole('link', { name: '原文 one' });
+  expect(screen.queryByText(content)).toBeNull();
+  click('核对上次发布');
+  expect(await screen.findByRole('link', { name: '查看已发布的讨论' })).toHaveAttribute('href', '/discussion?msg=published');
+  expect(screen.queryByRole('button', { name: /我的草稿/ })).toBeNull();
+  expect(screen.queryByText(content)).toBeNull();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it('retires a failed confirmation and brings the read-only receipt check to the reader', async () => {
+  mount(); await prepareReply('原稿');
+  api.withDiscussionBatch.mockImplementationOnce(async () => {
+    interrupted({ requestId: 'failed', commands: [
+      { id: 'reply', method: 'POST', path: '/messages', body: { content: '原稿', expectedRuleVersion: 1 } },
+      { id: 'link', method: 'POST', path: '/relations', body: { relationType: 'REPLY', expectedRuleVersion: 1,
+        targetRefs: [{ messageId: 'one', reference: { revision: 1 } }] } },
+    ] });
+    window.dispatchEvent(new Event('gonglun:discussion-batch'));
+    throw Object.assign(new Error('上次结果未确认'), { unknownOutcome: true });
+  });
+  click('确认发布 · 20 点');
+  const check = await screen.findByRole('button', { name: '核对上次发布' });
+  expect(check).toHaveFocus();
+  expect(screen.queryByText('确认发布 · 20 点')).toBeNull();
+  expect(field()).toHaveValue('原稿');
+  fireEvent.click(check);
+  expect(await screen.findByText(/已确认上次发布/)).toBeVisible();
+  expect(screen.queryByText('原稿')).toBeNull();
   expect(api.withDiscussionBatch).toHaveBeenCalledTimes(1);
 });

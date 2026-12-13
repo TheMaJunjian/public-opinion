@@ -70,6 +70,10 @@ export function dismissOperation(id: number) {
   if (operations.some(operation => operation.id === id && operation.state === 'pending')) return;
   removeOperation(id);
 }
+export function dismissOperationByKey(key: string) {
+  const id = operationKeys.get(key);
+  if (id !== undefined) dismissOperation(id);
+}
 export function beginRequestOperation(label: string, quiet = false, owner = requestOwner(), key?: string) {
   const previous = key === undefined ? undefined : operationKeys.get(key);
   if (previous !== undefined) dismissOperation(previous);

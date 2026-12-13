@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Participation } from '@gonglun/core';
-import type { Draft } from './participation';
+import type { CommandEnvelope } from '../../api/commandBatch';
+import { isVote, publicText, type Draft } from './participation';
 
 const prefix = 'gonglun:discussion-draft:';
 export const draftKey = (owner?: string, id?: string) => prefix + JSON.stringify([owner ?? null, id ?? null]);
@@ -130,7 +131,8 @@ export function useDraftReminder(owner?: string) {
 const publishing = new Map<string, symbol>();
 // A result that arrives after navigation belongs to the currently visible
 // reader for this account. Never cache a command, draft text or error payload.
-export type LateResult = { owner: string } & ({ id: string; receipt: string } | { id?: string; receipt?: undefined });
+export type LateResult = { owner: string; recoveredKey?: string; verified?: boolean } &
+  ({ id: string; receipt: string } | { id?: string; receipt?: undefined });
 const receivers = new Set<(result: LateResult) => void>();
 export function reportLateResult(result: LateResult) {
   receivers.forEach(receive => receive(result));
@@ -140,6 +142,36 @@ export function useLateResult(receive: (result: LateResult) => void) {
     receivers.add(receive);
     return () => { receivers.delete(receive); };
   }, [receive]);
+}
+
+export function publicationTarget(batch: CommandEnvelope) {
+  const relation = batch.commands.find(command => command.path === '/relations')?.body;
+  const ref = Array.isArray(relation?.targetRefs) ? relation.targetRefs[0] : undefined;
+  const target = typeof ref?.messageId === 'string' ? ref.messageId : undefined;
+  return { relation, target, revision: ref?.reference?.revision };
+}
+
+// A receipt proves what was sent, not what is currently being edited. Keep
+// newer drafts, and turn an omitted reason into an ordinary reply only once.
+export function recoverPublication(owner: string, batch: CommandEnvelope): LateResult {
+  const message = batch.commands.find(command => command.path === '/messages');
+  const { relation, target, revision } = publicationTarget(batch);
+  const id = target ?? message?.id ?? batch.commands[0]!.id;
+  const receipt = '已确认上次发布，无需再次发送。';
+  const key = draftKey(owner, target);
+  const draft = restoreDraft(readDraft(key), target ? responses : ['start']);
+  const recap = (relation?.payload as { discussionNote?: string } | undefined)?.discussionNote === 'recap';
+  const action = !relation ? 'start' : recap ? 'recap' : String(relation.relationType).toLowerCase();
+  if (!draft || draft.action !== action || publicText(draft) !== (message?.body.content ?? '') ||
+    target && draft.revision !== revision || isVote(action) && Number(draft.points) !== relation?.wager)
+    return { owner, id, receipt };
+  const keep = isVote(action) && draft.content.trim() && !message;
+  try {
+    stopReminder(owner, target);
+    storeDraft(key, keep ? { ...draft, points: '1', action: 'reply', omitReason: true } : null);
+    listeners.forEach(notify => notify());
+    return { owner, id, recoveredKey: key, receipt: receipt + (keep ? '理由未发布，可在「回复」中继续编辑。' : '') };
+  } catch { return { owner, id, receipt: receipt + '草稿未能更新，请勿重复发布。' }; }
 }
 
 const listeners = new Set<() => void>();

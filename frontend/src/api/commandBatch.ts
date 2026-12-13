@@ -26,14 +26,40 @@ function captureContext(options?: CommandBatchContext): CapturedContext {
 function assertOwner(context: CapturedContext) {
   if (String(currentUser().id || 'anonymous') !== context.owner) throw new DOMException('账户已切换，请重新操作', 'AbortError');
 }
-function pending(context: CapturedContext): CommandEnvelope | null {
+function pending(context: CapturedContext, checkStorage = true): CommandEnvelope | null {
   const raw = sessionStorage.getItem(context.key);
   if (!raw) return null;
   const value = JSON.parse(raw) as CommandEnvelope;
   if (!value || typeof value.requestId !== 'string' || !Array.isArray(value.commands) || !value.commands.length)
     throw new Error('待确认的发送记录无效，请先核对已有消息');
-  sessionStorage.setItem(context.key, raw);
+  if (checkStorage) sessionStorage.setItem(context.key, raw);
   return value;
+}
+
+// Only the reader sends these versioned commands. It must never be possible
+// to submit one by implicitly retrying it from another workspace.
+function isDiscussion(envelope: CommandEnvelope) {
+  return envelope.commands.length <= 2 && envelope.commands.every(command =>
+    command.method === 'POST' && ['/messages', '/relations'].includes(command.path) &&
+    typeof command.id === 'string' && Number.isSafeInteger(command.body.expectedRuleVersion));
+}
+const readerContext = (expectedOwner: string) =>
+  captureContext({ expectedOwner, apiBase: import.meta.env.VITE_API_BASE_URL || '/api' });
+
+export function pendingDiscussion(expectedOwner: string): CommandEnvelope | undefined {
+  if (active || !expectedOwner) return;
+  try {
+    const envelope = pending(readerContext(expectedOwner), false);
+    if (envelope && isDiscussion(envelope)) return envelope;
+  } catch { /* Unavailable or damaged storage must not prevent reading. */ }
+}
+
+export function finishVerifiedDiscussion(owner: string, envelope: CommandEnvelope) {
+  const current = pendingDiscussion(owner);
+  if (!current || JSON.stringify(current) !== JSON.stringify(envelope)) return false;
+  sessionStorage.removeItem(readerContext(owner).key);
+  publishCommit();
+  return true;
 }
 function definiteRejection(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
@@ -154,7 +180,7 @@ export async function runCommandBatch<T>(work: () => Promise<T>, commit: (input:
     if (!previous && !batch.commands.length) return result;
     const envelope = previous ?? { requestId: batch.requestId, commands: batch.commands };
     const matching = !preparationError && sameIntent(batch, envelope);
-    if (options?.expectedOwner && previous && !matching)
+    if (previous && !matching && (options?.expectedOwner || isDiscussion(previous)))
       throw new Error('还有一笔不同的发送尚未确认，请先回到原讨论核对。当前草稿已保留。');
     sessionStorage.setItem(context.key, JSON.stringify(envelope));
     let committed: CommandCommit | undefined;

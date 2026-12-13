@@ -17,6 +17,78 @@ beforeEach(async () => {
 });
 afterEach(() => { resetRequestOperations(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+const postReply = () => api.withDiscussionBatch('u', () =>
+  api.createMessage('root', { content: '核对原来的消息', recommendation: 1, expectedRuleVersion: 3 }));
+
+it('uses one read-only check to resolve two interrupted deliveries of the same discussion request', async () => {
+  const fetcher = vi.fn().mockRejectedValueOnce(new Error('lost')).mockRejectedValueOnce(new Error('lost'))
+    .mockResolvedValueOnce(Response.json({ confirmed: true }));
+  vi.stubGlobal('fetch', fetcher);
+  vi.mocked(signPayloadWithPrivateJwk).mockClear();
+  await expect(postReply()).resolves.toMatchObject({ content: '核对原来的消息' });
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(fetcher.mock.calls[0][1].body).toBe(fetcher.mock.calls[1][1].body);
+  const requestId = JSON.parse(fetcher.mock.calls[0][1].body).requestId;
+  const [url, options] = fetcher.mock.calls[2];
+  expect(url).toBe('/api/ui/commands/receipt?requestId=' + requestId + '&digest=010203');
+  expect(options.method ?? 'GET').toBe('GET');
+  expect(options.body).toBeUndefined();
+  expect(options.headers).not.toHaveProperty('X-Signature');
+  expect(signPayloadWithPrivateJwk).toHaveBeenCalledOnce();
+  expect(sessionStorage.length).toBe(0);
+  expect(getOperations()).toEqual([]);
+});
+
+it('keeps the pending discussion until a matching receipt is verified, even without a signing key or points', async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({}, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ confirmed: false }))
+    .mockResolvedValueOnce(Response.json({ confirmed: false }))
+    .mockResolvedValueOnce(Response.json({ confirmed: true }));
+  vi.stubGlobal('fetch', fetcher);
+  await expect(postReply()).rejects.toMatchObject({ unknownOutcome: true });
+  localStorage.removeItem('privateKey:device:alice');
+  const pending = api.pendingDiscussion('u')!;
+  expect(pending.requestId).toBeTruthy();
+  expect(api.pendingDiscussion('other')).toBeUndefined();
+  expect(await api.verifyDiscussion('u', pending)).toBe(false);
+  expect(api.pendingDiscussion('u')).toEqual(pending);
+  expect(await api.verifyDiscussion('u', pending)).toBe(true);
+  expect(api.pendingDiscussion('u')).toBeUndefined();
+  expect(sessionStorage.length).toBe(0);
+  expect(getOperations()).toEqual([]);
+  expect(fetcher.mock.calls.map(([, init]) => init.method ?? 'GET')).toEqual(['POST', 'GET', 'GET', 'GET']);
+});
+
+it('does not erase a replacement batch when a receipt check returns late', async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({}, { status: 503 }))
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockImplementationOnce(async () => {
+      const key = Object.keys(sessionStorage).find(item => item.startsWith('gonglun:pending-send:'))!;
+      sessionStorage.setItem(key, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key)!), requestId: 'new-id' }));
+      return Response.json({ confirmed: true });
+    });
+  vi.stubGlobal('fetch', fetcher);
+  await expect(postReply()).rejects.toMatchObject({ unknownOutcome: true });
+  expect(await api.verifyDiscussion('u', api.pendingDiscussion('u')!)).toBe(false);
+  expect(api.pendingDiscussion('u')?.requestId).toBe('new-id');
+});
+
+it('leaves the original journal untouched if the account changes during receipt verification', async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({}, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ confirmed: false }))
+    .mockImplementationOnce(async () => {
+      localStorage.setItem('user', JSON.stringify({ id: 'other' }));
+      return Response.json({ confirmed: true });
+    });
+  vi.stubGlobal('fetch', fetcher);
+  await expect(postReply()).rejects.toMatchObject({ unknownOutcome: true });
+  const pending = api.pendingDiscussion('u')!;
+  expect(await api.verifyDiscussion('u', pending)).toBe(false);
+  expect(api.pendingDiscussion('other')).toBeUndefined();
+  localStorage.setItem('user', JSON.stringify({ id: 'u' }));
+  expect(api.pendingDiscussion('u')).toEqual(pending);
+});
+
 it('refreshes a retained feed as a bounded read without a signing key or command operation', async () => {
   localStorage.removeItem('privateKey:device:alice');
   vi.mocked(signPayloadWithPrivateJwk).mockClear();

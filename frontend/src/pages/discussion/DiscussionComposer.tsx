@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import type { FeedPreview, Participation } from '@gonglun/core';
+import { participationCost, type DiscussionBalance, type DiscussionTerms, type FeedPreview, type Participation } from '@gonglun/core';
 import { useAuth } from '../../context/AuthContext';
 import ReaderPrice from './ReaderPrice';
 import { useParticipationQuote } from './useParticipationQuote';
 import { discussionSignInPath } from '../../utils/discussionRoutes';
-import { actionNames, isVote, publishDraft, type Draft } from './participation';
+import { actionNames, isVote, publicText, publishDraft, reasonCost, type Draft } from './participation';
+import { ParticipationOptions, VotePreview } from './ParticipationOptions';
 
 const initial = (action: Participation): Draft => ({ action, content: '', points: '1' });
 const recapHeadings = ['【已有共识】', '【仍有分歧】', '【下一步】'];
@@ -16,17 +17,18 @@ function restore(key: string, actions: Participation[]): Draft | null {
   try {
     const saved = JSON.parse(sessionStorage.getItem(key) || 'null');
     if (saved && actions.includes(saved.action) && typeof saved.content === 'string' && typeof saved.points === 'string')
-      return { action: saved.action, content: saved.content, points: saved.points };
+      return { action: saved.action, content: saved.content, points: saved.points, omitReason: saved.omitReason === true };
   } catch { /* Storage is optional for reading and writing locally. */ }
   return null;
 }
 
 type Props = {
-  target?: FeedPreview; onSent: (id: string, action: Participation) => void;
+  target?: FeedPreview; terms?: DiscussionTerms; stance?: DiscussionBalance | null;
+  onSent: (id: string, action: Participation, keptReason: boolean) => void;
   onStart?: () => void; onOriginalChanged?: () => void;
 };
 
-export default function DiscussionComposer({ target, onSent, onStart, onOriginalChanged }: Props) {
+export default function DiscussionComposer({ target, terms, stance, onSent, onStart, onOriginalChanged }: Props) {
   const { user } = useAuth();
   const location = useLocation();
   const choices: Participation[] = target ? ['reply', 'agree', 'disagree', 'reference'] : ['start'];
@@ -49,15 +51,20 @@ export default function DiscussionComposer({ target, onSent, onStart, onOriginal
   const { action, content } = draft;
   const vote = isVote(action);
   const points = Number(draft.points);
-  const quote = useParticipationQuote(open, user?.id, action, !!content.trim(), points);
-  const { rules, cost, missing } = quote;
+  const text = publicText(draft);
+  const keepReason = vote && !!content.trim() && !text;
+  const quote = useParticipationQuote(open, user?.id, action, terms, !!text, points);
+  const { rules, prices, cost, missing } = quote;
+  const alone = vote && prices ? participationCost(action, false, points, prices).total : undefined;
+  const extra = vote && prices ? reasonCost(prices) : undefined;
   const invalid = vote && (!/^[1-9]\d*$/.test(draft.points) || !Number.isSafeInteger(points) || (cost && !Number.isSafeInteger(cost.total)));
-  const outlineOnly = content.trim().startsWith('【') && content.split('\n').every(line => !line.trim() || recapHeadings.includes(line.trim()));
-  const ready = !invalid && !outlineOnly && (!!content.trim() || vote) && content.length <= 50000;
+  const outlineOnly = text.startsWith('【') && text.split('\n').every(line => !line.trim() || recapHeadings.includes(line.trim()));
+  const ready = !invalid && !outlineOnly && (!!text || vote) && content.length <= 50000;
   const editable = !sending && !preview && !draftChoice;
   const returnTo = discussionSignInPath(location);
 
   useLayoutEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  useEffect(() => { setPreview(false); }, [terms?.version]);
   useEffect(() => {
     if (!open) return;
     try {
@@ -89,9 +96,17 @@ export default function DiscussionComposer({ target, onSent, onStart, onOriginal
     lock.current = true; setSending(true); setFailure('');
     try {
       const id = await publishDraft(user.id, draft, rules, target);
-      try { sessionStorage.removeItem(key); } catch { /* The transaction has already committed. */ }
-      setDraft(initial(choices[0]!)); setOpen(!target); setPreview(false);
-      if (active.current) onSent(id, action);
+      // A paid stance must never reappear as a second pending stance. Only its
+      // unsubmitted text can survive, as an independently priced ordinary reply.
+      const next = keepReason ? { ...initial('reply'), content, omitReason: true } : initial(choices[0]!);
+      let stored = true;
+      try {
+        sessionStorage.removeItem(key);
+        if (keepReason) sessionStorage.setItem(key, JSON.stringify(next));
+      } catch { stored = false; }
+      if (!active.current) return;
+      setStorageError(!stored); setDraft(next); setOpen(!target || keepReason && !stored); setPreview(false);
+      onSent(id, action, keepReason);
     } catch (error) {
       if (!active.current) return;
       const code = (error as { code?: string }).code;
@@ -108,13 +123,11 @@ export default function DiscussionComposer({ target, onSent, onStart, onOriginal
   const note = action === 'recap' ? '最新小结会显示在原文下方。小结代表发起人意见，原发言和结算保持不变。'
     : action === 'reference' ? '请写清来源和它支持或质疑的具体说法。'
       : action === 'start' ? '第一行写清问题，换行补充背景、选项或你准备如何作决定。'
-        : vote ? '表态计入这篇原文的立场点数。附上理由会增加一条公开发言的费用。'
+        : vote ? `表态计入这篇原文的立场点数。${extra != null && !content.trim() ? `附上理由另需 ${extra} 点。` : ''}`
           : '只发布文字回应，不会替你投支持或反对。';
   return <section className="discussion-composer" aria-label={target ? '参与讨论' : '起草讨论'}>
-    {target && <div className="reader-actions" role="group" aria-label="选择参与方式">
-      {choices.map(choice => <button key={choice} type="button" disabled={sending || draftChoice && open}
-        aria-pressed={open && choice === action} onClick={() => choose(choice)} data-action={choice}>{actionNames[choice]}</button>)}
-    </div>}
+    {target && <ParticipationOptions choices={choices} active={open ? action : undefined} prices={prices}
+      owner={user?.id} disabled={sending || draftChoice && open} choose={choose} />}
     {open && <div className="reader-form">
       {draftChoice && visitorDraft && <div className="reader-correction">
         这个账号已有草稿。请选择保留哪一份。
@@ -129,7 +142,9 @@ export default function DiscussionComposer({ target, onSent, onStart, onOriginal
       {preview ? <div className="reader-preview">
         <p>{user?.username ?? '登录后'}将公开{label}{vote ? ` · 投入 ${points} 点` : ''}</p>
         {target && <p>回应 {target.author.username} 的原文 · 第 {target.revision} 版</p>}
-        {content.trim() && <blockquote>{content.trim()}</blockquote>}
+        {text && <blockquote>{text}</blockquote>}
+        {vote && <VotePreview stance={stance} action={action} points={points} />}
+        {keepReason && <p className="reader-correction">本次只表态，理由不会发布。以后可作为普通回复另行发布并计费。</p>}
       </div> : <>
         <p className="reader-note">{note}
           {action === 'recap' && !content && editable && <button type="button" className="reader-quiet reader-insert"
@@ -137,9 +152,18 @@ export default function DiscussionComposer({ target, onSent, onStart, onOriginal
         </p>
         <textarea ref={input} aria-label={vote ? '理由（可选）' : '正文'} value={content} disabled={!editable}
           rows={!target ? 7 : action === 'recap' ? 8 : vote ? 2 : 4} maxLength={50000}
-          onChange={event => { setDraft({ ...draft, content: event.target.value }); setFailure(''); }}
+          onChange={event => { setDraft({ ...draft, content: event.target.value, omitReason: !!event.target.value.trim() && draft.omitReason }); setFailure(''); }}
           placeholder={vote ? '可以只表态，也可以写下理由…' : action === 'start' ? '例如，周五例会是否改为每两周一次？'
             : action === 'reference' ? '来源、时间、原始链接和你的说明…' : action === 'recap' ? '共识、分歧与下一步…' : '写下你的看法…'} />
+        {vote && !!content.trim() && <div className="reader-row">
+          <label className="reader-include">
+            <input type="checkbox" checked={!draft.omitReason} disabled={!editable}
+              onChange={event => setDraft({ ...draft, omitReason: !event.target.checked })} />
+            一并发布理由{extra != null && `（另需 ${extra} 点）`}
+          </label>
+          {!keepReason && !invalid && alone != null && <span className="reader-note">只表态需 {alone} 点</span>}
+        </div>}
+        {keepReason && <p className="reader-note">只提交表态，理由留作本标签页的回复草稿。以后发回复会另行计费。</p>}
         {vote && <label className="reader-amount">{label}投入 <input type="text" inputMode="numeric" disabled={!editable} value={draft.points}
           onChange={event => setDraft({ ...draft, points: event.target.value })} /> 点</label>}
       </>}

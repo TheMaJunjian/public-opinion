@@ -1,0 +1,49 @@
+import { useId } from 'react';
+import { participationCost, type DiscussionBalance, type Participation } from '@gonglun/core';
+import { useReaderPoints } from '../../components/readerPoints';
+import { actionNames, isVote, reasonCost, waitText, type PriceRules } from './participation';
+
+function EntryHint({ owner, prices }: { owner?: string; prices: PriceRules }) {
+  const balance = useReaderPoints(owner);
+  const minimum = participationCost('agree', false, 1, prices).total;
+  const short = !balance?.failed && balance?.available != null ? minimum - balance.available : 0;
+  const eta = short > 0 && waitText(short, balance?.timer ?? null);
+  return <p className="reader-note reader-entry">
+    表态时附上理由另需 {reasonCost(prices)} 点。
+    {!owner ? '登录后保持页面开启可积累贡献点。' : short > 0 ?
+      `只表态还差 ${short} 点${eta ? `，保持页面开启${eta}` : '，保持页面开启可积累贡献点'}。` : '预览免费，确认后才发布。'}
+  </p>;
+}
+
+interface Options {
+  choices: Participation[];
+  active?: Participation;
+  prices?: PriceRules;
+  owner?: string;
+  disabled: boolean;
+  choose: (choice: Participation) => void;
+}
+
+export function ParticipationOptions({ choices, active, prices, owner, disabled, choose }: Options) {
+  const id = useId();
+  return <>
+    <div className="reader-actions" role="group" aria-label="选择参与方式">
+      {choices.map(choice => <button key={choice} type="button" disabled={disabled} aria-label={actionNames[choice]}
+        aria-describedby={prices ? id + choice : undefined} aria-pressed={choice === active}
+        onClick={() => choose(choice)} data-action={choice}>
+        {actionNames[choice]}
+        {prices && <small id={id + choice}>{participationCost(choice, false, 1, prices).total} 点{isVote(choice) && '起'}</small>}
+      </button>)}
+    </div>
+    {!active && prices && <EntryHint owner={owner} prices={prices} />}
+  </>;
+}
+
+export function VotePreview({ stance, action, points }: {
+  stance?: DiscussionBalance | null; action: Participation; points: number;
+}) {
+  if (stance?.status === 'frozen') return <p className="reader-note">本轮已冻结，请先核对最新状态。</p>;
+  const before = (action === 'agree' ? stance?.pro : stance?.con)?.points ?? 0;
+  return <p className="reader-note">按当前页面估算，{actionNames[action]} {before} → {before + points} 点。
+    {stance?.status === 'settled' ? '这次表态会开启新一轮，结算时会撤回上轮分配并重新计算。' : '实际点数以发布时的记录为准。'}</p>;
+}

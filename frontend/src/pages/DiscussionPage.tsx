@@ -60,8 +60,9 @@ function Topic({ id }: { id: string }) {
   const { state } = useLocation();
   const [notice, setNotice] = useState(state?.published ? '讨论已发布，可以复制链接邀请他人参与。' : '');
   const [localFilter, setLocalFilter] = useState<DiscussionFilter>('all');
-  function sent(_id: string, action: Participation) {
-    setNotice(action === 'recap' ? '发起人小结已发布。' : '已公开发布，贡献点变动可在导航栏查看。');
+  function sent(_id: string, action: Participation, keptReason: boolean) {
+    setNotice(keptReason ? '已公开发布表态。理由未发布，可在「回复」中继续编辑，另行发布时计费。' :
+      action === 'recap' ? '发起人小结已发布。' : '已公开发布，贡献点变动可在导航栏查看。');
     setLocalFilter('all');
     void load(false, 'all');
   }
@@ -107,14 +108,16 @@ function Topic({ id }: { id: string }) {
           <span className="reader-recap-content">{recap.excerpt}</span>
           <span>查看小结与回应 →</span>
         </Link>}
-        <DiscussionFollow key={message.revision} target={message} state={page.followState} reduction={page.feedReduction} refresh={() => void load()}>
+        <DiscussionFollow key={message.revision} target={message} terms={page.terms} state={page.followState}
+          reduction={page.feedReduction} refresh={() => void load()}>
           <Share id={id} />
           <GraphLink id={id}>打开关系图</GraphLink>
         </DiscussionFollow>
       </article>
       <aside className="discussion-aside"><ParticipationPanel page={page} /></aside>
       <div className="reader-card discussion-body-area">
-        <DiscussionComposer key={message.revision} target={message} onSent={sent} onStart={() => setNotice('')}
+        <DiscussionComposer key={message.revision} target={message} terms={page.terms} stance={page.stance}
+          onSent={sent} onStart={() => setNotice('')}
           onOriginalChanged={() => { setNotice('原文已更新。请核对新版原文和草稿后重新预览。'); void load(); }} />
         {notice && <p role="status" className="reader-success">{notice}</p>}
         <section aria-label="回应" aria-busy={loading}>

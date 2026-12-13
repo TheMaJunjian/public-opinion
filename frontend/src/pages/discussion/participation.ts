@@ -1,13 +1,17 @@
-import { estimateUsageMs, type DiscussionFollowState, type FeedPreview, type Participation, type Rules, type UsageEstimate } from '@gonglun/core';
+import { estimateUsageMs, participationCost, type DiscussionFollowState, type DiscussionTerms, type FeedPreview, type Participation, type Rules, type UsageEstimate } from '@gonglun/core';
 import { api } from '../../api';
 import type { CurrentRule } from '../../types';
 
-export interface Draft { action: Participation; content: string; points: string }
-export type PriceRules = Pick<Rules, 'version' | 'protocolFee' | 'moderation'>;
+export interface Draft { action: Participation; content: string; points: string; omitReason?: boolean }
+export type PriceRules = Pick<DiscussionTerms, 'version' | 'protocolFee' | 'moderation'>;
 export const actionNames: Record<Participation, string> = {
   start: '发起讨论', reply: '回复', reference: '补充依据', agree: '支持', disagree: '反对', recap: '写小结',
 };
 export const isVote = (action: Participation) => action === 'agree' || action === 'disagree';
+/** Quote, preview and submission must use exactly the same public text. */
+export const publicText = (draft: Draft) => isVote(draft.action) && draft.omitReason ? '' : draft.content.trim();
+export const reasonCost = (prices: PriceRules) =>
+  participationCost('agree', true, 1, prices).total - participationCost('agree', false, 1, prices).total;
 
 export function priceRules(rule: CurrentRule): PriceRules {
   const { protocolFee, moderation } = rule.parameters as Partial<Rules>;
@@ -39,7 +43,7 @@ export function changeFollow(owner: string, target: FeedPreview, expectedFollowS
 }
 
 export function publishDraft(owner: string, draft: Draft, rules: PriceRules, target?: FeedPreview) {
-  const { action } = draft, content = draft.content.trim();
+  const { action } = draft, content = publicText(draft);
   const vote = isVote(action);
   if (action === 'start' ? !!target : !target) throw new Error('请选择发言对象');
   if (action === 'recap' && target?.author.id !== owner) throw new Error('只有发起人可发布这篇讨论的小结');

@@ -19,6 +19,7 @@ const preview = (id: string): FeedItem => ({ id, excerpt: '正文 ' + id, author
   createdAt: '', updatedAt: '', revision: 1, reasons: [], updates: [] });
 const page = (id = 'root'): Page => ({
   message: { ...preview(id), content: '关于 ' + id }, responses: [], nextCursor: null, value: null,
+  terms: DEFAULT_RULES,
   stance: { people: 4, status: 'open', result: null, endsAt: null, pro: { people: 3, points: 10, contributors: [] },
     con: { people: 1, points: 15, contributors: [{ username: '乙', points: 15 }] } },
 });
@@ -44,7 +45,10 @@ afterEach(() => { cleanup(); publishReaderPoints(null); sessionStorage.clear(); 
 
 it('lets a guest see the cost and return to the original after signing in, without following automatically', async () => {
   mount();
-  fireEvent.click(await screen.findByRole('button', { name: '关注讨论' }));
+  const offer = await screen.findByRole('button', { name: '关注讨论' });
+  expect(offer).toHaveAccessibleDescription('2 点');
+  expect(api.getCurrentRules).not.toHaveBeenCalled();
+  fireEvent.click(offer);
   expect(await screen.findByText('关注需 2 点')).toBeVisible();
   fireEvent.click(screen.getByRole('link', { name: '登录后关注' }));
   const resume = '/discussion?msg=root&resume=1&intent=follow';
@@ -58,6 +62,7 @@ it('lets a guest see the cost and return to the original after signing in, witho
   api.getDiscussion.mockResolvedValueOnce({ ...page(), followState: 'direct' });
   mount(resume);
   expect(await screen.findByRole('button', { name: '已关注' })).toHaveAttribute('aria-expanded', 'false');
+  expect(button('已关注')).toHaveAccessibleDescription('取消需 2 点');
   expect(screen.queryByText('取消关注这条讨论？')).toBeNull();
   expect(api.withDiscussionBatch).not.toHaveBeenCalled();
 });
@@ -340,6 +345,117 @@ it('offers the author an optional recap outline without overwriting a draft or p
   expect(api.createRelation).toHaveBeenCalledWith('root', expect.objectContaining({
     relationType: 'REPLY', payload: { discussionNote: 'recap' }, sourceMessageId: 'new-message',
   }));
+});
+
+it('compares entry costs before opening an action, then uses the latest confirmed policy even after closing', async () => {
+  auth.user = owner; budget(0);
+  api.getCurrentRules.mockResolvedValue({ version: 2, parameters: { ...DEFAULT_RULES, protocolFee: 3,
+    moderation: { ...DEFAULT_RULES.moderation, enabled: false } } });
+  mount();
+  const agree = await screen.findByRole('button', { name: '支持' });
+  expect(agree).toHaveAccessibleDescription('2 点起');
+  expect(button('反对')).toHaveAccessibleDescription('2 点起');
+  for (const action of ['回复', '补充依据', '写小结']) expect(button(action)).toHaveAccessibleDescription('20 点');
+  expect(screen.getByText(/附上理由另需 18 点/)).toBeVisible();
+  expect(screen.getByText(/还差 2 点，保持页面开启约 3 秒/)).toBeVisible();
+  expect(api.getCurrentRules).not.toHaveBeenCalled();
+  fireEvent.click(agree);
+  expect(await screen.findByText('发布需 4 点')).toBeVisible();
+  expect(button('回复')).toHaveAccessibleDescription('8 点');
+  fireEvent.change(screen.getByLabelText('理由（可选）'), { target: { value: '这一项可执行' } });
+  expect(screen.getByRole('checkbox', { name: /一并发布理由.*另需 4 点/ })).toBeChecked();
+  expect(screen.getByText('发布需 8 点')).toBeVisible();
+  fireEvent.click(button('收起'));
+  expect(agree).toHaveAccessibleDescription('4 点起');
+  expect(api.getCurrentRules).toHaveBeenCalledOnce();
+});
+
+it('preserves an excluded reason across sign-in, sends only a stance, then restores an ordinary unsent reply', async () => {
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: '支持' }));
+  await screen.findByText('发布需 2 点');
+  const reason = '  这句暂时不公开。\n先确认日期。  ';
+  fireEvent.change(screen.getByLabelText('理由（可选）'), { target: { value: reason } });
+  expect(screen.getByText('发布需 20 点')).toBeVisible();
+  fireEvent.click(screen.getByRole('checkbox', { name: /一并发布理由/ }));
+  expect(screen.getByText('发布需 2 点')).toBeVisible();
+  fireEvent.click(button('预览表态'));
+  expect(screen.queryByText(/这句暂时不公开/)).toBeNull();
+  expect(screen.getByText(/本次只表态，理由不会发布/)).toBeVisible();
+  fireEvent.click(screen.getByRole('link', { name: '登录后继续' }));
+  cleanup(); auth.user = owner; budget(2); mount('/discussion?msg=root&resume=1');
+  expect(await screen.findByLabelText('理由（可选）')).toHaveValue(reason);
+  expect(screen.getByRole('checkbox', { name: /一并发布理由/ })).not.toBeChecked();
+  expect(await screen.findByText(/预计剩余 0 点/)).toBeVisible();
+  fireEvent.click(button('预览表态'));
+  expect(screen.getByText(/支持 10 → 11 点/)).toBeVisible();
+  fireEvent.click(button('确认发布 · 2 点'));
+  expect(await screen.findByText(/理由未发布/)).toBeVisible();
+  expect(api.createMessage).not.toHaveBeenCalled();
+  expect(api.createRelation).toHaveBeenCalledExactlyOnceWith('root', {
+    relationType: 'AGREE', wager: 1, expectedRuleVersion: 1,
+    targetRefs: [{ kind: 'message', messageId: 'root', reference: { messageId: 'root', revision: 1, context: { kind: 'MESSAGE' } } }],
+  });
+  cleanup(); mount();
+  expect(await screen.findByLabelText('正文')).toHaveValue(reason);
+  expect(button('回复')).toHaveAttribute('aria-pressed', 'true');
+  expect(await screen.findByText('发布需 20 点')).toBeVisible();
+  act(() => budget(20));
+  fireEvent.click(button('预览回复'));
+  expect(api.withDiscussionBatch).toHaveBeenCalledTimes(1);
+  fireEvent.click(button('确认发布 · 20 点'));
+  await screen.findByText(/已公开发布/);
+  expect(api.createMessage).toHaveBeenCalledExactlyOnceWith('root', expect.objectContaining({ content: reason.trim() }));
+  expect(api.createRelation).toHaveBeenLastCalledWith('root', expect.objectContaining({ relationType: 'REPLY' }));
+});
+
+it('refreshes a pending quote before publishing a reason and never carries a stale confirmation across policies', async () => {
+  auth.user = owner; budget(22); mount();
+  fireEvent.click(await screen.findByRole('button', { name: '反对' }));
+  await screen.findByText('发布需 2 点');
+  fireEvent.change(screen.getByLabelText('理由（可选）'), { target: { value: '保留沟通时间' } });
+  expect(screen.getByText('只表态需 2 点')).toBeVisible();
+  fireEvent.click(button('预览表态'));
+  expect(button('确认发布 · 20 点')).toBeEnabled();
+  const terms = { ...DEFAULT_RULES, version: 2, protocolFee: 2 };
+  api.getCurrentRules.mockResolvedValue({ version: 2, parameters: terms });
+  api.getDiscussion.mockResolvedValue({ ...page(), terms });
+  fireEvent.click(button('刷新讨论'));
+  expect(await screen.findByText('发布需 22 点')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /确认发布/ })).toBeNull();
+  expect(screen.getByLabelText('理由（可选）')).toHaveValue('保留沟通时间');
+  expect(screen.getByText('只表态需 3 点')).toBeVisible();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+  fireEvent.click(button('预览表态'));
+  expect(screen.getByText(/反对 15 → 16 点/)).toBeVisible();
+  fireEvent.click(button('确认发布 · 22 点'));
+  await screen.findByText(/已公开发布/);
+  expect(api.createMessage).toHaveBeenCalledExactlyOnceWith('root',
+    { content: '保留沟通时间', recommendation: 1, expectedRuleVersion: 2 });
+  expect(api.createRelation).toHaveBeenCalledExactlyOnceWith('root', expect.objectContaining({
+    relationType: 'DISAGREE', sourceMessageId: 'new-message', expectedRuleVersion: 2, wager: 1,
+  }));
+});
+
+it('keeps a skipped reason editable even when storage runs out immediately after a successful vote', async () => {
+  auth.user = owner; budget(2); mount();
+  fireEvent.click(await screen.findByRole('button', { name: '支持' }));
+  await screen.findByText('发布需 2 点');
+  fireEvent.change(screen.getByLabelText('理由（可选）'), { target: { value: '请保留这句话' } });
+  fireEvent.click(screen.getByRole('checkbox', { name: /一并发布理由/ }));
+  fireEvent.click(button('预览表态'));
+  const failure = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+  try {
+    fireEvent.click(button('确认发布 · 2 点'));
+    expect(await screen.findByText(/理由未发布/)).toBeVisible();
+    expect(screen.getByLabelText('正文')).toHaveValue('请保留这句话');
+    expect(screen.getByText(/浏览器无法暂存草稿/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: /确认发布/ })).toBeNull();
+    expect(api.createRelation).toHaveBeenCalledTimes(1);
+    expect(api.createMessage).not.toHaveBeenCalled();
+    fireEvent.click(button('反对'));
+    expect(screen.getByRole('checkbox', { name: /一并发布理由/ })).not.toBeChecked();
+  } finally { failure.mockRestore(); }
 });
 
 it('can take a position without text and prices the optional reason independently', async () => {

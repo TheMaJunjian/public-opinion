@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import type { DiscussionFollowState, DiscussionPage, FeedPreview } from '@gonglun/core';
+import { participationCost, type DiscussionFollowState, type DiscussionPage, type FeedPreview } from '@gonglun/core';
 import { api } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { discussionSignInPath } from '../../utils/discussionRoutes';
@@ -10,6 +10,7 @@ import { useParticipationQuote } from './useParticipationQuote';
 
 interface Props {
   target: FeedPreview;
+  terms?: DiscussionPage['terms'];
   state?: DiscussionFollowState;
   reduction?: DiscussionPage['feedReduction'];
   refresh: () => void;
@@ -39,8 +40,9 @@ function RestoreVisibility({ target, reduction, refresh }: Pick<Props, 'target' 
   </div>;
 }
 
-export default function DiscussionFollow({ target, state, reduction, refresh, children }: Props) {
+export default function DiscussionFollow({ target, terms, state, reduction, refresh, children }: Props) {
   const { user } = useAuth();
+  const priceId = useId();
   const location = useLocation();
   // A guest's request may open a new quote after sign-in, never a cancellation.
   const [offer, setOffer] = useState<DiscussionFollowState | undefined>(() => {
@@ -53,10 +55,11 @@ export default function DiscussionFollow({ target, state, reduction, refresh, ch
   const locked = useRef(false);
   const current = state ?? 'none';
   const open = offer !== undefined && offer === current;
-  const quote = useParticipationQuote(open, user?.id, 'follow');
-  const { rules, cost, missing } = quote;
+  const quote = useParticipationQuote(open, user?.id, 'follow', terms);
+  const { rules, cost, missing, prices } = quote;
   const following = current !== 'none';
   const label = following ? '取消关注' : '关注';
+  const title = current === 'inherited' ? '随上级关注' : following ? '已关注' : '关注讨论';
   useEffect(() => {
     // Don't reopen an old quote if another tab follows and later unfollows.
     setOffer(previous => previous === current ? previous : undefined);
@@ -86,9 +89,10 @@ export default function DiscussionFollow({ target, state, reduction, refresh, ch
   }
   return <>
     <div className="reader-row reader-original-links">
-      {(!user || state) && <button type="button" className="reader-follow" onClick={toggle}
+      {(!user || state) && <button type="button" className="reader-follow" onClick={toggle} aria-label={title}
+        aria-describedby={prices ? priceId : undefined}
         aria-expanded={open} disabled={sending} data-following={following}>
-        {current === 'inherited' ? '随上级关注' : following ? '已关注' : '关注讨论'}
+        {title}{prices && <small id={priceId}>{following && '取消需 '}{participationCost('follow', false, 1, prices).total} 点</small>}
       </button>}
       {children}
     </div>

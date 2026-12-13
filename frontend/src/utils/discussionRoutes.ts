@@ -4,11 +4,13 @@ export const discussionPath = (id: string) => `/discussion?msg=${encodeURICompon
 export const graphPath = (id: string) => `/messages?msg=${encodeURIComponent(id)}&locate=1`;
 
 /** Only an in-tab sign-in carries the visitor draft. Shared links stay canonical. */
-export function discussionSignInPath({ pathname, search }: { pathname: string; search: string }) {
+export function discussionSignInPath({ pathname, search }: { pathname: string; search: string }, intent?: 'follow') {
   const params = new URLSearchParams(search);
   if (pathname === '/' && params.has('msg')) return '/messages' + search;
   if (pathname !== '/discussion' || !params.has('msg') && params.get('new') !== '1') return pathname + search;
   params.set('resume', '1');
+  if (intent) params.set('intent', intent);
+  else params.delete('intent');
   return pathname + '?' + params.toString();
 }
 

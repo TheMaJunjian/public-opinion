@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import type { DiscussionFollowState, DiscussionPage, FeedPreview } from '@gonglun/core';
 import { api } from '../../api';
@@ -42,7 +42,11 @@ function RestoreVisibility({ target, reduction, refresh }: Pick<Props, 'target' 
 export default function DiscussionFollow({ target, state, reduction, refresh, children }: Props) {
   const { user } = useAuth();
   const location = useLocation();
-  const [offer, setOffer] = useState<DiscussionFollowState>();
+  // A guest's request may open a new quote after sign-in, never a cancellation.
+  const [offer, setOffer] = useState<DiscussionFollowState | undefined>(() => {
+    const params = new URLSearchParams(location.search);
+    return user && state === 'none' && params.get('resume') === '1' && params.get('intent') === 'follow' ? 'none' : undefined;
+  });
   const [sending, setSending] = useState(false);
   const [success, setSuccess] = useState<'follow' | 'unfollow'>();
   const [failure, setFailure] = useState('');
@@ -53,6 +57,11 @@ export default function DiscussionFollow({ target, state, reduction, refresh, ch
   const { rules, cost, missing } = quote;
   const following = current !== 'none';
   const label = following ? '取消关注' : '关注';
+  useEffect(() => {
+    // Don't reopen an old quote if another tab follows and later unfollows.
+    setOffer(previous => previous === current ? previous : undefined);
+    setSuccess(previous => previous && (previous === 'follow') === following ? previous : undefined);
+  }, [current, following]);
   function toggle() {
     if (locked.current) return;
     setSuccess(undefined); setFailure(''); setOffer(open ? undefined : current);
@@ -97,7 +106,7 @@ export default function DiscussionFollow({ target, state, reduction, refresh, ch
         <button type="button" disabled={sending} className="reader-quiet" onClick={toggle}>返回讨论</button>
         {user ? <button type="button" disabled={!rules || missing !== 0 || sending} className="reader-primary"
           onClick={() => void confirm()}>{sending ? '正在提交…' : `确认${label}${cost ? ` · ${cost.total} 点` : ''}`}</button>
-          : <Link className="reader-primary" to="/login" state={{ returnTo: discussionSignInPath(location) }}>登录后关注</Link>}
+          : <Link className="reader-primary" to="/login" state={{ returnTo: discussionSignInPath(location, 'follow') }}>登录后关注</Link>}
       </div>
     </section>}
     {success && <p role="status" className="reader-success">{success === 'follow' ? '已关注。' : '已取消关注。'}

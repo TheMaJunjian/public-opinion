@@ -47,7 +47,32 @@ it('lets a guest see the cost and return to the original after signing in, witho
   fireEvent.click(await screen.findByRole('button', { name: '关注讨论' }));
   expect(await screen.findByText('关注需 2 点')).toBeVisible();
   fireEvent.click(screen.getByRole('link', { name: '登录后关注' }));
-  expect(screen.getByText('/discussion?msg=root&resume=1')).toBeVisible();
+  const resume = '/discussion?msg=root&resume=1&intent=follow';
+  expect(screen.getByText(resume)).toBeVisible();
+  cleanup(); auth.user = owner; budget(10);
+  api.getDiscussion.mockResolvedValueOnce({ ...page(), followState: 'none' });
+  mount(resume);
+  expect(await screen.findByRole('button', { name: '确认关注 · 2 点' })).toBeEnabled();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+  cleanup();
+  api.getDiscussion.mockResolvedValueOnce({ ...page(), followState: 'direct' });
+  mount(resume);
+  expect(await screen.findByRole('button', { name: '已关注' })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByText('取消关注这条讨论？')).toBeNull();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it('retires a pending follow confirmation when the viewer’s state changes twice in another tab', async () => {
+  auth.user = owner; budget(100);
+  api.getDiscussion.mockResolvedValueOnce({ ...page(), followState: 'none' })
+    .mockResolvedValueOnce({ ...page(), followState: 'direct' }).mockResolvedValue({ ...page(), followState: 'none' });
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: '关注讨论' }));
+  await screen.findByText('确认关注 · 2 点');
+  fireEvent.click(button('刷新讨论'));
+  expect(await screen.findByRole('button', { name: '已关注' })).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(button('刷新讨论'));
+  expect(await screen.findByRole('button', { name: '关注讨论' })).toHaveAttribute('aria-expanded', 'false');
   expect(api.withDiscussionBatch).not.toHaveBeenCalled();
 });
 

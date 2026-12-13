@@ -128,8 +128,11 @@ async function followingActivity(store: Store, userId: string, ids: string[]) {
 /** Every content message competes independently, regardless of classification depth. */
 async function createSession(store: Store, userId: string, mode: FeedMode, retained: string[] = []) {
   const recent = mode === 'following' ? [] : entries(await store.db.prepare(`${select} ORDER BY e.sequence DESC,e.id DESC LIMIT $1`).all(CANDIDATES));
+  // An explicit follow must not be displaced by newer descendants of a
+  // large category before it even reaches the following tab's candidate pool.
   const followed = await store.db.prepare(`WITH RECURSIVE watched AS (
-    SELECT "targetId" FROM personal_marks WHERE "authorId"=$1 AND family='follow' AND action='follow' ORDER BY sequence DESC LIMIT 200
+    SELECT "targetId",sequence FROM personal_marks WHERE "authorId"=$1 AND family='follow' AND action='follow'
+      ORDER BY sequence DESC,"targetId" DESC LIMIT 200
   ), tree(id) AS (
     SELECT "targetId" FROM watched
     UNION SELECT mm."memberId" FROM tree t JOIN recommended_memberships mm ON mm."parentId"=t.id
@@ -137,7 +140,10 @@ async function createSession(store: Store, userId: string, mode: FeedMode, retai
   ), ids AS (
     SELECT e.id FROM tree t JOIN feed_entries e ON e.id=t.id
     UNION SELECT e.id FROM tree t JOIN feed_entries e ON e."contextId"=t.id
-  ) SELECT e.id FROM ids JOIN feed_entries e ON e.id=ids.id ORDER BY e.sequence DESC,e.id DESC LIMIT 120`).all<{ id: string }>(userId);
+  ) SELECT e.id,w.sequence AS "followedAt" FROM ids JOIN feed_entries e ON e.id=ids.id
+    LEFT JOIN watched w ON w."targetId"=e.id
+    ORDER BY CASE WHEN $2 THEN w.sequence END DESC NULLS LAST,e.sequence DESC,e.id DESC LIMIT 120`)
+    .all<{ id: string; followedAt: number | null }>(userId, mode === 'following');
   const relevantIds = mode === 'following' ? [] : await store.db.prepare(`WITH recent AS (
     SELECT "sourceId","targetId",body->>'navigationId' AS navigation FROM notifications
     WHERE "userId"=$1 AND "deletedAt" IS NULL ORDER BY id DESC LIMIT 80
@@ -157,7 +163,12 @@ async function createSession(store: Store, userId: string, mode: FeedMode, retai
     groups.set(row.id, { id: row.id, score, sequence: row.sequence, authorId: row.authorId });
   }
   const activity = mode === 'following' ? await followingActivity(store, userId, [...groups.keys()]) : undefined;
-  for (const [id, entry] of activity ?? []) groups.get(id)!.sequence = entry.sequence;
+  if (activity) {
+    const explicit = new Map(followed.map(row => [row.id, row.followedAt]));
+    for (const group of groups.values()) {
+      group.sequence = Math.max(group.sequence, explicit.get(group.id) ?? 0, activity.get(group.id)?.sequence ?? 0);
+    }
+  }
   const remaining = [...groups.values()].sort((a, b) => (mode === 'recommended' ? b.score - a.score : 0) || b.sequence - a.sequence || b.id.localeCompare(a.id));
   const ordered: Group[] = [];
   while (remaining.length) {

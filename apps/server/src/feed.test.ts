@@ -97,6 +97,26 @@ it('finds followed discussions beyond the recent pool and recommends each member
   expect((await page(alice, { mode: 'following' })).items).toEqual([]);
 }, 30_000);
 
+it('keeps a newly followed older subject in the first window even after a large category filled the candidate pool', async () => {
+  const app = await createTestApp(), alice = await actor(app, 'alice'), bob = await actor(app, 'bob');
+  const original = await send(bob, [text('很早的讨论')]);
+  const group = await send(bob, [text('活跃分类'), { id: 'category', type: 'relation', relation: 'classify', roles: {} }]);
+  await send(alice, [rel('follow', group.id)]);
+  // Populate the recommendation index directly as all 121 rows share a batch.
+  const members = await seed(app, bob, 121);
+  await app.store.transaction(async () => {
+    await app.store.db.prepare(`INSERT INTO recommended_memberships("memberId","parentId","sourceId")
+      SELECT id,$2,id FROM unnest($1::text[]) AS m(id)`).run(members.map(m => m.id), group.id);
+  });
+  const before = await page(alice, { mode: 'following', limit: 1 });
+  expect(before.items[0]?.excerpt).toContain('批量讨论');
+  await send(alice, [rel('follow', original.id)]);
+  const after = await page(alice, { mode: 'following', limit: 1 });
+  expect(after.items[0]?.id).toBe(original.id);
+  const next = await page(alice, { mode: 'following', cursor: after.nextCursor, limit: 1 });
+  expect(next.items[0]?.id).toBe(before.items[0]?.id);
+}, 30_000);
+
 it('keeps recommendation pagination stable during new publications and binds cursors to their owner and mode', async () => {
   const app = await createTestApp(), alice = await actor(app, 'alice'), bob = await actor(app, 'bob');
   await seed(app, bob, 25);

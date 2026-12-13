@@ -8,20 +8,11 @@ import { discussionSignInPath } from '../../utils/discussionRoutes';
 import { actionNames, isVote, publicText, publishDraft, reasonCost, type Draft } from './participation';
 import { ParticipationOptions, VotePreview } from './ParticipationOptions';
 import { useResumePanel } from './useResumePanel';
+import { draftKey, readDraft, restoreDraft, storeDraft, useDraftSubmission } from './draftStorage';
 
 const initial = (action: Participation): Draft => ({ action, content: '', points: '1' });
 const recapHeadings = ['【已有共识】', '【仍有分歧】', '【下一步】'];
 const recapOutline = recapHeadings.join('\n\n\n') + '\n';
-const draftKey = (owner: string | undefined, target?: FeedPreview) =>
-  'gonglun:discussion-draft:' + JSON.stringify([owner ?? null, target?.id ?? null]);
-function restore(key: string, actions: Participation[]): Draft | null {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(key) || 'null');
-    if (saved && actions.includes(saved.action) && typeof saved.content === 'string' && typeof saved.points === 'string')
-      return { action: saved.action, content: saved.content, points: saved.points, omitReason: saved.omitReason === true };
-  } catch { /* Storage is optional for reading and writing locally. */ }
-  return null;
-}
 
 type Props = {
   target?: FeedPreview; terms?: DiscussionTerms; stance?: DiscussionBalance | null;
@@ -30,16 +21,24 @@ type Props = {
   onStart?: () => void; onOriginalChanged?: () => void;
 };
 
-export default function DiscussionComposer({ target, terms, stance, hasNotice, onSent, onStart, onOriginalChanged }: Props) {
+export default function DiscussionComposer(props: Props) {
+  const { user } = useAuth();
+  const key = draftKey(user?.id, props.target?.id);
+  const submission = useDraftSubmission(key);
+  if (submission.elsewhere) return <p role="status" className="reader-note">正在发布这份草稿，请稍候。</p>;
+  return <Editor {...props} storageKey={key} submission={submission} />;
+}
+
+function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalChanged, storageKey: key, submission }:
+  Props & { storageKey: string; submission: ReturnType<typeof useDraftSubmission> }) {
   const { user } = useAuth();
   const location = useLocation();
   const choices: Participation[] = target ? ['reply', 'agree', 'disagree', 'reference'] : ['start'];
   if (target && user?.id === target.author.id) choices.push('recap');
-  const key = draftKey(user?.id, target);
   const params = new URLSearchParams(location.search);
   const resume = !!user && params.get('resume') === '1';
-  const [ownDraft] = useState(() => restore(key, choices));
-  const [visitorDraft] = useState(() => resume ? restore(draftKey(undefined, target), choices) : null);
+  const [ownDraft] = useState(() => restoreDraft(readDraft(key), choices));
+  const [visitorDraft] = useState(() => resume ? restoreDraft(readDraft(draftKey(undefined, target?.id)), choices) : null);
   const saved = ownDraft ?? visitorDraft;
   const panel = useResumePanel(!!target && !!saved && (location.state?.returnedFromAuth === true || resume && params.get('intent') !== 'follow'));
   const [draftChoice, setDraftChoice] = useState(!!ownDraft && !!visitorDraft);
@@ -48,8 +47,8 @@ export default function DiscussionComposer({ target, terms, stance, hasNotice, o
   const [preview, setPreview] = useState(false);
   const [failure, setFailure] = useState('');
   const [storageError, setStorageError] = useState(false);
-  const [sending, setSending] = useState(false);
-  const lock = useRef(false);
+  const { sending } = submission;
+  const parked = useRef<string | null>();
   const active = useRef(true);
   const input = useRef<HTMLTextAreaElement>(null);
   const { action, content } = draft;
@@ -68,14 +67,27 @@ export default function DiscussionComposer({ target, terms, stance, hasNotice, o
   const editable = !sending && !preview && !draftChoice;
   const returnTo = discussionSignInPath(location);
 
-  useLayoutEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  useLayoutEffect(() => {
+    active.current = true;
+    if (parked.current !== undefined) {
+      // Browser history can retain a preview after another visit edited,
+      // discarded or published its draft. Never restore a paid confirmation.
+      setPreview(false); setFailure(''); quote.reload();
+      const current = readDraft(key);
+      if (current !== parked.current) {
+        const latest = restoreDraft(current, choices);
+        setDraft(latest ?? initial(choices[0]!));
+        setOpen(!target || !!latest); setDraftChoice(false);
+      }
+    }
+    return () => { active.current = false; parked.current = readDraft(key); };
+  }, [key]);
   useEffect(() => { setPreview(false); }, [terms?.version]);
   useEffect(() => {
-    if (!open) return;
+    if (!open || draftChoice || !active.current) return;
     try {
-      if (draft.content || isVote(draft.action)) sessionStorage.setItem(key, JSON.stringify(draft));
-      else sessionStorage.removeItem(key);
-      if (visitorDraft && !draftChoice) sessionStorage.removeItem(draftKey(undefined, target));
+      storeDraft(key, draft.content || isVote(draft.action) ? draft : null);
+      if (visitorDraft) storeDraft(draftKey(undefined, target?.id), null);
       setStorageError(false);
     } catch { setStorageError(true); }
   }, [key, draft, open, visitorDraft, draftChoice, target?.id]);
@@ -97,8 +109,8 @@ export default function DiscussionComposer({ target, terms, stance, hasNotice, o
     });
   }
   async function send() {
-    if (lock.current || !preview || !user || !rules || !cost || !ready || missing !== 0) return;
-    lock.current = true; setSending(true); setFailure('');
+    if (!preview || !user || !rules || !cost || !ready || missing !== 0 || !submission.begin()) return;
+    setFailure('');
     try {
       const id = await publishDraft(user.id, draft, rules, target);
       // A paid stance must never reappear as a second pending stance. Only its
@@ -106,8 +118,8 @@ export default function DiscussionComposer({ target, terms, stance, hasNotice, o
       const next = keepReason ? { ...initial('reply'), content, omitReason: true } : initial(choices[0]!);
       let stored = true;
       try {
-        sessionStorage.removeItem(key);
-        if (keepReason) sessionStorage.setItem(key, JSON.stringify(next));
+        storeDraft(key, null);
+        if (keepReason) storeDraft(key, next);
       } catch { stored = false; }
       if (!active.current) return;
       setStorageError(!stored); setDraft(next); setOpen(!target || keepReason && !stored); setPreview(false);
@@ -125,7 +137,7 @@ export default function DiscussionComposer({ target, terms, stance, hasNotice, o
         onOriginalChanged?.();
       }
       setFailure(error instanceof Error ? error.message : '发送失败，请重试');
-    } finally { lock.current = false; setSending(false); }
+    } finally { submission.end(); }
   }
   const label = actionNames[action];
   const note = action === 'recap' ? '最新小结会显示在原文下方。小结代表发起人意见，原发言和结算保持不变。'

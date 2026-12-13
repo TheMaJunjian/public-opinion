@@ -6,6 +6,7 @@ import { discussionDate, discussionLinks, discussionPath, graphPath } from '../u
 import DiscussionComposer from './discussion/DiscussionComposer';
 import DiscussionFollow from './discussion/DiscussionFollow';
 import DraftReminder from './discussion/DraftReminder';
+import PublicationNotice from './discussion/PublicationNotice';
 import ParticipationPanel from './discussion/ParticipationPanel';
 import { useDiscussion } from './discussion/useDiscussion';
 import '../theme/reader.css';
@@ -88,6 +89,7 @@ function Topic({ id }: { id: string }) {
     void load(false, next);
   }
   return <>
+    {user && <PublicationNotice owner={user.id} current={id} onSent={sent} />}
     {error && <div role="alert" className="reader-card reader-alert">
       <p>{error}</p>
       <button type="button" className="reader-quiet" onClick={() => void load()}>重新加载</button>
@@ -159,6 +161,7 @@ export default function DiscussionPage() {
         ← {state?.fromDraft ? '返回草稿' : state?.fromDiscussion ? '返回上一条' : '返回讨论列表'}</button> : <Link to="/">← 讨论首页</Link>}
       {id && <Link to="/discussion?new=1" state={{ fromDiscussion: true }}>＋ 发起讨论</Link>}
     </nav>
+    {user && !loading && !id && <PublicationNotice key={'receipt:' + user.id} owner={user.id} />}
     {user && !loading && <DraftReminder key={user.id} owner={user.id} />}
     {loading ? <p role="status">正在确认会话…</p> : id ? <Topic key={JSON.stringify([user?.id, id])} id={id} />
       : params.get('example') === '1' ? <Suspense fallback={<p role="status">正在打开互动示例…</p>}><ExampleDiscussion /></Suspense>

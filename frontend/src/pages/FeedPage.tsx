@@ -5,6 +5,7 @@ import { api } from '../api';
 import AboutLink from '../components/AboutLink';
 import ReducedDiscussions from './ReducedDiscussions';
 import DraftShelf from './discussion/DraftShelf';
+import PublicationNotice from './discussion/PublicationNotice';
 import DraftReminder from './discussion/DraftReminder';
 import { discussionPath, discussionLinks, graphPath } from '../utils/discussionRoutes';
 import { startEntryTiming } from '../utils/entryTiming';
@@ -336,6 +337,7 @@ export default function FeedPage({ guest = false, owner }: { guest?: boolean; ow
       <button type="button" onClick={() => window.dispatchEvent(new Event('open-export-viewer'))}>打开讨论或文件</button>
       <Link to="/login">登录公论</Link>
     </div>}
+    {owner && <PublicationNotice key={'receipt:' + owner} owner={owner} feed />}
     <DraftShelf key={owner ?? 'guest'} owner={owner} items={items} />
     <div className="feed-navigation">
       {guest ? <h2>最新公开讨论</h2> : <nav className="feed-tabs" aria-label="内容范围">{tabs.map(tab => <Link key={tab.mode}

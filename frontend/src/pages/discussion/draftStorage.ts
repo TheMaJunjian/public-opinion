@@ -128,6 +128,20 @@ export function useDraftReminder(owner?: string) {
 // A retained editor can still be waiting for its signed batch when a second
 // visit opens this exact draft. Only the submitting editor may own the lock.
 const publishing = new Map<string, symbol>();
+// A result that arrives after navigation belongs to the currently visible
+// reader for this account. Never cache a command, draft text or error payload.
+export type LateResult = { owner: string } & ({ id: string; receipt: string } | { id?: string; receipt?: undefined });
+const receivers = new Set<(result: LateResult) => void>();
+export function reportLateResult(result: LateResult) {
+  receivers.forEach(receive => receive(result));
+}
+export function useLateResult(receive: (result: LateResult) => void) {
+  useLayoutEffect(() => {
+    receivers.add(receive);
+    return () => { receivers.delete(receive); };
+  }, [receive]);
+}
+
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
   listeners.add(listener);

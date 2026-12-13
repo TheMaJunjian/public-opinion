@@ -113,8 +113,8 @@ it('retires a paid preview when the page is parked even without a new edit, and 
 });
 
 it('holds a single submission across two visits and does not revive its text after success', async () => {
-  let finish!: () => void;
-  api.withDiscussionBatch.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+  let finish!: (id: string) => void;
+  api.withDiscussionBatch.mockReturnValueOnce(new Promise<string>(resolve => { finish = resolve; }));
   mount();
   await prepareReply();
   click('确认发布 · 20 点');
@@ -123,8 +123,11 @@ it('holds a single submission across two visits and does not revive its text aft
   await screen.findByRole('heading', { name: '原文 one' });
   expect(screen.queryByRole('button', { name: '预览回复' })).toBeNull();
   expect(screen.getByText(/正在发布/)).toBeVisible();
-  await act(async () => finish());
+  const reads = api.getDiscussion.mock.calls.length;
+  await act(async () => finish('one'));
   await screen.findByRole('button', { name: '回复' });
+  expect(screen.getByText(/已公开发布.*共占用 20 点/)).toBeVisible();
+  expect(api.getDiscussion).toHaveBeenCalledTimes(reads + 1);
   expect(screen.queryByLabelText('正文')).toBeNull();
   click('后退'); await screen.findByRole('heading', { name: '值得继续的讨论' }); click('后退');
   await screen.findByRole('heading', { name: '原文 one' });
@@ -552,4 +555,51 @@ it('can save an unedited minimum vote explicitly while waiting, and keeps a diff
   click('关闭点数提醒');
   expect(screen.queryByText('已设置点数提醒')).toBeNull();
   expect(button('我的草稿 2')).toBeVisible();
+});
+
+it('reports a completed new discussion on the current feed without moving the reader or exposing the draft', async () => {
+  let finish!: (id: string) => void;
+  api.withDiscussionBatch.mockReturnValueOnce(new Promise<string>(resolve => { finish = resolve; }));
+  mount('/discussion?new=1');
+  await screen.findByText('发布需 18 点');
+  enter('给社区增加读书日');
+  click('预览讨论'); click('确认发布 · 18 点');
+  await goHome();
+  await act(async () => finish('new-topic'));
+  expect(screen.getByRole('heading', { name: '值得继续的讨论' })).toBeVisible();
+  expect(screen.getByText(/讨论已发布.*18 点/)).toBeVisible();
+  expect(screen.queryByText('给社区增加读书日')).toBeNull();
+  expect(screen.getByRole('link', { name: '查看已发布的讨论' })).toHaveAttribute('href', '/discussion?msg=new-topic');
+  click('关闭发布提示');
+  expect(screen.queryByText(/讨论已发布/)).toBeNull();
+  expect(api.withDiscussionBatch).toHaveBeenCalledTimes(1);
+});
+
+it('keeps an unconfirmed draft after leaving and prompts a check before trying again', async () => {
+  let reject!: (error: Error) => void;
+  api.withDiscussionBatch.mockReturnValueOnce(new Promise((_resolve, fail) => { reject = fail; }));
+  mount(); await prepareReply('暂未确认的内容');
+  click('确认发布 · 20 点'); await goHome();
+  fireEvent.click(await screen.findByRole('link', { name: '原文 two' }));
+  await screen.findByRole('heading', { name: '原文 two' });
+  await act(async () => reject(new Error('网络中断')));
+  expect(screen.getByText(/上次发布结果未确认/)).toBeVisible();
+  expect(screen.queryByText('暂未确认的内容')).toBeNull();
+  fireEvent.click(screen.getByRole('link', { name: '核对原讨论' }));
+  expect(await screen.findByLabelText('正文')).toHaveValue('暂未确认的内容');
+  expect(screen.queryByText(/确认发布/)).toBeNull();
+  expect(api.withDiscussionBatch).toHaveBeenCalledTimes(1);
+});
+
+it('does not deliver a delayed payment receipt to a different account', async () => {
+  let finish!: (id: string) => void;
+  api.withDiscussionBatch.mockReturnValueOnce(new Promise<string>(resolve => { finish = resolve; }));
+  mount(); await prepareReply('我的原回复'); click('确认发布 · 20 点');
+  cleanup();
+  auth.user = { id: 'other', username: '另一位读者' };
+  mount('/'); await screen.findByRole('link', { name: '原文 one' });
+  await act(async () => finish('one'));
+  expect(screen.queryByText(/已公开发布|我的原回复/)).toBeNull();
+  expect(screen.queryByRole('button', { name: '关闭发布提示' })).toBeNull();
+  expect(api.withDiscussionBatch).toHaveBeenCalledTimes(1);
 });

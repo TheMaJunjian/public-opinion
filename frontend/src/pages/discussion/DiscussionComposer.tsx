@@ -9,7 +9,7 @@ import { discussionSignInPath } from '../../utils/discussionRoutes';
 import { actionNames, isVote, publicText, publishDraft, reasonCost, type Draft } from './participation';
 import { ParticipationOptions, ReasonChoice, VotePreview } from './ParticipationOptions';
 import { useResumePanel } from './useResumePanel';
-import { draftKey, readDraft, restoreDraft, startReminder, stopReminder, storeDraft, useDraftReminder, useDraftSubmission } from './draftStorage';
+import { draftKey, readDraft, reportLateResult, restoreDraft, startReminder, stopReminder, storeDraft, useDraftReminder, useDraftSubmission } from './draftStorage';
 
 const initial = (action: Participation): Draft => ({ action, content: '', points: '1' });
 const recapHeadings = ['【已有共识】', '【仍有分歧】', '【下一步】'];
@@ -158,14 +158,16 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
         storeDraft(key, null);
         if (keepReason) storeDraft(key, next);
       } catch { stored = false; }
-      if (!active.current) return;
-      setStorageError(!stored); setDraft(next); setOpen(!target || keepReason && !stored); setPreview(false); setPreviousQuote(undefined);
       const notice = action === 'recap' ? '发起人小结已发布。' : action === 'start' ?
         `讨论已发布，本次共占用 ${cost.total} 点。可以复制链接邀请他人参与。` :
         `已公开发布。本次${label}${vote ? ` ${cost.wager} 点` : ''}，共占用 ${cost.total} 点。`;
-      onSent(id, notice + (keepReason ? '理由未发布，可在「回复」中继续编辑，另行发布时计费。' : ''));
+      const receipt = notice + (keepReason ? '理由未发布。' : '') + (!stored ? '草稿未能更新，请勿重复发布。' :
+        keepReason ? '可在「回复」中继续编辑，另行发布时计费。' : '');
+      if (!active.current) return reportLateResult({ owner: user.id, id, receipt });
+      setStorageError(!stored); setDraft(next); setOpen(!target || keepReason && !stored); setPreview(false); setPreviousQuote(undefined);
+      onSent(id, receipt);
     } catch (error) {
-      if (!active.current) return;
+      if (!active.current) return reportLateResult({ owner: user.id, id: target?.id });
       const code = (error as { code?: string }).code;
       if (code === 'RULES_CHANGED') {
         quote.reload(); setPreview(false);

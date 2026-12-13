@@ -78,7 +78,7 @@
 .reader-byline strong { color: var(--text-primary); font-size: 14px; }
 .reader-byline time { margin-left: auto; font-size: 12px; }
 .discussion-original { padding-bottom: 12px; }
-.discussion-original h1 { margin: 18px 0 12px; }
+.discussion-original h1 { margin: 18px 0 12px; text-wrap: balance; }
 .discussion-body { white-space: pre-wrap; font-size: 17px; line-height: 1.94; }
 .reader-original-links { padding-top: 8px; margin-top: 22px; border-top: var(--rule); color: var(--text-secondary); font-size: 13px; }
 .reader-share input { display: block; width: 100%; padding: 4px; color: inherit; background: var(--soft); }
@@ -141,18 +141,21 @@
 .reader button.reader-more { width: 100%; margin-top: 12px; }
 .reader-empty { padding: 16px 0; font-size: 15px; }
 .reader-scope { margin-top: 14px; }
+.reader-trial { margin: 16px 0 24px; }
 @media (max-width: 840px) {
   .discussion-page { padding: 4px 14px 44px; max-width: 700px; }
   .discussion-grid { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
   .discussion-aside { position: static; }
   .reader-card { border-radius: 12px; }
   .reader-navigation { margin: 0 2px 5px; }
-  .participation-panel { padding-top: 12px; }
-  .participation-panel h2 { margin: 14px 0 8px; }
-  .participation-measure { margin: 10px 0 14px; }
-  .discussion-original h1 { margin: 14px 0 0; }
-  .discussion-body { margin-top: 12px; font-size: 16px; }
-  .reader-original-links { margin-top: 14px; }
+  .participation-panel { padding-block: 10px 14px; }
+  .participation-panel h2 { margin: 12px 0 8px; }
+  .participation-measure { margin: 8px 0 10px; }
+  .participation-people { padding: 2px 0; margin: 12px 0; }
+  .participation-panel p + p { margin-top: 2px; }
+  .discussion-original h1 { margin: 12px 0 0; }
+  .discussion-body { margin-top: 10px; font-size: 16px; line-height: 1.8; }
+  .reader-original-links { margin-top: 12px; padding-top: 4px; }
   .reader-actions { gap: 7px; }
   .reader-actions button { flex-grow: 1; padding: 6px 10px; }
   .reader-filters { gap: 14px; font-size: 13px; }

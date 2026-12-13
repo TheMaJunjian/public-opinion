@@ -1,10 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { DEFAULT_RULES, type DiscussionPage as Page, type FeedItem } from '@gonglun/core';
+import { DEFAULT_RULES, type DiscussionLink, type DiscussionPage as Page, type FeedItem } from '@gonglun/core';
 import DiscussionPage from '../pages/DiscussionPage';
 import FeedPage from '../pages/FeedPage';
 import { publishReaderPoints } from '../components/readerPoints';
+import { discussionSignInPath } from '../utils/discussionRoutes';
 
 const { api, auth } = vi.hoisted(() => ({
   api: { getDiscussion: vi.fn(), getPublicFeed: vi.fn(), getFeed: vi.fn(), createMessage: vi.fn(), createRelation: vi.fn(),
@@ -57,6 +58,59 @@ it('groups visible first-party links across pages, with a direct link for each r
   expect(screen.queryByText('减少此讨论')).toBeNull();
 });
 
+it('pairs only explicit opposing reasons on the original and identifies votes on a reply', async () => {
+  const root = preview('root');
+  const response = (id: string, relation: DiscussionLink, message = root): FeedItem =>
+    ({ ...preview(id), inReplyTo: { message, relation } });
+  const neutral = response('ordinary', 'reply');
+  api.getPublicFeed.mockResolvedValueOnce({ mode: 'latest', items: [
+    neutral, response('nested', 'disagree', neutral), response('yes', 'agree'), response('no', 'disagree'), root,
+  ], nextCursor: null });
+  mount('/');
+  const card = within(await screen.findByRole('article'));
+  const links = card.getAllByRole('link', { name: /正文/ }).filter(link => !link.closest('details:not([open])'));
+  expect(links.map(link => link.textContent)).toEqual(['正文 root', '正文 yes', '正文 no']);
+  expect(card.getByText('正文 nested')).not.toBeVisible();
+  fireEvent.click(card.getByText('再看 2 条回应'));
+  expect(card.getByText('正文 nested')).toBeVisible();
+  expect(card.getByText('针对 甲 的回应')).toHaveAttribute('href', '/discussion?msg=ordinary');
+  expect(card.getByText('正文 nested')).toHaveAttribute('href', '/discussion?msg=nested');
+});
+
+it('lets a guest rehearse both sides and reset the example without reading or writing a real discussion', async () => {
+  api.getPublicFeed.mockResolvedValueOnce({ mode: 'latest', items: [], nextCursor: null });
+  mount('/');
+  fireEvent.click(await screen.findByRole('link', { name: '体验一次表态' }));
+  expect(screen.getByText('反对方领先 5 点 · 尚未结算')).toBeVisible();
+  fireEvent.click(button('支持 6 点'));
+  expect(screen.getByText('支持方领先 1 点 · 尚未结算')).toBeVisible();
+  expect(screen.getByText('查看 5 位参与者的投入')).toBeInTheDocument();
+  fireEvent.click(button('反对 6 点'));
+  expect(screen.getByText('反对方领先 11 点 · 尚未结算')).toBeVisible();
+  fireEvent.click(button('重置'));
+  expect(screen.getByText('查看 4 位参与者的投入')).toBeInTheDocument();
+  expect(screen.getByText('反对方领先 5 点 · 尚未结算')).toBeVisible();
+  expect(api.getDiscussion).not.toHaveBeenCalled();
+  expect(api.getCurrentRules).not.toHaveBeenCalled();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+  expect(api.createMessage).not.toHaveBeenCalled();
+  expect(api.createRelation).not.toHaveBeenCalled();
+});
+
+it('keeps ordinary replies readable when the last filterable response disappears', async () => {
+  const reply = { ...preview('reply'), relationId: 'link-reply', relation: 'reply' };
+  const recap = { ...preview('recap'), relationId: 'link-recap', relation: 'recap' };
+  api.getDiscussion.mockResolvedValueOnce({ ...page(), responses: [recap, reply] })
+    .mockResolvedValueOnce({ ...page(), responses: [reply] });
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: '发起人小结' }));
+  expect(screen.getByText('正文 recap')).toBeVisible();
+  expect(screen.queryByText('正文 reply')).toBeNull();
+  fireEvent.click(button('刷新讨论'));
+  expect(await screen.findByText('正文 reply')).toBeVisible();
+  expect(screen.queryByRole('button', { name: '发起人小结' })).toBeNull();
+});
+
 it('separates people, weights and value, and only reports a settled result when the ledger does', async () => {
   mount();
   expect(await screen.findByText('反对方领先 5 点 · 尚未结算')).toBeVisible();
@@ -99,6 +153,31 @@ it('does not publish on login, balance changes or preview, and submits pinned te
   fireEvent.click(button('回复'));
   expect(screen.queryByText(/已公开发布/)).toBeNull();
   expect(screen.getByLabelText('正文')).toHaveValue('');
+  await screen.findByText('发布需 20 点');
+});
+
+it.each([true, false])('asks before replacing an account draft after sign-in (use visitor=%s)', async visitor => {
+  auth.user = owner;
+  mount('/discussion?new=1');
+  await screen.findByText('发布需 18 点');
+  fireEvent.change(screen.getByLabelText('正文'), { target: { value: '账号的草稿' } });
+  cleanup(); auth.user = null;
+  mount('/discussion?new=1');
+  await screen.findByText('发布需 18 点');
+  fireEvent.change(screen.getByLabelText('正文'), { target: { value: '访客刚写的草稿' } });
+  cleanup(); auth.user = owner;
+  mount(discussionSignInPath({ pathname: '/discussion', search: '?new=1' }));
+  await screen.findByText('发布需 18 点');
+  expect(button('预览讨论')).toBeDisabled();
+  expect(screen.getByLabelText('正文')).toBeDisabled();
+  fireEvent.click(button(visitor ? '使用刚才的访客草稿' : '保留账号草稿'));
+  expect(screen.getByLabelText('正文')).toHaveValue(visitor ? '访客刚写的草稿' : '账号的草稿');
+  expect(button('预览讨论')).toBeEnabled();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+  cleanup(); auth.user = { id: 'other', username: '乙' };
+  mount('/discussion?new=1&resume=1');
+  await screen.findByText('发布需 18 点');
+  expect(screen.getByLabelText('正文')).toHaveValue('');
 });
 
 it('can take a position without text and prices the optional reason independently', async () => {
@@ -129,9 +208,13 @@ it('keeps drafts through rejection and requires a new preview after a rule or re
   fireEvent.click(button('预览回复'));
   const newer = page(); newer.message.revision = 2;
   api.getDiscussion.mockResolvedValueOnce(newer);
-  fireEvent.click(button('刷新讨论'));
+  api.withDiscussionBatch.mockRejectedValueOnce(Object.assign(new Error('原文已更新'), { code: 'DISCUSSION_CHANGED' }));
+  fireEvent.click(button('确认发布 · 22 点'));
+  await screen.findByText(/请核对新版原文/);
   expect(await screen.findByLabelText('正文')).toHaveValue('保留我');
   expect(screen.queryByText('确认发布 · 22 点')).toBeNull();
+  await screen.findByText('发布需 22 点');
+  expect(api.createMessage).not.toHaveBeenCalled();
 });
 
 it('appends replies, opens individual threads and clears stale content when visibility changes', async () => {

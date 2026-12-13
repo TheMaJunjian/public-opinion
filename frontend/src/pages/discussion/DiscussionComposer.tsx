@@ -4,6 +4,7 @@ import { participationCost, type FeedPreview, type Participation } from '@gonglu
 import { useAuth } from '../../context/AuthContext';
 import { useReaderPoints } from '../../components/readerPoints';
 import { api } from '../../api';
+import { discussionSignInPath } from '../../utils/discussionRoutes';
 import { actionNames, isVote, priceRules, publishDraft, waitText, type Draft, type PriceRules } from './participation';
 
 const initial = (action: Participation): Draft => ({ action, content: '', points: '1' });
@@ -18,18 +19,19 @@ function restore(key: string, actions: Participation[]): Draft | null {
   return null;
 }
 
-type Props = { target?: FeedPreview; onSent: (id: string, action: Participation) => void; onStart?: () => void };
+type Props = {
+  target?: FeedPreview; onSent: (id: string, action: Participation) => void;
+  onStart?: () => void; onOriginalChanged?: () => void;
+};
 
-export default function DiscussionComposer({ target, onSent, onStart }: Props) {
+export default function DiscussionComposer({ target, onSent, onStart, onOriginalChanged }: Props) {
   const { user } = useAuth();
   const location = useLocation();
   const balance = useReaderPoints(user?.id);
   const choices: Participation[] = target ? ['reply', 'agree', 'disagree', 'reference'] : ['start'];
   if (target && user?.id === target.author.id) choices.push('recap');
   const key = draftKey(user?.id, target);
-  const params = new URLSearchParams(location.search);
-  const resume = !!user && params.has('resume');
-  params.delete('resume');
+  const resume = !!user && new URLSearchParams(location.search).get('resume') === '1';
   const [ownDraft] = useState(() => restore(key, choices));
   const [visitorDraft] = useState(() => resume ? restore(draftKey(undefined, target), choices) : null);
   const saved = ownDraft ?? visitorDraft;
@@ -55,8 +57,8 @@ export default function DiscussionComposer({ target, onSent, onStart }: Props) {
   const missing = cost && available != null ? Math.max(0, cost.total - available) : null;
   const eta = missing ? waitText(missing, balance?.timer ?? null) : '';
   const ready = !invalid && (!!content.trim() || vote) && content.length <= 50000;
-  const editable = !sending && !preview;
-  const returnTo = location.pathname + '?' + new URLSearchParams([...params, ['resume', '1']]);
+  const editable = !sending && !preview && !draftChoice;
+  const returnTo = discussionSignInPath(location);
 
   useLayoutEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   useEffect(() => {
@@ -95,8 +97,12 @@ export default function DiscussionComposer({ target, onSent, onStart }: Props) {
       if (active.current) onSent(id, action);
     } catch (error) {
       if (!active.current) return;
-      if ((error as { code?: string }).code === 'RULES_CHANGED') {
+      const code = (error as { code?: string }).code;
+      if (code === 'RULES_CHANGED') {
         setRefresh(value => value + 1); setPreview(false);
+      } else if (code === 'DISCUSSION_CHANGED') {
+        setPreview(false);
+        onOriginalChanged?.();
       }
       setFailure(error instanceof Error ? error.message : '发送失败，请重试');
     } finally { lock.current = false; setSending(false); }
@@ -109,7 +115,7 @@ export default function DiscussionComposer({ target, onSent, onStart }: Props) {
           : '只发布文字回应，不会替你投支持或反对。';
   return <section className="discussion-composer" aria-label={target ? '参与讨论' : '起草讨论'}>
     {target && <div className="reader-actions" role="group" aria-label="选择参与方式">
-      {choices.map(choice => <button key={choice} type="button" disabled={sending}
+      {choices.map(choice => <button key={choice} type="button" disabled={sending || draftChoice && open}
         aria-pressed={open && choice === action} onClick={() => choose(choice)} data-action={choice}>{actionNames[choice]}</button>)}
     </div>}
     {open && <div className="reader-form">
@@ -134,7 +140,7 @@ export default function DiscussionComposer({ target, onSent, onStart }: Props) {
           onChange={event => { setDraft({ ...draft, content: event.target.value }); setFailure(''); }}
           placeholder={vote ? '可以只表态，也可以写下理由…' : action === 'start' ? '例如，周五例会是否改为每两周一次？'
             : action === 'reference' ? '来源、时间、原始链接和你的说明…' : action === 'recap' ? '共识、分歧与下一步…' : '写下你的看法…'} />
-        {vote && <label className="reader-amount">{label}投入 <input type="text" inputMode="numeric" value={draft.points}
+        {vote && <label className="reader-amount">{label}投入 <input type="text" inputMode="numeric" disabled={!editable} value={draft.points}
           onChange={event => setDraft({ ...draft, points: event.target.value })} /> 点</label>}
       </>}
       {invalid && <p role="alert">投入须为有效正整数</p>}

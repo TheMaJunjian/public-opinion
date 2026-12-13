@@ -7,6 +7,7 @@ import PointsBadge from './PointsBadge';
 import NotificationBell from './NotificationBell';
 import AboutLink from './AboutLink';
 import { useInterfaceZoom } from '../context/InterfaceZoomContext';
+import { discussionSignInPath } from '../utils/discussionRoutes';
 import { cloudViewerProvider, useCloudViewer, requestCloudMeetingLogout, tabCloudMeetingId } from '../utils/cloudMeetingAccount';
 const ReviewQueueModal = lazy(() => import('./ReviewQueueModal'));
 
@@ -27,7 +28,7 @@ export default function Navbar({ onOpenViewer, onOpenTutorial, onOpenWelfare, on
   const reading = location.pathname === '/' || location.pathname === '/discussion';
   const cloudSource = useCloudViewer(location.state);
   const cloudViewer = location.pathname === '/viewer' && cloudSource;
-  const authState = { returnTo: location.pathname === '/' && new URLSearchParams(location.search).has('msg') ? `/messages${location.search}` : `${location.pathname}${location.search}` };
+  const authState = { returnTo: discussionSignInPath(location) };
   const navRef = useRef<HTMLElement>(null);
   const moreRef = useRef<HTMLDetailsElement>(null);
   useEffect(() => {

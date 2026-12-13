@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { discussionDate, discussionLinks, discussionPath, graphPath } from '../utils/discussionRoutes';
 import DiscussionComposer from './discussion/DiscussionComposer';
 import ParticipationPanel from './discussion/ParticipationPanel';
+import ExampleDiscussion from './discussion/ExampleDiscussion';
 import { useDiscussion } from './discussion/useDiscussion';
 import '../theme/reader.css';
 
@@ -65,7 +66,9 @@ function Topic({ id }: { id: string }) {
   const hasTitle = first.length <= 85 && message?.kind !== '代码';
   const body = hasTitle ? content.slice(first.length).trim() : content;
   const responses = page?.responses ?? [];
-  const visible = responses.filter(row => filter === 'all' || (filter === 'recaps' ? row.relation === 'recap'
+  const hasFilters = responses.some(row => row.relation !== 'reply');
+  const activeFilter = hasFilters ? filter : 'all';
+  const visible = responses.filter(row => activeFilter === 'all' || (activeFilter === 'recaps' ? row.relation === 'recap'
     : ['agree', 'disagree', 'reference', 'annotation'].includes(row.relation)));
   return <>
     {error && <div role="alert" className="reader-card reader-alert">
@@ -92,17 +95,18 @@ function Topic({ id }: { id: string }) {
       </article>
       <aside className="discussion-aside"><ParticipationPanel page={page} /></aside>
       <div className="reader-card discussion-body-area">
-        <DiscussionComposer key={message.revision} target={message} onSent={sent} onStart={() => setNotice('')} />
+        <DiscussionComposer key={message.revision} target={message} onSent={sent} onStart={() => setNotice('')}
+          onOriginalChanged={() => { setNotice('原文已更新。请核对新版原文和草稿后重新预览。'); void load(); }} />
         {notice && <p role="status" className="reader-success">{notice}</p>}
         <section aria-label="回应" aria-busy={loading}>
           <div className="reader-row discussion-replies-heading"><h2>回应{responses.length > 0 && <span> {responses.length}{page.nextCursor && '+'}</span>}</h2>
             <button type="button" className="reader-quiet" disabled={loading} onClick={() => void load()}>{loading ? '更新中…' : '刷新讨论'}</button>
           </div>
-          {responses.some(row => row.relation !== 'reply') && <div className="reader-filters" role="group" aria-label="筛选已加载的回应">
+          {hasFilters && <div className="reader-filters" role="group" aria-label="筛选已加载的回应">
             {([['all', '全部'], ['arguments', '理由与引用'], ['recaps', '发起人小结']] as const).map(([key, label]) =>
-              <button key={key} type="button" aria-pressed={key === filter} onClick={() => setFilter(key)}>{label}</button>)}
+              <button key={key} type="button" aria-pressed={key === activeFilter} onClick={() => setFilter(key)}>{label}</button>)}
           </div>}
-          {!visible.length && <p className="reader-note reader-empty">{filter !== 'all' ? '当前已加载的回应中没有这一类内容。' :
+          {!visible.length && <p className="reader-note reader-empty">{activeFilter !== 'all' ? '当前已加载的回应中没有这一类内容。' :
             page.nextCursor ? '本页没有可展示的回应，可继续加载。' : '还没有直接回应。你可以写下第一条理由。'}</p>}
           {visible.map(row => <Response key={row.relationId} row={row} />)}
           {page.nextCursor && <button className="reader-more" type="button" disabled={loading} onClick={() => void load(true)}>加载更多回应</button>}
@@ -129,6 +133,7 @@ export default function DiscussionPage() {
       {id && <Link to="/discussion?new=1" state={{ fromDiscussion: true }}>＋ 发起讨论</Link>}
     </nav>
     {loading ? <p role="status">正在确认会话…</p> : id ? <Topic key={id} id={id} />
+      : params.get('example') === '1' ? <ExampleDiscussion />
       : params.get('new') === '1' ? <div className="reader-card discussion-new">
         <h1>发起讨论</h1>
         <p className="reader-note">在这里公开提出问题或建议，参与者可以逐条回应、引用和表态。</p>

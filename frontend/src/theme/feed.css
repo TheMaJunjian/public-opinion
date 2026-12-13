@@ -28,10 +28,16 @@
 .feed-live-notice { position: sticky; top: 8px; z-index: 2; background: var(--surface-card); }
 .feed-meta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; color: var(--text-secondary); font-size: 12px; margin-bottom: 9px; }
 .feed-meta span:first-child { border: 1px solid var(--border-default); border-radius: 4px; padding: 1px 5px; }
+.feed-update[data-kind='agree'] .feed-meta span:first-child { color: var(--positive); }
+.feed-update[data-kind='disagree'] .feed-meta span:first-child { color: var(--negative); }
+.feed-meta > a { text-decoration: underline; text-underline-offset: 3px; }
 .feed-meta time { margin-left: auto; }
 .feed-content { display: block; font-size: 18px; font-weight: 550; line-height: 1.85; color: var(--text-primary); overflow-wrap: anywhere; white-space: pre-wrap; }
 .feed-content:hover { text-decoration: underline; text-underline-offset: 4px; }
 .feed-correction { color: var(--text-secondary); font-size: 12px; margin: 8px 0 0; }
+.feed-participation { display: flex; gap: 6px 18px; flex-wrap: wrap; align-items: center; margin-top: 12px; font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.feed-participation > span { display: inline-flex; align-items: center; }
+.feed-participation > span:not(:last-child)::before { content: ''; display: inline-block; background: currentColor; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; }
 .feed-updates { margin-top: 18px; border-left: 2px solid var(--border-default); padding-left: 16px; }
 .feed-updates > p { font-size: 12px; color: var(--text-secondary); margin: 0 0 12px; }
 .feed-update + .feed-update { margin-top: 16px; }
@@ -39,7 +45,7 @@
 .feed-updates details { font-size: 13px; padding-top: 8px; color: var(--text-secondary); }
 .feed-updates summary { padding: 8px 0; }
 .feed-card footer a:first-child { font-weight: 600; margin-right: auto; }
-.feed-card footer a { min-height: 42px; display: inline-flex; align-items: center; }
+.feed-card footer a { min-height: 42px; display: inline-flex; align-items: center; gap: 5px; }
 .feed-card footer { margin-top: 20px; border-top: 1px solid var(--border-default); padding-top: 6px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .feed-card footer a { font-size: 13px; color: var(--text-primary); }
 .feed-notice, .feed-error { background: var(--surface-card); border: 1px solid var(--border-default); border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; font-size: 13px; }

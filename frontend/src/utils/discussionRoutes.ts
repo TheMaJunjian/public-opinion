@@ -3,6 +3,15 @@ import type { DiscussionLink } from '@gonglun/core';
 export const discussionPath = (id: string) => `/discussion?msg=${encodeURIComponent(id)}`;
 export const graphPath = (id: string) => `/messages?msg=${encodeURIComponent(id)}&locate=1`;
 
+/** Only an in-tab sign-in carries the visitor draft. Shared links stay canonical. */
+export function discussionSignInPath({ pathname, search }: { pathname: string; search: string }) {
+  const params = new URLSearchParams(search);
+  if (pathname === '/' && params.has('msg')) return '/messages' + search;
+  if (pathname !== '/discussion' || !params.has('msg') && params.get('new') !== '1') return pathname + search;
+  params.set('resume', '1');
+  return pathname + '?' + params.toString();
+}
+
 // Only a plain shared message has a reader equivalent. Settlement, review,
 // sender, category and other specialized destinations keep their own entry.
 export function sharedMessageId({ pathname, search }: { pathname: string; search: string }) {

@@ -21,11 +21,12 @@ import {balanceChange,lockedChangeLabel,pointsReasonLabel,settlementResultLabel,
  */
 export default function PointsBadge() {
   const { user } = useAuth();
-  const usage = useUsagePoints(user?.id);
+  const owner = user?.id;
+  const usage = useUsagePoints(owner);
   const navigate = useNavigate();
   const location = useLocation();
   const [account, setAccount] = useState<{ owner: string; balance: PointsBalance } | null>(null);
-  const balance = account?.owner === user?.id ? account?.balance : null;
+  const balance = account?.owner === owner ? account?.balance : null;
   const requestNumber = useRef(0);
   const [error, setError] = useState(false);
   const [open, setOpen] = useState(false);
@@ -40,17 +41,17 @@ export default function PointsBadge() {
   useEffect(()=>{setDetailTx(null);},[user?.id]);
 
   const fetchBalance = useCallback(async () => {
-    if (!user) return;
+    if (!owner) return;
     const request = ++requestNumber.current;
     try {
       const data = await api.getPointsBalance();
       if (request !== requestNumber.current) return;
-      setAccount({ owner: user.id, balance: data });
+      setAccount({ owner, balance: data });
       setError(false);
     } catch {
       if (request === requestNumber.current) setError(true);
     }
-  }, [user]);
+  }, [owner]);
 
   const seconds = usage.remainingMs == null ? null : Math.ceil(usage.remainingMs / 1000);
   useEffect(() => {
@@ -59,9 +60,9 @@ export default function PointsBadge() {
       waitSeconds: progress.waitSeconds, remainingMs: seconds * 1000,
       refreshInMs: Math.max(0, progress.refreshInMs - progress.remainingMs + seconds * 1000),
     } : null;
-    if (user) publishReaderPoints({ owner: user.id, available: error ? null : balance?.points.available ?? null, failed: error, timer });
-  }, [user, balance, error, usage.progress, usage.error, seconds]);
-  useEffect(() => () => publishReaderPoints(null), [user?.id]);
+    if (owner) publishReaderPoints({ owner, available: error ? null : balance?.points.available ?? null, failed: error, timer });
+  }, [owner, balance, error, usage.progress, usage.error, seconds]);
+  useEffect(() => () => { requestNumber.current++; publishReaderPoints(null); }, [owner]);
 
   // Initial fetch
   useEffect(() => {

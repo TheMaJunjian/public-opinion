@@ -29,6 +29,14 @@ function discussionCards(items: FeedItem[]) {
     if (root.id !== item.id) group.replies.push(item);
     grouped.set(root.id, group);
   }
+  for (const group of grouped.values()) {
+    // Contrast two reasons only if both were explicitly attached to this exact
+    // subject. A vote on a nested reply is not a vote on its parent.
+    const direct = (relation: 'agree' | 'disagree') => group.replies.find(reply =>
+      reply.inReplyTo?.message.id === group.message.id && reply.inReplyTo.relation === relation);
+    const pro = direct('agree'), con = direct('disagree');
+    if (pro && con) group.replies = [pro, con, ...group.replies.filter(reply => reply !== pro && reply !== con)];
+  }
   return [...grouped.values()];
 }
 const shortDate = new Intl.DateTimeFormat('zh-CN', { month:'short', day:'numeric' });
@@ -37,12 +45,25 @@ const date = (value: string) => {
   return Number.isNaN(parsed.valueOf()) ? '' : shortDate.format(parsed);
 };
 
-const Preview = memo(function Preview({ item, update = false, label }: { item: FeedPreview; update?: boolean; label?: string }) {
+const Preview = memo(function Preview({ item, update = false, parent, root }: {
+  item: FeedPreview; update?: boolean; parent?: FeedItem['inReplyTo']; root?: string;
+}) {
   // Final server-side moderation can redact content between candidate selection and delivery.
   if (!item.excerpt) return null;
-  return <div className={update ? 'feed-update' : 'feed-preview'}>
-    <div className="feed-meta"><span>{label ?? item.kind}</span><span>{item.author?.username}</span><time dateTime={item.createdAt}>{date(item.createdAt)}</time></div>
+  return <div className={update ? 'feed-update' : 'feed-preview'} data-kind={parent?.relation}>
+    <div className="feed-meta">
+      <span>{parent ? discussionLinks[parent.relation] : item.kind}</span>
+      <span>{item.author?.username}</span>
+      {parent && parent.message.id !== root && <Link to={discussionPath(parent.message.id)} state={{ fromFeed: true }}>
+        针对 {parent.message.author.username} 的回应</Link>}
+      <time dateTime={item.createdAt}>{date(item.createdAt)}</time>
+    </div>
     <Link className="feed-content" to={discussionPath(item.id)} state={{ fromFeed: true }}>{item.excerpt}</Link>
+    {!update && item.stance && <div className="feed-participation" aria-label="原文立场">
+      <span className="reader-pro">支持 {item.stance.pro.people} 人 · {item.stance.pro.points} 点</span>
+      <span className="reader-con">反对 {item.stance.con.people} 人 · {item.stance.con.points} 点</span>
+      <span>{item.stance.status === 'settled' ? '本轮已结算' : item.stance.status === 'frozen' ? '本轮已冻结' : '尚未结算'}</span>
+    </div>}
     {item.hasCorrections && <p className="feed-correction">原文摘要 · 此消息有更正记录，进入讨论查看版本</p>}
   </div>;
 });
@@ -199,9 +220,19 @@ export default function FeedPage({ guest = false }: { guest?: boolean }) {
     }
   }, [items]);
   const liveLoad = useRef(() => {});
+  const changedWhileAway = useRef(false);
   liveLoad.current = () => { if (!loading && !saving && !pointerDown.current && root.current?.isConnected && document.visibilityState !== 'hidden') void load(undefined, true); };
+  useLayoutEffect(() => {
+    if (!changedWhileAway.current) return;
+    changedWhileAway.current = false;
+    queueMicrotask(() => liveLoad.current());
+  }, []);
   useEffect(() => {
     const update = () => liveLoad.current();
+    const committed = () => {
+      if (!root.current?.isConnected) changedWhileAway.current = true;
+      else update();
+    };
     let timer: number;
     const schedule = () => {
       window.clearTimeout(timer);
@@ -216,6 +247,7 @@ export default function FeedPage({ guest = false }: { guest?: boolean }) {
     const release = () => { pointerDown.current = false; };
     window.addEventListener('focus', update);
     window.addEventListener('gonglun:reload', update);
+    window.addEventListener('gonglun:committed', committed);
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('pointerup', release);
     window.addEventListener('pointercancel', release);
@@ -224,6 +256,7 @@ export default function FeedPage({ guest = false }: { guest?: boolean }) {
       window.clearTimeout(timer);
       window.removeEventListener('focus', update);
       window.removeEventListener('gonglun:reload', update);
+      window.removeEventListener('gonglun:committed', committed);
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('pointerup', release);
       window.removeEventListener('pointercancel', release);
@@ -255,8 +288,8 @@ export default function FeedPage({ guest = false }: { guest?: boolean }) {
   }
 
   const cards = discussionCards(items);
-  const renderReply = (reply: FeedItem) => <Preview key={reply.id} item={reply} update
-    label={reply.inReplyTo && discussionLinks[reply.inReplyTo.relation]} />;
+  const renderReply = (root: string) => (reply: FeedItem) =>
+    <Preview key={reply.id} item={reply} update parent={reply.inReplyTo} root={root} />;
   return <section ref={root} className="feed-page reader" aria-label="讨论首页" onPointerDown={() => { pointerDown.current = true; }}>
     <header className="feed-header">
       <div>
@@ -270,8 +303,9 @@ export default function FeedPage({ guest = false }: { guest?: boolean }) {
       </div>
     </header>
     {guest && <div className="feed-guest-options">
+      <Link to="/discussion?example=1" state={{ fromFeed: true }}>体验一次表态</Link>
       <button type="button" onClick={() => window.dispatchEvent(new Event('open-export-viewer'))}>打开讨论或文件</button>
-      <Link to="/login">登录公论</Link><Link to="/register">注册账号</Link>
+      <Link to="/login">登录公论</Link>
     </div>}
     <div className="feed-navigation">
       {guest ? <h2>最新公开讨论</h2> : <nav className="feed-tabs" aria-label="内容范围">{tabs.map(tab => <Link key={tab.mode}
@@ -297,8 +331,8 @@ export default function FeedPage({ guest = false }: { guest?: boolean }) {
         {!!movements[lead.id] && <span className="feed-rank-change" aria-label={`较上次${movements[lead.id]! > 0 ? '上升' : '下降'} ${Math.abs(movements[lead.id]!)} 位`}>{movements[lead.id]! > 0 ? '↑' : '↓'} {Math.abs(movements[lead.id]!)}</span>}</div>}
       <Preview item={item} />
       {replies.length > 0 && <div className="feed-updates">
-        {replies.slice(0, 2).map(renderReply)}
-        {replies.length > 2 && <details><summary>再看 {replies.length - 2} 条回应</summary>{replies.slice(2).map(renderReply)}</details>}
+        {replies.slice(0, 2).map(renderReply(item.id))}
+        {replies.length > 2 && <details><summary>再看 {replies.length - 2} 条回应</summary>{replies.slice(2).map(renderReply(item.id))}</details>}
       </div>}
       {!!lead.updates?.length && <div className="feed-updates"><p>相关进展</p>{lead.updates.map(update => <Preview key={update.id} item={update} update />)}</div>}
       <footer><Link to={discussionPath(item.id)} state={{ fromFeed: true }}>进入讨论 <span aria-hidden="true">→</span></Link>
@@ -309,7 +343,9 @@ export default function FeedPage({ guest = false }: { guest?: boolean }) {
       {!items.length && <div className="feed-skeleton" aria-hidden="true"><span /><span /><span /></div>}</div>}
     {!loading && !error && !cards.length && <div className="feed-empty"><h2>{mode === 'following' ? '这里会汇集你关注的讨论' : '暂时没有可展示的讨论'}</h2>
       <p>{mode === 'following' ? '在工作台关注消息或分类，下次回来就能从这里继续。' : '可以先写下想讨论的问题，或打开已有的讨论文件。'}</p>
-      {mode !== 'latest' && <Link to="/?feed=latest">发现最新讨论</Link>}<Link to="/discussion?new=1" state={{ fromFeed: true }}>写下第一个问题</Link></div>}
+      {mode !== 'latest' && <Link to="/?feed=latest">发现最新讨论</Link>}
+      {!guest && <Link to="/discussion?example=1" state={{ fromFeed: true }}>查看互动示例</Link>}
+      <Link to="/discussion?new=1" state={{ fromFeed: true }}>写下第一个问题</Link></div>}
     {!loading && !error && cursor && <button type="button" className="feed-more" disabled={updating || saving !== null} onClick={() => void load(cursor)}>加载更多</button>}
     {!loading && !error && items.length > 0 && !cursor && <p className="feed-end">{mode === 'latest' ? '已看到这次浏览的最新内容' : '已看完这批讨论'} · <button type="button" onClick={refresh}>刷新看看</button></p>}
   </section>;

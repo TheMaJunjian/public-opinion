@@ -37,7 +37,7 @@ function outcome(totals: DiscussionBalance, pro: string, con: string) {
   return `${lead} · 尚未结算`;
 }
 
-export default function ParticipationPanel({ page }: { page: DiscussionPage }) {
+export default function ParticipationPanel({ page }: { page: Pick<DiscussionPage, 'stance' | 'value'> }) {
   const [value, setValue] = useState(false);
   const totals = value ? page.value : page.stance;
   const [pro, con] = value ? ['有价值', '低价值'] as const : ['支持', '反对'] as const;
@@ -49,7 +49,7 @@ export default function ParticipationPanel({ page }: { page: DiscussionPage }) {
     </div>
     {!totals ? <div className="participation-empty"><h2>还没有人{value ? '评价讨论价值' : '表态'}</h2>
       <p>写下第一条理由，或先看看大家怎么说。</p></div> : <>
-      <h2>{outcome(totals, pro, con)}</h2>
+      <h2 aria-live="polite">{outcome(totals, pro, con)}</h2>
       {totals.status === 'waiting' && totals.endsAt && <p className="reader-note">预计截止于 {discussionDate(totals.endsAt)}</p>}
       <Measure title="人数" a={totals.pro.people} b={totals.con.people} unit="人" pro={pro} con={con} />
       <Measure title="累计点数" a={totals.pro.points} b={totals.con.points} unit="点" pro={pro} con={con} />
@@ -60,7 +60,7 @@ export default function ParticipationPanel({ page }: { page: DiscussionPage }) {
       </details>
     </>}
     <p className="reader-note">{value ? '这一栏只评价“是否值得讨论”。发言时的价值投入也会计入。' :
-      '按投入点数结算。人数按账号去重，点数按本版原文累计，包含进行中的投入。'}</p>
-    <p className="reader-note">{value ? '讨论价值与立场单独统计。' : '结果反映参与者的判断，事实仍需核实，提议是否执行由参与方决定。'}</p>
+      '按本版累计点数结算，人数按账号去重。'}</p>
+    <p className="reader-note">{value ? '讨论价值与立场单独统计。' : '结果反映参与者的判断，事实仍需核实。'}</p>
   </section>;
 }

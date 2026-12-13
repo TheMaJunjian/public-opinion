@@ -20,6 +20,9 @@ await build({root:resolve('frontend'),configFile:resolve('frontend/vite.config.t
     const feed=chunks.find(chunk=>Object.keys(chunk.modules).some(id=>id.endsWith('/pages/FeedPage.tsx')));
     assert.ok(feed,'Discovery route chunk is missing');
     const feedFiles=closure(feed.fileName);
+    const reader=chunks.find(chunk=>Object.keys(chunk.modules).some(id=>id.endsWith('/pages/DiscussionPage.tsx')));
+    assert.ok(reader,'Discussion reader route chunk is missing');
+    const readerFiles=closure(reader.fileName);
     const entry=chunks.find(chunk=>Object.keys(chunk.modules).some(id=>id.endsWith('/src/main.tsx')));
     const home=chunks.find(chunk=>Object.keys(chunk.modules).some(id=>id.endsWith('/pages/HomePage.tsx')));
     assert.ok(entry && home,'Application entry or homepage chunk is missing');
@@ -29,6 +32,8 @@ await build({root:resolve('frontend'),configFile:resolve('frontend/vite.config.t
     const graphView=[...new Set([...initial,...(graph ? closure(graph.fileName) : [])])];
     report={createdAt:new Date().toISOString(),node:process.version,route:route.fileName,routeBytes:Buffer.byteLength(route.code),routeGzipBytes:gzipSync(route.code).length,
       feedRouteBytes:Buffer.byteLength(feed.code),feedRouteGzipBytes:gzipSync(feed.code).length,
+      readerRouteGzipBytes:gzipSync(reader.code).length,
+      readerStaticClosureGzipBytes:readerFiles.reduce((n,file)=>n+gzipSync(bundle[file]?.code??'').length,0),
       feedStaticClosureGzipBytes:feedFiles.reduce((n,file)=>n+gzipSync(bundle[file]?.code??'').length,0),
       signedInHomeFiles:signedInHome.size,
       signedInHomeGzipBytes:[...signedInHome].reduce((n,file)=>n+gzipSync(bundle[file]?.code??'').length,0),
@@ -45,15 +50,20 @@ await build({root:resolve('frontend'),configFile:resolve('frontend/vite.config.t
       for(const optional of ['GraphView.tsx','LeaderboardModal.tsx','CorrectionComparisonPopup.tsx'])
         assert.ok(!eagerModules.some(path=>path.endsWith('/'+optional)),`${optional} is loaded eagerly`);
       const feedModules=[...signedInHome].flatMap(file=>Object.keys(bundle[file]?.modules??{}));
+      const readerModules=readerFiles.flatMap(file=>Object.keys(bundle[file]?.modules??{}));
       for(const heavy of ['MessageWorkbenchPage.tsx','catalogClient.ts','catalogEngine.ts','GraphView.tsx','useWorkbenchData.ts',
         'gitRepositoryPoints.ts','gitLiveClient.ts','gitMeetingRetry.ts','meetingExchange.ts','wpsMeetingTransport.ts',
-        'zhihuArchive.ts','zhihuLocalModel.ts','localDiscussion.ts'])
+        'zhihuArchive.ts','zhihuLocalModel.ts','localDiscussion.ts']) {
         assert.ok(!feedModules.some(path=>path.endsWith('/'+heavy)),`${heavy} is loaded by the discovery homepage`);
+        assert.ok(!readerModules.some(path=>path.endsWith('/'+heavy)),`${heavy} is loaded by the discussion reader`);
+      }
       assert.ok(report.feedRouteGzipBytes<15000,'Discovery route exceeds 15 KB gzipped');
+      assert.ok(report.readerRouteGzipBytes<15000,'Discussion reader route exceeds 15 KB gzipped');
     }
   }}
 }]});
 await mkdir(dirname(output),{recursive:true});await writeFile(output,JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify({routeBytes:report.routeBytes,routeGzipBytes:report.routeGzipBytes,staticClosureBytes:report.staticClosureBytes,staticClosureGzipBytes:report.staticClosureGzipBytes,graphViewBytes:report.graphViewBytes,graphViewGzipBytes:report.graphViewGzipBytes,
   feedRouteGzipBytes:report.feedRouteGzipBytes,feedStaticClosureGzipBytes:report.feedStaticClosureGzipBytes,
+  readerRouteGzipBytes:report.readerRouteGzipBytes,readerStaticClosureGzipBytes:report.readerStaticClosureGzipBytes,
   signedInHomeFiles:report.signedInHomeFiles,signedInHomeGzipBytes:report.signedInHomeGzipBytes}));

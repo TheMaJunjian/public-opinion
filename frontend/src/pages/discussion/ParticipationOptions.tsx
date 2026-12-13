@@ -20,11 +20,12 @@ interface Options {
   active?: Participation;
   prices?: PriceRules;
   owner?: string;
+  showHint: boolean;
   disabled: boolean;
   choose: (choice: Participation) => void;
 }
 
-export function ParticipationOptions({ choices, active, prices, owner, disabled, choose }: Options) {
+export function ParticipationOptions({ choices, active, prices, owner, showHint, disabled, choose }: Options) {
   const id = useId();
   return <>
     <div className="reader-actions" role="group" aria-label="选择参与方式">
@@ -35,7 +36,7 @@ export function ParticipationOptions({ choices, active, prices, owner, disabled,
         {prices && <small id={id + choice}>{participationCost(choice, false, 1, prices).total} 点{isVote(choice) && '起'}</small>}
       </button>)}
     </div>
-    {!active && prices && <EntryHint owner={owner} prices={prices} />}
+    {!active && prices && showHint && <EntryHint owner={owner} prices={prices} />}
   </>;
 }
 
@@ -43,7 +44,10 @@ export function VotePreview({ stance, action, points }: {
   stance?: DiscussionBalance | null; action: Participation; points: number;
 }) {
   if (stance?.status === 'frozen') return <p className="reader-note">本轮已冻结，请先核对最新状态。</p>;
-  const before = (action === 'agree' ? stance?.pro : stance?.con)?.points ?? 0;
+  const agree = action === 'agree';
+  const before = (agree ? stance?.pro : stance?.con)?.points ?? 0;
+  const mine = stance?.mine;
   return <p className="reader-note">按当前页面估算，{actionNames[action]} {before} → {before + points} 点。
+    {mine && `你的累计投入将变为支持 ${mine.pro + (agree ? points : 0)} 点、反对 ${mine.con + (agree ? 0 : points)} 点。`}
     {stance?.status === 'settled' ? '这次表态会开启新一轮，结算时会撤回上轮分配并重新计算。' : '实际点数以发布时的记录为准。'}</p>;
 }

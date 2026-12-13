@@ -479,7 +479,10 @@ it('preserves an excluded reason across sign-in, sends only a stance, then resto
   fireEvent.click(button('预览表态'));
   expect(screen.getByText(/支持 10 → 11 点/)).toBeVisible();
   fireEvent.click(button('确认发布 · 2 点'));
+  act(() => budget(0));
   expect(await screen.findByText(/理由未发布/)).toBeVisible();
+  expect(screen.getByText(/本次支持 1 点，共占用 2 点/)).toBeVisible();
+  expect(screen.queryByText(/只表态还差/)).toBeNull();
   expect(api.createMessage).not.toHaveBeenCalled();
   expect(api.createRelation).toHaveBeenCalledExactlyOnceWith('root', {
     relationType: 'AGREE', wager: 1, expectedRuleVersion: 1,
@@ -496,6 +499,27 @@ it('preserves an excluded reason across sign-in, sends only a stance, then resto
   await screen.findByText(/已公开发布/);
   expect(api.createMessage).toHaveBeenCalledExactlyOnceWith('root', expect.objectContaining({ content: reason.trim() }));
   expect(api.createRelation).toHaveBeenLastCalledWith('root', expect.objectContaining({ relationType: 'REPLY' }));
+});
+
+it('clarifies that a repeat or opposite vote adds to the existing stakes and shows the new cumulative amount', async () => {
+  const topic = page();
+  topic.stance!.mine = { pro: 3, con: 1, currentStake: 4 };
+  api.getDiscussion.mockResolvedValue(topic);
+  auth.user = owner; budget(50); mount();
+  fireEvent.click(await screen.findByRole('button', { name: '反对' }));
+  await screen.findByText('发布需 2 点');
+  expect(screen.getByText(/再次表态会追加投入/)).toBeVisible();
+  fireEvent.change(screen.getByRole('textbox', { name: /反对投入/ }), { target: { value: String(Number.MAX_SAFE_INTEGER - 1) } });
+  expect(button('预览表态')).toBeDisabled();
+  fireEvent.change(screen.getByRole('textbox', { name: /反对投入/ }), { target: { value: '2' } });
+  fireEvent.click(button('预览表态'));
+  expect(screen.getByText(/你的累计投入将变为支持 3 点、反对 3 点/)).toBeVisible();
+  expect(screen.getByText(/反对 15 → 17 点/)).toBeVisible();
+  fireEvent.click(button('继续编辑'));
+  fireEvent.click(button('支持'));
+  fireEvent.click(button('预览表态'));
+  expect(screen.getByText(/你的累计投入将变为支持 4 点、反对 1 点/)).toBeVisible();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
 });
 
 it('refreshes a pending quote before publishing a reason and never carries a stale confirmation across policies', async () => {

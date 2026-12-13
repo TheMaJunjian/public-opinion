@@ -24,11 +24,12 @@ function restore(key: string, actions: Participation[]): Draft | null {
 
 type Props = {
   target?: FeedPreview; terms?: DiscussionTerms; stance?: DiscussionBalance | null;
-  onSent: (id: string, action: Participation, keptReason: boolean) => void;
+  hasNotice?: boolean;
+  onSent: (id: string, receipt: string) => void;
   onStart?: () => void; onOriginalChanged?: () => void;
 };
 
-export default function DiscussionComposer({ target, terms, stance, onSent, onStart, onOriginalChanged }: Props) {
+export default function DiscussionComposer({ target, terms, stance, hasNotice, onSent, onStart, onOriginalChanged }: Props) {
   const { user } = useAuth();
   const location = useLocation();
   const choices: Participation[] = target ? ['reply', 'agree', 'disagree', 'reference'] : ['start'];
@@ -57,7 +58,8 @@ export default function DiscussionComposer({ target, terms, stance, onSent, onSt
   const { rules, prices, cost, missing } = quote;
   const alone = vote && prices ? participationCost(action, false, points, prices).total : undefined;
   const extra = vote && prices ? reasonCost(prices) : undefined;
-  const invalid = vote && (!/^[1-9]\d*$/.test(draft.points) || !Number.isSafeInteger(points) || (cost && !Number.isSafeInteger(cost.total)));
+  const prior = (action === 'agree' ? stance?.pro : stance?.con)?.points ?? 0;
+  const invalid = vote && (!/^[1-9]\d*$/.test(draft.points) || !Number.isSafeInteger(points + prior) || (cost && !Number.isSafeInteger(cost.total)));
   const outlineOnly = text.startsWith('【') && text.split('\n').every(line => !line.trim() || recapHeadings.includes(line.trim()));
   const ready = !invalid && !outlineOnly && (!!text || vote) && content.length <= 50000;
   const editable = !sending && !preview && !draftChoice;
@@ -92,7 +94,7 @@ export default function DiscussionComposer({ target, terms, stance, onSent, onSt
     });
   }
   async function send() {
-    if (lock.current || !preview || !user || !rules || !ready || missing !== 0) return;
+    if (lock.current || !preview || !user || !rules || !cost || !ready || missing !== 0) return;
     lock.current = true; setSending(true); setFailure('');
     try {
       const id = await publishDraft(user.id, draft, rules, target);
@@ -106,7 +108,10 @@ export default function DiscussionComposer({ target, terms, stance, onSent, onSt
       } catch { stored = false; }
       if (!active.current) return;
       setStorageError(!stored); setDraft(next); setOpen(!target || keepReason && !stored); setPreview(false);
-      onSent(id, action, keepReason);
+      const notice = action === 'recap' ? '发起人小结已发布。' : action === 'start' ?
+        `讨论已发布，本次共占用 ${cost.total} 点。可以复制链接邀请他人参与。` :
+        `已公开发布。本次${label}${vote ? ` ${cost.wager} 点` : ''}，共占用 ${cost.total} 点。`;
+      onSent(id, notice + (keepReason ? '理由未发布，可在「回复」中继续编辑，另行发布时计费。' : ''));
     } catch (error) {
       if (!active.current) return;
       const code = (error as { code?: string }).code;
@@ -126,7 +131,7 @@ export default function DiscussionComposer({ target, terms, stance, onSent, onSt
         : vote ? `表态计入这篇原文的立场点数。${extra != null && !content.trim() ? `附上理由另需 ${extra} 点。` : ''}`
           : '只发布文字回应，不会替你投支持或反对。';
   return <section className="discussion-composer" aria-label={target ? '参与讨论' : '起草讨论'}>
-    {target && <ParticipationOptions choices={choices} active={open ? action : undefined} prices={prices}
+    {target && <ParticipationOptions choices={choices} active={open ? action : undefined} prices={prices} showHint={!hasNotice}
       owner={user?.id} disabled={sending || draftChoice && open} choose={choose} />}
     {open && <div className="reader-form">
       {draftChoice && visitorDraft && <div className="reader-correction">
@@ -147,6 +152,7 @@ export default function DiscussionComposer({ target, terms, stance, onSent, onSt
         {keepReason && <p className="reader-correction">本次只表态，理由不会发布。以后可作为普通回复另行发布并计费。</p>}
       </div> : <>
         <p className="reader-note">{note}
+          {vote && stance?.mine && '再次表态会追加投入，原有投入不会撤销。'}
           {action === 'recap' && !content && editable && <button type="button" className="reader-quiet reader-insert"
             onClick={insertOutline}>插入小结提纲</button>}
         </p>

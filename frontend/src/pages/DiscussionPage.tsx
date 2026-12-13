@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from 'react';
 import { Link, useHref, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { discussionFilters, type DiscussionFilter, type DiscussionResponse, type FeedPreview, type Participation } from '@gonglun/core';
+import { discussionFilters, type DiscussionFilter, type DiscussionResponse, type FeedPreview } from '@gonglun/core';
 import { useAuth } from '../context/AuthContext';
 import { discussionDate, discussionLinks, discussionPath, graphPath } from '../utils/discussionRoutes';
 import DiscussionComposer from './discussion/DiscussionComposer';
@@ -59,11 +59,11 @@ const filterLabels: Record<DiscussionFilter, string> = {
 function Topic({ id }: { id: string }) {
   const { page, loading, error, load, filter, switching } = useDiscussion(id);
   const { state } = useLocation();
-  const [notice, setNotice] = useState(state?.published ? '讨论已发布，可以复制链接邀请他人参与。' : '');
+  const { user } = useAuth();
+  const [notice, setNotice] = useState(user && state?.publishedBy === user.id && typeof state.published === 'string' ? state.published : '');
   const [localFilter, setLocalFilter] = useState<DiscussionFilter>('all');
-  function sent(_id: string, action: Participation, keptReason: boolean) {
-    setNotice(keptReason ? '已公开发布表态。理由未发布，可在「回复」中继续编辑，另行发布时计费。' :
-      action === 'recap' ? '发起人小结已发布。' : '已公开发布，贡献点变动可在导航栏查看。');
+  function sent(_id: string, receipt: string) {
+    setNotice(receipt);
     setLocalFilter('all');
     void load(false, 'all');
   }
@@ -118,7 +118,7 @@ function Topic({ id }: { id: string }) {
       <aside className="discussion-aside"><ParticipationPanel page={page} /></aside>
       <div className="reader-card discussion-body-area">
         <DiscussionComposer key={message.revision} target={message} terms={page.terms} stance={page.stance}
-          onSent={sent} onStart={() => setNotice('')}
+          hasNotice={!!notice} onSent={sent} onStart={() => setNotice('')}
           onOriginalChanged={() => { setNotice('原文已更新。请核对新版原文和草稿后重新预览。'); void load(); }} />
         {notice && <p role="status" className="reader-success">{notice}</p>}
         <section aria-label="回应" aria-busy={loading}>
@@ -149,8 +149,8 @@ export default function DiscussionPage() {
   const navigate = useNavigate();
   const { state } = useLocation();
   const id = params.get('msg')?.trim();
-  function created(messageId: string) {
-    navigate(discussionPath(messageId), { replace: true, state: { fromFeed: !!state?.fromFeed, published: true } });
+  function created(messageId: string, receipt: string) {
+    navigate(discussionPath(messageId), { replace: true, state: { fromFeed: !!state?.fromFeed, publishedBy: user?.id, published: receipt } });
   }
   return <section className="reader discussion-page" aria-label="讨论详情">
     <nav aria-label="讨论导航" className="reader-row reader-navigation">

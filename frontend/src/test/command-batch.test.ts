@@ -9,6 +9,18 @@ beforeEach(() => { sessionStorage.clear(); localStorage.setItem('user', JSON.str
 const add = (body: object) => queueCommand('/messages', { method: 'POST', body: JSON.stringify(body) });
 
 describe('workbench sends', () => {
+  it('never submits a different pending command or acts on behalf of a changed account in the reader', async () => {
+    const options = { apiBase: '/api', expectedOwner: 'u' };
+    const commit = vi.fn().mockRejectedValueOnce(new Error('no response')).mockResolvedValue({});
+    const first = async () => add({ content: '原稿' });
+    await expect(runCommandBatch(first, commit, undefined, options)).rejects.toMatchObject({ unknownOutcome: true });
+    await expect(runCommandBatch(async () => add({ content: '新稿' }), commit, undefined, options)).rejects.toThrow('不同的发送');
+    await expect(runCommandBatch(first, commit, undefined, { ...options, expectedOwner: 'other' })).rejects.toThrow('账户已切换');
+    expect(commit).toHaveBeenCalledOnce();
+    await runCommandBatch(first, commit, undefined, options);
+    expect(commit.mock.calls[1]).toEqual(commit.mock.calls[0]);
+    expect(sessionStorage.length).toBe(0);
+  });
   it('reviews an independent reason in its own case from the original review discussion',async()=>{
     const reviewContext={messageId:'original',revision:3};
     const prepared=await prepareCommandBatch(async()=>{

@@ -36,7 +36,8 @@ export default function RetainedAppRoutes({ children }: { children: ReactNode })
   const viewKey = location.pathname === '/viewer'
     ? `viewer:${location.state?.viewerInstanceKey ?? location.key}`
     : /^\/messages(\/|$)/.test(location.pathname) ? `online:${location.pathname}`
-      : location.pathname === '/' ? `home:${location.key}` : 'page';
+      : location.pathname === '/' ? `home:${location.key}`
+        : location.pathname === '/discussion' ? `discussion:${location.key}` : 'page';
   if (location.pathname === '/viewer' && isClosedLegacyInlineViewer(location.state, location.state?.viewerInstanceKey ?? location.key)) {
     return <Navigate to="/" replace />;
   }

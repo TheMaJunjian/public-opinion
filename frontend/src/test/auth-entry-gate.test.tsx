@@ -12,7 +12,7 @@ const { auth, login } = vi.hoisted(() => ({
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ ...auth, login, register: vi.fn() }) }));
 
 function Entry({ tutorial = false, welfare = false }: { tutorial?: boolean; welfare?: boolean }) {
-  return <MemoryRouter>
+  return <MemoryRouter initialEntries={['/messages']}>
     <AuthEntryGate><p>访客内容</p></AuthEntryGate>
     <TutorialModal open={tutorial} onClose={() => undefined} />
     <WelfareModal open={welfare} onClose={() => undefined} />
@@ -65,7 +65,7 @@ it('显式登录路由和正常详情嵌套不受自动入口等待规则约束'
 });
 
 it('已隐藏的保留窗口不会阻止自动登录', async () => {
-  render(<MemoryRouter>
+  render(<MemoryRouter initialEntries={['/messages']}>
     <div style={{ display: 'none' }}><div role="dialog" aria-modal="true">已隐藏详情</div></div>
     <AuthEntryGate><p>访客内容</p></AuthEntryGate>
   </MemoryRouter>);

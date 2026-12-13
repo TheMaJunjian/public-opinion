@@ -3,9 +3,42 @@ import request from 'supertest';
 import { afterEach, expect, it } from 'vitest';
 import { PARTICIPATION_AGREEMENT_VERSION, type DiscussionPage, type FeedPage } from '@gonglun/core';
 import { cleanupTestDatabases, createTestApp } from './test-database.js';
-import { executeCommand } from './ui-commands.js';
+import { executeBatch, executeCommand } from './ui-commands.js';
 
 afterEach(cleanupTestDatabases);
+
+it('charges exactly the quoted amount once, and rolls back both messages for old rules or stale original revisions', async () => {
+  const { member, store, read } = await meeting();
+  const alice = await member('alice'), bob = await member('bob');
+  const id = await alice.say('需要确认的提议');
+  const before = await store.account(bob.user.id);
+  const version = (await store.rules()).version;
+  const reply = (revision: number, expectedRuleVersion = version) => {
+    const sourceMessageId = randomUUID();
+    return { requestId: randomUUID(), commands: [
+      { method: 'POST', id: sourceMessageId, path: '/messages', body: { content: '给出理由', recommendation: 1, expectedRuleVersion } },
+      { method: 'POST', id: randomUUID(), path: '/relations', body: { relationType: 'REPLY', sourceMessageId, recommendation: 1,
+        expectedRuleVersion, targetRefs: [{ kind: 'message', messageId: id, reference: { messageId: id, revision, context: { kind: 'MESSAGE' } } }] } },
+    ] };
+  };
+  const old = reply(1, version + 1);
+  await expect(executeBatch(store, bob.user, old)).rejects.toMatchObject({ code: 'RULES_CHANGED' });
+  const stale = reply(1);
+  await store.transaction(async () => {
+    await store.db.prepare(`UPDATE messages SET body=jsonb_set(body::jsonb,'{revision}','2')::text WHERE id=$1`).run(id);
+  });
+  await expect(executeBatch(store, bob.user, stale)).rejects.toMatchObject({ code: 'DISCUSSION_CHANGED' });
+  expect(await store.account(bob.user.id)).toEqual(before);
+  expect(await store.db.prepare('SELECT 1 FROM messages WHERE id=$1').get(stale.commands[0]!.id)).toBeUndefined();
+  await store.transaction(async () => {
+    await store.db.prepare(`UPDATE messages SET body=jsonb_set(body::jsonb,'{revision}','1')::text WHERE id=$1`).run(id);
+  });
+  const valid = reply(1);
+  await executeBatch(store, bob.user, valid);
+  await executeBatch(store, bob.user, valid);
+  expect((await store.account(bob.user.id)).available).toBe(before.available - 20);
+  expect((await read(id)).responses).toHaveLength(1);
+});
 
 async function meeting() {
   const app = await createTestApp({ moderation: true });

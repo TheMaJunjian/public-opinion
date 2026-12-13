@@ -1,0 +1,24 @@
+import type { DiscussionLink } from '@gonglun/core';
+
+export const discussionPath = (id: string) => `/discussion?msg=${encodeURIComponent(id)}`;
+export const graphPath = (id: string) => `/messages?msg=${encodeURIComponent(id)}&locate=1`;
+
+// Only a plain shared message has a reader equivalent. Settlement, review,
+// sender, category and other specialized destinations keep their own entry.
+export function sharedMessageId({ pathname, search }: { pathname: string; search: string }) {
+  if (pathname !== '/' && pathname !== '/messages') return null;
+  const params = new URLSearchParams(search);
+  if ([...params.keys()].some(key => !['msg', 'locate'].includes(key))) return null;
+  return params.get('msg')?.trim() || null;
+}
+
+export const discussionLinks: Record<DiscussionLink, string> = {
+  reply: '回复', reference: '引用', annotation: '批注', agree: '支持理由', disagree: '反对理由', recap: '发起人小结',
+};
+
+export function discussionDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.valueOf())) return '';
+  return date.toLocaleString('zh-CN', { year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}

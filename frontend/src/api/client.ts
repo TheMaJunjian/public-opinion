@@ -110,6 +110,10 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const getReadingState = () => request<{marks:ReadingMark[]}>('/reading-state');
+export const getPublicFeed = (cursor?: string, signal?: AbortSignal) =>
+  request<FeedPage>(`/public-feed?${new URLSearchParams(cursor ? { cursor } : {})}`, { signal });
+export const getDiscussion = (id: string, cursor?: string, signal?: AbortSignal) =>
+  request<import('@gonglun/core').DiscussionPage>(`/discussion?${new URLSearchParams({ id, ...(cursor && { cursor }) })}`, { signal });
 export const getFeed = (mode: FeedMode, cursor?: string, signal?: AbortSignal, window?: { limit: number; retain: string[]; versions?: string[] }) => {
   if (window) return request<FeedPage>('/feed/refresh', { method: 'POST', body: JSON.stringify({ mode, ...window }), signal });
   const query = new URLSearchParams({ mode, limit: '20' });
@@ -298,6 +302,9 @@ export function confirmCommandPreview(prepared: PreparedCommandBatch) {
 export function withCommandBatch<T>(work: () => Promise<T>, onCommitted?: (commandCount: number) => void, reviewContext?: import('@gonglun/core').ReviewContext): Promise<T> {
   return runCommandBatch(work, body => request('/commands', { method: 'POST', body: JSON.stringify(body) }), onCommitted, { apiBase: CORE_URL, reviewContext });
 }
+export function withDiscussionBatch<T>(expectedOwner: string, work: () => Promise<T>) {
+  return runCommandBatch(work, body => request('/commands', { method: 'POST', body: JSON.stringify(body) }), undefined, { apiBase: CORE_URL, expectedOwner });
+}
 
 export async function getWorkbenchSnapshot({ signal, ...query }: import('../data/workbench').SnapshotQuery) {
   type Snapshot = import('../data/workbench').WorkbenchSnapshot;
@@ -367,6 +374,7 @@ export async function getAllMessages(scopeMessageId: string, limit = 200, cursor
 }
 
 export function createMessage(scopeMessageId: string, data: {
+  expectedRuleVersion?: number;
   joinContribution?: {wager:number;recommendation:number};
   kind?: 'TEXT' | 'GOVERNANCE' | 'CODE' | 'ROUND' | 'ROUND_RESULT' | 'OPERATIONS';
   contentType?: 'TEXT' | 'MARKDOWN';
@@ -399,6 +407,7 @@ export function getAttentionUsers(scopeMessageId: string) {
 }
 
 export function createRelation(scopeMessageId: string, data: {
+  expectedRuleVersion?: number;
   reviewWager?: number;
   joinContribution?: {wager:number;recommendation:number};
   relationType: string;

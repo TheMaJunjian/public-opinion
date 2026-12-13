@@ -1,0 +1,138 @@
+import { useState } from 'react';
+import { Link, useHref, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import type { DiscussionResponse, FeedPreview, Participation } from '@gonglun/core';
+import { useAuth } from '../context/AuthContext';
+import { discussionDate, discussionLinks, discussionPath, graphPath } from '../utils/discussionRoutes';
+import DiscussionComposer from './discussion/DiscussionComposer';
+import ParticipationPanel from './discussion/ParticipationPanel';
+import { useDiscussion } from './discussion/useDiscussion';
+import '../theme/reader.css';
+
+function GraphLink({ id, children }: { id: string; children: string }) {
+  const { user } = useAuth();
+  const to = graphPath(id);
+  return user ? <Link to={to}>{children}</Link> : <Link to="/login" state={{ returnTo: to }}>登录后{children}</Link>;
+}
+
+function Share({ id }: { id: string }) {
+  const href = useHref(discussionPath(id));
+  const [state, setState] = useState<'idle' | 'copied' | 'manual'>('idle');
+  const url = new URL(href, window.location.href).href;
+  async function copy() {
+    try { await navigator.clipboard.writeText(url); setState('copied'); }
+    catch { setState('manual'); }
+  }
+  return <div className="reader-share">
+    <button className="reader-quiet" type="button" onClick={() => void copy()} aria-live="polite">
+      {state === 'copied' ? '链接已复制' : '复制分享链接'}
+    </button>
+    {state === 'manual' && <label>复制此链接<input readOnly value={url} onFocus={event => event.target.select()} /></label>}
+  </div>;
+}
+
+function Byline({ message, label }: { message: FeedPreview; label: string }) {
+  return <div className="reader-byline">
+    <strong>{message.author.username}</strong>
+    <span>{label}</span>
+    <time dateTime={message.createdAt}>{discussionDate(message.createdAt)}</time>
+  </div>;
+}
+
+function Response({ row }: { row: DiscussionResponse }) {
+  return <article className="discussion-response" data-kind={row.relation}>
+    <Byline message={row} label={discussionLinks[row.relation]} />
+    <p>{row.excerpt}{row.excerpt.length >= 420 && '…'}</p>
+    <div className="reader-response-links">
+      <Link to={discussionPath(row.id)} state={{ fromDiscussion: true }}>查看原文与回复 →</Link>
+      {row.hasCorrections && <span>有更正记录</span>}
+    </div>
+  </article>;
+}
+
+function Topic({ id }: { id: string }) {
+  const { page, loading, error, load } = useDiscussion(id);
+  const { state } = useLocation();
+  const [notice, setNotice] = useState(state?.published ? '讨论已发布，可以复制链接邀请他人参与。' : '');
+  const [filter, setFilter] = useState<'all' | 'arguments' | 'recaps'>('all');
+  function sent(_id: string, action: Participation) {
+    setNotice(action === 'recap' ? '发起人小结已发布。' : '已公开发布，贡献点变动可在导航栏查看。');
+    setFilter('all');
+    void load();
+  }
+  const message = page?.message;
+  const content = message?.content.trim() ?? '';
+  const first = content.split('\n', 1)[0]!;
+  const hasTitle = first.length <= 85 && message?.kind !== '代码';
+  const body = hasTitle ? content.slice(first.length).trim() : content;
+  const responses = page?.responses ?? [];
+  const visible = responses.filter(row => filter === 'all' || (filter === 'recaps' ? row.relation === 'recap'
+    : ['agree', 'disagree', 'reference', 'annotation'].includes(row.relation)));
+  return <>
+    {error && <div role="alert" className="reader-card reader-alert">
+      <p>{error}</p>
+      <button type="button" className="reader-quiet" onClick={() => void load()}>重新加载</button>
+      <GraphLink id={id}>在工作台打开</GraphLink>
+    </div>}
+    {!page && loading && <p className="reader-card" role="status">正在读取原文和回应…</p>}
+    {page && message && <div className="discussion-grid">
+      <article className="discussion-original reader-card">
+        {page.inReplyTo?.message.excerpt && <Link className="reader-parent" state={{ fromDiscussion: true }}
+          to={discussionPath(page.inReplyTo.message.id)}>
+          <strong>查看上文 · {page.inReplyTo.message.author.username}</strong>
+          <span>{page.inReplyTo.message.excerpt}</span>
+        </Link>}
+        <Byline message={message} label={page.inReplyTo ? discussionLinks[page.inReplyTo.relation] : message.kind} />
+        <h1>{hasTitle ? first : `${message.author.username} 的${message.kind}`}</h1>
+        {body && <p className="discussion-body">{body}</p>}
+        {message.hasCorrections && <p className="reader-correction">这里展示第 {message.revision} 版原文，有更正记录。<GraphLink id={id}>查看版本对照</GraphLink></p>}
+        <div className="reader-row reader-original-links">
+          <Share id={id} />
+          <GraphLink id={id}>打开关系图</GraphLink>
+        </div>
+      </article>
+      <aside className="discussion-aside"><ParticipationPanel page={page} /></aside>
+      <div className="reader-card discussion-body-area">
+        <DiscussionComposer key={message.revision} target={message} onSent={sent} onStart={() => setNotice('')} />
+        {notice && <p role="status" className="reader-success">{notice}</p>}
+        <section aria-label="回应" aria-busy={loading}>
+          <div className="reader-row discussion-replies-heading"><h2>回应{responses.length > 0 && <span> {responses.length}{page.nextCursor && '+'}</span>}</h2>
+            <button type="button" className="reader-quiet" disabled={loading} onClick={() => void load()}>{loading ? '更新中…' : '刷新讨论'}</button>
+          </div>
+          {responses.some(row => row.relation !== 'reply') && <div className="reader-filters" role="group" aria-label="筛选已加载的回应">
+            {([['all', '全部'], ['arguments', '理由与引用'], ['recaps', '发起人小结']] as const).map(([key, label]) =>
+              <button key={key} type="button" aria-pressed={key === filter} onClick={() => setFilter(key)}>{label}</button>)}
+          </div>}
+          {!visible.length && <p className="reader-note reader-empty">{filter !== 'all' ? '当前已加载的回应中没有这一类内容。' :
+            page.nextCursor ? '本页没有可展示的回应，可继续加载。' : '还没有直接回应。你可以写下第一条理由。'}</p>}
+          {visible.map(row => <Response key={row.relationId} row={row} />)}
+          {page.nextCursor && <button className="reader-more" type="button" disabled={loading} onClick={() => void load(true)}>加载更多回应</button>}
+          <p className="reader-note reader-scope">此处显示对本版原文的直接回应。片段引用、其他版本和完整关系请到工作台查看。</p>
+        </section>
+      </div>
+    </div>}
+  </>;
+}
+
+export default function DiscussionPage() {
+  const { user, loading } = useAuth();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const { state } = useLocation();
+  const id = params.get('msg')?.trim();
+  function created(messageId: string) {
+    navigate(discussionPath(messageId), { replace: true, state: { fromFeed: !!state?.fromFeed, published: true } });
+  }
+  return <section className="reader discussion-page" aria-label="讨论详情">
+    <nav aria-label="讨论导航" className="reader-row reader-navigation">
+      {state?.fromFeed || state?.fromDiscussion ? <button type="button" onClick={() => navigate(-1)}>
+        ← {state?.fromDiscussion ? '返回上一条' : '返回讨论列表'}</button> : <Link to="/">← 讨论首页</Link>}
+      {id && <Link to="/discussion?new=1" state={{ fromDiscussion: true }}>＋ 发起讨论</Link>}
+    </nav>
+    {loading ? <p role="status">正在确认会话…</p> : id ? <Topic key={id} id={id} />
+      : params.get('new') === '1' ? <div className="reader-card discussion-new">
+        <h1>发起讨论</h1>
+        <p className="reader-note">在这里公开提出问题或建议，参与者可以逐条回应、引用和表态。</p>
+        <DiscussionComposer key={user?.id ?? 'guest'} onSent={created} />
+      </div> : <div className="reader-card"><h1>缺少讨论地址</h1><Link to="/">查看公开讨论</Link></div>}
+  </section>;
+}

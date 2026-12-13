@@ -89,6 +89,7 @@ export type TargetRef = ({ reference?: Reference; restricted?: boolean } & (
 export type RelationTargetLayout = 'single-column' | 'multi-column' | 'single-row';
 
 export interface RelationPayload {
+  discussionNote?: 'recap';
   caseId?: string;
   reviewRound?: number;
   verdict?: 'pass'|'reject';

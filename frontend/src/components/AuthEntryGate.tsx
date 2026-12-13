@@ -5,6 +5,7 @@ import { PageLoadingPrompt } from './WorkbenchStartup';
 import { AutoAuthEntryContext } from '../context/AutoAuthEntryContext';
 import PromptModal from './PromptModal';
 import { ABOUT_HOME_STATE_KEY } from '../utils/aboutNavigation';
+import { sharedMessageId } from '../utils/discussionRoutes';
 
 const LoginPage = lazy(() => import('../pages/LoginPage'));
 const RegisterPage = lazy(() => import('../pages/RegisterPage'));
@@ -41,12 +42,14 @@ function useExistingDialog(active: boolean) {
 /** Ask once on entry, preserving the visited address until the visitor signs in or dismisses the dialog. */
 export default function AuthEntryGate({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const [dismissed, setDismissed] = useState(false);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const authRoute = pathname === '/login' || pathname === '/register';
-  const handlesOwnEntry = pathname === '/viewer' || /^\/(?:mail|feishu)(?:\/|$)/.test(pathname) || window.location.protocol === 'file:';
+  const publicEntry = pathname === '/discussion' || (pathname === '/' && !new URLSearchParams(search).has('msg'))
+    || !loading && !!sharedMessageId({ pathname, search });
+  const handlesOwnEntry = publicEntry || pathname === '/viewer' || /^\/(?:mail|feishu)(?:\/|$)/.test(pathname) || window.location.protocol === 'file:';
   const needsEntry = !authRoute && !handlesOwnEntry && !user && !dismissed;
   const suspended = useExistingDialog(needsEntry);
   useEffect(() => { if (user || authRoute) setDismissed(true); }, [user, authRoute]);

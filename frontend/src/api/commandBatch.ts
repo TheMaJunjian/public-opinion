@@ -5,7 +5,7 @@ import {reviewContextPart,sameReviewContext,type Part,type ReviewContext} from '
 export interface Command { id: string; method: string; path: string; body: Record<string, unknown> }
 export interface CommandEnvelope { requestId: string; commands: Command[] }
 export interface CommandCommit { snapshots?: WorkbenchSnapshot[]; sequence?: number }
-export interface CommandBatchContext { apiBase: string; reviewContext?: import('@gonglun/core').ReviewContext }
+export interface CommandBatchContext { apiBase: string; reviewContext?: import('@gonglun/core').ReviewContext; expectedOwner?: string }
 interface CapturedContext { owner: string; api: string; key: string; user: User; reviewContext?: import('@gonglun/core').ReviewContext }
 export interface PreparedCommandBatch { envelope: CommandEnvelope; context: CapturedContext }
 type Batch = CommandEnvelope & { context: CapturedContext; previous: CommandEnvelope | null; failure?: Error; provisional: Map<string, Message | Relation>; preview?: boolean };
@@ -18,6 +18,7 @@ function currentUser(): User {
 }
 function captureContext(options?: CommandBatchContext): CapturedContext {
   const user = currentUser(), owner = String(user.id || 'anonymous');
+  if (options?.expectedOwner && owner !== options.expectedOwner) throw new Error('账户已切换，请重新登录后确认');
   const page = typeof location === 'undefined' ? 'http://localhost/' : location.href;
   const api = new URL(options?.apiBase ?? import.meta.env.VITE_API_BASE_URL ?? '/api', page).href.replace(/\/$/, '');
   return { owner, api, user, ...(options?.reviewContext?{reviewContext:options.reviewContext}:{}), key: `gonglun:pending-send:v2:${JSON.stringify([api, owner])}` };
@@ -153,6 +154,8 @@ export async function runCommandBatch<T>(work: () => Promise<T>, commit: (input:
     if (!previous && !batch.commands.length) return result;
     const envelope = previous ?? { requestId: batch.requestId, commands: batch.commands };
     const matching = !preparationError && sameIntent(batch, envelope);
+    if (options?.expectedOwner && previous && !matching)
+      throw new Error('还有一笔不同的发送尚未确认，请先回到原讨论核对。当前草稿已保留。');
     sessionStorage.setItem(context.key, JSON.stringify(envelope));
     let committed: CommandCommit | undefined;
     try { committed = await commit(envelope) as CommandCommit | undefined; }

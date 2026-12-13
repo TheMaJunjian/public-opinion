@@ -182,7 +182,10 @@ export default function SettlementPanel({ messageId, highlightRoundId, entryHigh
 
   // Only count stakes from the filtered rounds for the footer
   const filteredRoundIds = new Set(rounds.filter(r => (!filterSettlementType || r.settlementType === filterSettlementType)).map(r => r.id));
-  const filteredStakes = (stakes?.stakes ?? []).filter(s => !s.roundId || filteredRoundIds.has(s.roundId));
+  const filteredStakes = (stakes?.stakes ?? []).filter(s => s.roundId ? filteredRoundIds.has(s.roundId)
+    : !filterSettlementType || (s.settlementType ?? 'TRUTH') === filterSettlementType);
+  const participants = (side: 'PRO' | 'CON') => new Set(filteredStakes.filter(s => s.side === side)
+    .map(s => s.user.id || s.user.username)).size;
   const filteredPro = filteredStakes.filter(s => s.side === 'PRO').reduce((sum, s) => sum + s.amount, 0);
   const filteredCon = filteredStakes.filter(s => s.side === 'CON').reduce((sum, s) => sum + s.amount, 0);
   const totalStaked = filteredPro + filteredCon;
@@ -192,9 +195,7 @@ export default function SettlementPanel({ messageId, highlightRoundId, entryHigh
 
   const titleLabel = filterSettlementType === 'VALUE' ? '💎 价值仲裁' : filterSettlementType === 'TRUTH' ? '⚖️ 真假仲裁' : '⚖️ 结算市场';
   const settledRounds = rounds.filter(r => r.status === 'SETTLED' && (!filterSettlementType || r.settlementType === filterSettlementType));
-  const allRoundStake = filteredStakes.reduce((sum, stake) => sum + stake.amount, 0);
-  const allRoundPro = filteredStakes.filter(stake => stake.side === 'PRO').reduce((sum, stake) => sum + stake.amount, 0);
-  const allRoundCon = filteredStakes.filter(stake => stake.side === 'CON').reduce((sum, stake) => sum + stake.amount, 0);
+  const allRoundStake = totalStaked, allRoundPro = filteredPro, allRoundCon = filteredCon;
   const currentUserStakes = currentUser
     ? filteredStakes.filter(stake => stake.user.username === currentUser.username)
     : [];
@@ -255,20 +256,20 @@ export default function SettlementPanel({ messageId, highlightRoundId, entryHigh
       {totalStaked > 0 && (
         <div>
           <div className="text-xs text-[color:var(--text-muted)] mb-1.5">
-            <ThemeIcon name="operations" fallback="📊" /> 所有已结算轮次累计押注
+            <ThemeIcon name="operations" fallback="📊" /> 累计投入{hasAnyActive ? '（含进行中）' : '（已结算）'} · 每侧人数按账号去重
           </div>
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div className="bg-[color:var(--surface-f0fdf4)] border border-[color:var(--line-bbf7d0)] rounded px-3 py-2 text-center">
               <div className="text-[color:var(--ink-4ade80)] font-semibold text-lg">
-                {filteredPro}
+                {filteredPro} 点
               </div>
-              <div className="text-[color:var(--ink-166534)]">PRO 押注</div>
+              <div className="text-[color:var(--ink-166534)]">{filterSettlementType === 'VALUE' ? '有价值' : '支持'} · {participants('PRO')} 人</div>
             </div>
             <div className="bg-[color:var(--surface-fef2f2)] border border-[color:var(--line-fecaca)] rounded px-3 py-2 text-center">
               <div className="text-[color:var(--ink-f87171)] font-semibold text-lg">
-                {filteredCon}
+                {filteredCon} 点
               </div>
-              <div className="text-[color:var(--ink-991b1b)]">CON 押注</div>
+              <div className="text-[color:var(--ink-991b1b)]">{filterSettlementType === 'VALUE' ? '低价值' : '反对'} · {participants('CON')} 人</div>
             </div>
           </div>
         </div>

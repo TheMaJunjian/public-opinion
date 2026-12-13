@@ -16,6 +16,7 @@ export * from './notifications.js';
 export * from './access.js';
 export * from './participation-agreement.js';
 export * from './discussion-return-path.js';
+export * from './discussion-participation.js';
 export * from './feed.js';
 export * from './feishu.js';
 export * from './meeting-exchange.js';

@@ -24,10 +24,25 @@ export default function Navbar({ onOpenViewer, onOpenTutorial, onOpenWelfare, on
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const reading = location.pathname === '/' || location.pathname === '/discussion';
   const cloudSource = useCloudViewer(location.state);
   const cloudViewer = location.pathname === '/viewer' && cloudSource;
   const authState = { returnTo: location.pathname === '/' && new URLSearchParams(location.search).has('msg') ? `/messages${location.search}` : `${location.pathname}${location.search}` };
   const navRef = useRef<HTMLElement>(null);
+  const moreRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = (event: Event) => {
+      const more = moreRef.current;
+      if (more?.open && event.target instanceof Node && !more.contains(event.target)) more.open = false;
+    };
+    if (moreRef.current) moreRef.current.open = false;
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('focusin', close);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('focusin', close);
+    };
+  }, [location.key]);
   const leftControlsRef = useRef<HTMLDivElement>(null);
   const rightControlsRef = useRef<HTMLDivElement>(null);
   const [rightControlsRightOffset, setRightControlsRightOffset] = useState(16);
@@ -75,7 +90,7 @@ export default function Navbar({ onOpenViewer, onOpenTutorial, onOpenWelfare, on
   }
 
   return (
-    <nav ref={navRef} className="app-navbar relative bg-[color:var(--surface-4338ca)] text-[color:var(--ink-fff-2)] pl-6 pr-4 py-3 flex items-center shadow-md">
+    <nav ref={navRef} data-reading={reading || undefined} className="app-navbar relative bg-[color:var(--surface-4338ca)] text-[color:var(--ink-fff-2)] pl-6 pr-4 py-3 flex items-center shadow-md">
       <div ref={leftControlsRef} className="app-navbar-primary relative flex shrink-0 items-center gap-4">
         <Link to="/" className="flex flex-col leading-tight hover:opacity-90 transition-opacity">
           <span className="text-xl font-bold tracking-widest">公论</span>
@@ -83,7 +98,7 @@ export default function Navbar({ onOpenViewer, onOpenTutorial, onOpenWelfare, on
         </Link>
         {user && <Link to="/" aria-current={location.pathname === '/' ? 'page' : undefined} className="text-sm font-medium hover:opacity-80">首页</Link>}
         <AboutLink className="text-[color:var(--ink-c7d2fe)] hover:text-[color:var(--ink-fff-2)] text-sm font-medium transition-colors">介绍</AboutLink>
-        <button
+        {!reading && <><button
           type="button"
           data-guide-button="true"
           onClick={guideEnabled ? onOpenGuide : undefined}
@@ -108,7 +123,7 @@ export default function Navbar({ onOpenViewer, onOpenTutorial, onOpenWelfare, on
           title="打开福利"
         >
           福利
-        </button>
+        </button></>}
       </div>
       <div aria-hidden="true" className="min-w-0 flex-1" />
       <div ref={rightControlsRef} className="app-navbar-account sticky flex shrink-0 items-center gap-4 bg-[color:var(--surface-4338ca)] pl-2" style={{ right: `${rightControlsRightOffset}px`, zIndex: Z_INDEX.popup }}>
@@ -123,9 +138,9 @@ export default function Navbar({ onOpenViewer, onOpenTutorial, onOpenWelfare, on
               阅览
             </button>
             <PointsBadge />
-            <button type="button" className="text-sm font-medium hover:opacity-80" onClick={()=>setReviewsOpen(true)}>审核</button>
+            {!reading && <button type="button" className="text-sm font-medium hover:opacity-80" onClick={()=>setReviewsOpen(true)}>审核</button>}
             <NotificationBell key={user.id} userId={user.id} periodic={cloudViewer && cloudViewerProvider(location.state) === 'git'} />
-            <span className="text-[color:var(--ink-c7d2fe)] text-sm">
+            {!reading && <><span className="text-[color:var(--ink-c7d2fe)] text-sm">
               {user.username}
             </span>
             <button
@@ -133,7 +148,7 @@ export default function Navbar({ onOpenViewer, onOpenTutorial, onOpenWelfare, on
               className="navbar-logout bg-[color:var(--surface-6366f1)] hover:bg-[color:var(--surface-818cf8)] px-4 py-1.5 rounded text-sm font-medium transition-colors"
             >
               退出登录
-            </button>
+            </button></>}
           </>
         ) : (
           <>
@@ -159,6 +174,27 @@ export default function Navbar({ onOpenViewer, onOpenTutorial, onOpenWelfare, on
             </Link>
           </>
         )}
+        {reading && <details className="reader-menu" ref={moreRef}
+          onKeyDown={event => {
+            if (event.key === 'Escape' && moreRef.current?.open) {
+              moreRef.current.open = false; moreRef.current.querySelector('summary')?.focus();
+            }
+          }}>
+          <summary>{user && <span>{user.username}</span>}更多</summary>
+          <div onClick={event => {
+            if (moreRef.current && (event.target as HTMLElement).closest('button,a')) moreRef.current.open = false;
+          }}>
+            {user && <strong>{user.username}</strong>}
+            <AboutLink>公论介绍</AboutLink>
+            <button type="button" onClick={onOpenViewer}>打开讨论或文件</button>
+            <Link to={user ? '/messages' : '/login'} state={user ? undefined : { returnTo: '/messages' }}>消息工作台</Link>
+            {user && <button type="button" onClick={() => setReviewsOpen(true)}>审核</button>}
+            {guideEnabled && <button type="button" onClick={onOpenGuide}>入门引导</button>}
+            <button type="button" onClick={onOpenTutorial}>教程</button>
+            <button type="button" onClick={onOpenWelfare}>福利</button>
+            {user && <button type="button" onClick={handleLogout}>退出登录</button>}
+          </div>
+        </details>}
       </div>
       {user&&reviewsOpen&&<Suspense fallback={<span role="status">正在加载审核队列…</span>}><ReviewQueueModal onClose={()=>setReviewsOpen(false)}/></Suspense>}
     </nav>

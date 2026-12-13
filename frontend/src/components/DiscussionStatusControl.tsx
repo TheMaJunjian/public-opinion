@@ -5,12 +5,13 @@ import { DiscussionLoadMoreButton } from './DiscussionReplies';
 import PromptModal from './PromptModal';
 import { dialogStyles } from './dialogStyles';
 
-export default function DiscussionStatusControl({ state, navigation, onLoadMore, onRefresh, onOpenFull }: {
+export default function DiscussionStatusControl({ state, navigation, onLoadMore, onRefresh, onOpenFull, onOpenReader }: {
   state: DiscussionPageState | null;
   navigation?: ComponentProps<typeof DiscussionNavigation>;
   onLoadMore?: (messageId: string) => Promise<void>;
   onRefresh: () => void;
   onOpenFull: () => void;
+  onOpenReader?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null), closeButton = useRef<HTMLButtonElement>(null);
@@ -22,6 +23,8 @@ export default function DiscussionStatusControl({ state, navigation, onLoadMore,
     : !state?.hasMore ? '当前范围的关联消息已全部加载。'
     : onLoadMore ? null : '还可继续加载更多消息。';
   return <>
+    {onOpenReader && <button type="button" className="workbench-toolbar-action" style={{ ...dialogStyles.button, whiteSpace: 'nowrap', fontSize: 12, padding: '2px 8px' }}
+      title="阅读原文、参与情况和直接回应" onClick={onOpenReader}>阅读讨论</button>}
     <button ref={trigger} type="button" className="workbench-toolbar-action" aria-haspopup="dialog" aria-expanded={open}
       title={`讨论详情：${status}`} onClick={() => setOpen(true)}
       style={{ position: 'relative', flexShrink: 0, whiteSpace: 'nowrap', padding: '2px 8px', borderRadius: 4,

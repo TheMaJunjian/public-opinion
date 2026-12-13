@@ -17,7 +17,7 @@ function Workbench() {
 }
 function App({ hash = false }: { hash?: boolean }) {
   const Router = hash ? HashRouter : BrowserRouter;
-  return <Router><RetainedAppRoutes><Route path="/" element={<FeedPage />} /><Route path="/messages" element={<Workbench />} /></RetainedAppRoutes></Router>;
+  return <Router><RetainedAppRoutes><Route path="/" element={<FeedPage />} /><Route path="/discussion" element={<Workbench />} /></RetainedAppRoutes></Router>;
 }
 beforeEach(() => {
   vi.clearAllMocks(); auth.user = { id: 'alice' };

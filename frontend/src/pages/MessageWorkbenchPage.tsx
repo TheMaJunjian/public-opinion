@@ -3,6 +3,7 @@ import { currentDiscussionPath } from '../utils/authReturnPath';
 import DiscussionReplies, { DiscussionRepliesContext } from '../components/DiscussionReplies';
 import DiscussionStatusControl from '../components/DiscussionStatusControl';
 import { fullWorkbenchPath } from '../utils/messageRoutes';
+import { discussionPath } from '../utils/discussionRoutes';
 import type {ReadingTask,ReadingOrder} from './workbench/model/readingTasks';
 import {exitTrace as runExitTrace} from './workbench/actions/viewHistory';
 import {DEFAULT_TRACE_DEPTHS,traceDepths as legacyTraceDepths,type TraceDirection,type TraceDepths} from '../utils/traceRange';
@@ -3843,6 +3844,8 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                 history={browsingHistory}
                 scopeHeader={!containerPreview && !comparisonReviewed ? classificationHeader : undefined}
                 discussionStatus={!isPreloaded && <DiscussionStatusControl state={discussionPage}
+                  onOpenReader={discussionPage && !discussionPage.error && !discussionPage.loading
+                    ? () => navigate(discussionPath(discussionPage.focusId)) : undefined}
                   onLoadMore={!containerPreview && !comparisonReviewed && !recordCategory && !comparisonMode && headerMessageId
                     && headerMessageId === (discussionPage?.classificationId ?? discussionPage?.focusId) ? handleLoadMoreDiscussion : undefined}
                   navigation={!containerPreview && !comparisonReviewed && discussionPage?.recommendedPath ? {

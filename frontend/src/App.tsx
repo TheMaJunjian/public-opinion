@@ -1,4 +1,5 @@
-import { BrowserRouter, HashRouter, Route } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Navigate, Route, useLocation } from 'react-router-dom';
+import { discussionPath, sharedMessageId } from './utils/discussionRoutes';
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -24,6 +25,7 @@ import CloudMeetingLogout from './components/CloudMeetingLogout';
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const RegisterPage = lazy(() => import('./pages/RegisterPage'));
 const HomePage = lazy(() => import('./pages/HomePage'));
+const DiscussionPage = lazy(() => import('./pages/DiscussionPage'));
 const MessageWorkbenchPage = lazy(() => import('./pages/MessageWorkbenchPage'));
 const ExportViewerModal = lazy(() => import('./components/ExportViewerModal'));
 const FeishuMeetingPage = lazy(() => import('./pages/FeishuMeetingPage'));
@@ -36,7 +38,9 @@ const UnavailableLinkPage = lazy(() => import('./pages/UnavailableLinkPage'));
 
 function OnlineWorkbenchRoute() {
   const { user, loading } = useAuth();
+  const shared = sharedMessageId(useLocation());
   if (loading) return <PageLoadingPrompt />;
+  if (!user && shared) return <Navigate to={discussionPath(shared)} replace />;
   if (!user) return <HomePage />;
   return <WorkbenchStartup><MessageWorkbenchPage /></WorkbenchStartup>;
 }
@@ -164,6 +168,7 @@ function AppContent() {
                   <Route path="/login" element={<LoginPage />} />
                   <Route path="/register" element={<RegisterPage />} />
                   <Route path="/" element={<HomePage />} />
+                  <Route path="/discussion" element={<DiscussionPage />} />
                   <Route path="/messages" element={<OnlineWorkbenchRoute />} />
                   <Route path="/messages/:messageId" element={<OnlineWorkbenchRoute />} />
                   <Route path="/feishu/:legacyId?" element={<FeishuMeetingPage />} />

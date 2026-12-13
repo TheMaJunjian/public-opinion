@@ -104,6 +104,12 @@ export async function createRelation(context: CommandContext, parent: string, bo
     if(type==='READ'||type==='UNREAD')throw new DomainError('已读是个人查看状态，请使用标记已读操作');
     const payload = body.payload === undefined ? {} : object.parse(body.payload) as RecordData;
     const refs = (await Promise.all(z.array(object).max(200).parse(body.targetRefs ?? []).map(async (raw) => (await referenceFrom(store, raw)))));
+    if (body.expectedRuleVersion !== undefined) {
+        for (const target of refs) {
+            if ((await store.message(target.messageId)).revision !== target.revision)
+                throw new DomainError('原文已更新，请刷新讨论后再确认', 409, 'DISCUSSION_CHANGED');
+        }
+    }
     if (payload.operationType === 'TERMINATE_SETTLEMENT' && !refs.length && Array.isArray(payload.targetMessageIds))
         for (const target of payload.targetMessageIds) {
             if (typeof target !== 'string')
@@ -238,6 +244,10 @@ export async function executeCommand(context: CommandContext, method: string, pa
 }
 async function executeWithinTransaction(context: CommandContext, method: string, path: string, input: unknown): Promise<any> {
     const body = object.parse(input ?? {}) as RecordData, store = context.store;
+    // A displayed quote is valid only for its original rule version. Check
+    // inside the batch so an outdated reply cannot leave a paid orphan text.
+    if (body.expectedRuleVersion !== undefined && body.expectedRuleVersion !== (await store.rules()).version)
+        throw new DomainError('收费规则已更新，请查看新费用后再确认', 409, 'RULES_CHANGED');
     let match: RegExpMatchArray | null;
     const parent = body.parentMessageId === undefined ? 'root' : text(body.parentMessageId, 100);
     if (path === '/messages' && method === 'POST')

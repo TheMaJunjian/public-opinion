@@ -2,34 +2,56 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { FeedItem, FeedMode, FeedPreview } from '@gonglun/core';
 import { api } from '../api';
+import AboutLink from '../components/AboutLink';
+import { discussionPath, discussionLinks, graphPath } from '../utils/discussionRoutes';
 import { startEntryTiming } from '../utils/entryTiming';
+import '../theme/reader.css';
 import '../theme/feed.css';
 
 const tabs: Array<{ mode: FeedMode; label: string }> = [
   { mode: 'recommended', label: '推荐' }, { mode: 'following', label: '关注' }, { mode: 'latest', label: '最新' },
 ];
-const linkTo = (id: string) => `/messages?msg=${encodeURIComponent(id)}&locate=1`;
+/** Retain individual IDs and cursors for refreshing and ranking. Group only for reading. */
+function discussionCards(items: FeedItem[]) {
+  const visible = new Map(items.filter(item => item.excerpt).map(item => [item.id, item]));
+  const grouped = new Map<string, { message: FeedPreview; lead: FeedItem; replies: FeedItem[] }>();
+  for (const item of visible.values()) {
+    let root: FeedPreview = item;
+    const visited = new Set([item.id]);
+    while (visited.size <= 12) {
+      const parent = visible.get(root.id)?.inReplyTo?.message;
+      if (!parent?.excerpt) break;
+      if (visited.has(parent.id)) { root = item; break; }
+      visited.add(parent.id);
+      root = visible.get(parent.id) ?? parent;
+    }
+    const group = grouped.get(root.id) ?? { message: root, lead: item, replies: [] };
+    if (root.id !== item.id) group.replies.push(item);
+    grouped.set(root.id, group);
+  }
+  return [...grouped.values()];
+}
 const shortDate = new Intl.DateTimeFormat('zh-CN', { month:'short', day:'numeric' });
 const date = (value: string) => {
   const parsed = new Date(value);
   return Number.isNaN(parsed.valueOf()) ? '' : shortDate.format(parsed);
 };
 
-const Preview = memo(function Preview({ item, update = false }: { item: FeedPreview; update?: boolean }) {
+const Preview = memo(function Preview({ item, update = false, label }: { item: FeedPreview; update?: boolean; label?: string }) {
   // Final server-side moderation can redact content between candidate selection and delivery.
   if (!item.excerpt) return null;
   return <div className={update ? 'feed-update' : 'feed-preview'}>
-    <div className="feed-meta"><span>{item.kind}</span><span>{item.author?.username}</span><time dateTime={item.createdAt}>{date(item.createdAt)}</time></div>
-    <Link className="feed-content" to={linkTo(item.id)}>{item.excerpt}</Link>
+    <div className="feed-meta"><span>{label ?? item.kind}</span><span>{item.author?.username}</span><time dateTime={item.createdAt}>{date(item.createdAt)}</time></div>
+    <Link className="feed-content" to={discussionPath(item.id)} state={{ fromFeed: true }}>{item.excerpt}</Link>
     {item.hasCorrections && <p className="feed-correction">原文摘要 · 此消息有更正记录，进入讨论查看版本</p>}
   </div>;
 });
 
 /** Discovery has no dependency on the workbench, its catalog worker or graph model. */
-export default function FeedPage() {
+export default function FeedPage({ guest = false }: { guest?: boolean }) {
   const [params, setParams] = useSearchParams();
   const selected = params.get('feed');
-  const mode: FeedMode = selected === 'following' || selected === 'latest' ? selected : 'recommended';
+  const mode: FeedMode = guest ? 'latest' : selected === 'following' || selected === 'latest' ? selected : 'recommended';
   const [items, setItems] = useState<FeedItem[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -37,7 +59,7 @@ export default function FeedPage() {
   const [expired, setExpired] = useState(false);
   const [fallback, setFallback] = useState(false);
   const [revision, setRevision] = useState(0);
-  const [hidden, setHidden] = useState<FeedItem | null>(null);
+  const [hidden, setHidden] = useState<FeedPreview | null>(null);
   const [feedbackError, setFeedbackError] = useState('');
   const [saving, setSaving] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
@@ -70,7 +92,7 @@ export default function FeedPage() {
       const retain = live ? previous.slice(0,400) : [];
       const versions = retain.length && previous.length <= 400 && actualMode.current === mode && retain.every(item=>item.version)
         ? retain.map(item=>item.version!) : undefined;
-      try { page = live ? await api.getFeed(mode, undefined, controller.signal, {
+      try { page = guest ? await api.getPublicFeed(next, controller.signal) : live ? await api.getFeed(mode, undefined, controller.signal, {
         limit: Math.min(400, Math.max(20, previous.length)), retain: retain.map(item => item.id),
         ...(versions && {versions}),
       }) : await api.getFeed(actualMode.current, next, controller.signal); }
@@ -102,7 +124,7 @@ export default function FeedPage() {
         const refreshed = new Map(page.items.map(item => [item.id, item]));
         let nextCursor = page.nextCursor;
         while (nextCursor && refreshed.size < expected && !controller.signal.aborted && current === generation.current) {
-          const nextPage = await api.getFeed(page.mode, nextCursor, controller.signal);
+          const nextPage = guest ? await api.getPublicFeed(nextCursor, controller.signal) : await api.getFeed(page.mode, nextCursor, controller.signal);
           nextPage.items.forEach(item => refreshed.set(item.id, item));
           if (nextPage.nextCursor === nextCursor) throw new Error('更新分页没有前进，请重试');
           nextCursor = nextPage.nextCursor;
@@ -130,7 +152,7 @@ export default function FeedPage() {
         const removed = previous.filter(item => !kept.has(item.id)).length;
         if (added || removed || Object.keys(moved).length) {
           setMovements(moved);
-          setChanges(`推荐已更新：${added ? `${added} 条新内容，` : ''}${Object.keys(moved).length} 条位置变化${removed ? `，${removed} 条移出当前列表` : ''}。`);
+          setChanges(`${mode === 'recommended' ? '推荐' : '列表'}已更新：${added ? `${added} 条新内容，` : ''}${Object.keys(moved).length} 条位置变化${removed ? `，${removed} 条移出当前列表` : ''}。`);
         }
         setError(''); setExpired(false);
       }
@@ -218,7 +240,7 @@ export default function FeedPage() {
   }, [loading, error]);
 
   const refresh = () => items.length ? void load(undefined, true) : setRevision(value => value + 1);
-  async function hide(item: FeedItem, undo = false) {
+  async function hide(item: FeedPreview, undo = false) {
     const current = ++generation.current;
     request.current?.abort(); busy.current = false; setUpdating(false); setLoading(false);
     setSaving(item.id); setFeedbackError('');
@@ -226,24 +248,38 @@ export default function FeedPage() {
       await api.setFeedHidden(item.id, !undo);
       if (current !== generation.current) return;
       if (undo) { setHidden(null); refresh(); }
-      else { setItems(previous => previous.filter(value => value.id !== item.id)); setHidden(item); }
+      else { setItems(previous => previous.filter(value => value.id !== item.id && value.inReplyTo?.message.id !== item.id)); setHidden(item); }
     } catch (failure) {
       if (current === generation.current) setFeedbackError(failure instanceof Error ? failure.message : '偏好保存失败，请重试');
     } finally { if (current === generation.current) setSaving(null); }
   }
 
-  return <section ref={root} className="feed-page" aria-label="讨论首页" onPointerDown={() => { pointerDown.current = true; }}>
+  const cards = discussionCards(items);
+  const renderReply = (reply: FeedItem) => <Preview key={reply.id} item={reply} update
+    label={reply.inReplyTo && discussionLinks[reply.inReplyTo.relation]} />;
+  return <section ref={root} className="feed-page reader" aria-label="讨论首页" onPointerDown={() => { pointerDown.current = true; }}>
     <header className="feed-header">
-      <div><p className="feed-eyebrow">公论 · 发现与参与</p><h1>值得继续的讨论</h1><p className="feed-description">关注新的进展，也发现不同的观点。</p></div>
-      <Link className="feed-workbench" to="/messages">进入消息工作台 <span aria-hidden="true">↗</span></Link>
+      <div>
+        <h1>{guest ? <><span>让争论有结果，</span><span>让结论有依据。</span></> : '值得继续的讨论'}</h1>
+        <p className="feed-description">{guest ? '先看原文、理由和双方投入。登录后可公开发言或表态。' : '从原文读起，看看大家的理由和分歧。'}</p>
+      </div>
+      <div className="feed-actions">
+        <Link className="reader-primary" to="/discussion?new=1" state={{ fromFeed: true }}><span aria-hidden="true">＋</span>发起讨论</Link>
+        {guest ? <AboutLink>了解公论</AboutLink> :
+          <Link to="/messages">进入消息工作台 <span aria-hidden="true">↗</span></Link>}
+      </div>
     </header>
+    {guest && <div className="feed-guest-options">
+      <button type="button" onClick={() => window.dispatchEvent(new Event('open-export-viewer'))}>打开讨论或文件</button>
+      <Link to="/login">登录公论</Link><Link to="/register">注册账号</Link>
+    </div>}
     <div className="feed-navigation">
-      <nav className="feed-tabs" aria-label="内容范围">{tabs.map(tab => <Link key={tab.mode}
-        to={tab.mode === 'recommended' ? '/' : `/?feed=${tab.mode}`} aria-current={mode === tab.mode ? 'page' : undefined}>{tab.label}</Link>)}</nav>
+      {guest ? <h2>最新公开讨论</h2> : <nav className="feed-tabs" aria-label="内容范围">{tabs.map(tab => <Link key={tab.mode}
+        to={tab.mode === 'recommended' ? '/' : `/?feed=${tab.mode}`} aria-current={mode === tab.mode ? 'page' : undefined}>{tab.label}</Link>)}</nav>}
       <button type="button" onClick={refresh} disabled={loading || updating || saving !== null}>{updating ? '更新中…' : '刷新'}</button>
     </div>
     {mode === 'recommended' && <details className="feed-explanation"><summary>推荐如何选择内容</summary>
-      <p>每条内容独立参与推荐，根目录与各层分类使用相同规则。优先展示你关注的消息、分类及与你参与有关的近期讨论，再参考更新时间和已阅记录，并保留发现新内容的位置。</p>
+      <p>每条内容独立参与推荐，同一讨论的回复放在一起阅读。优先展示你关注和参与的近期讨论，再参考更新时间和已阅记录，并保留发现新内容的位置。</p>
       <p>关注分类默认包含子分类，范围按大家的支持与反对计算出的推荐归属确定；对某个子分类取消关注可排除该分支。个人分类选择保留在讨论中。</p>
       <p>浏览时每 15 秒检查一次更新，内容不变时逐步延长到 1 分钟。切回页面会立即检查，并保留正在阅读的卡片位置。</p>
       <p>推荐不代表赞同或真假判断。你可以隐藏某条讨论，或切换“最新”按时间浏览。浏览摘要不会自动确认已阅。</p>
@@ -256,19 +292,24 @@ export default function FeedPage() {
     {feedbackError && <p className="feed-error" role="alert">{feedbackError}</p>}
     {error && <div className="feed-error" role="alert"><p>{error}</p><button type="button" onClick={() => expired ? refresh() : void load(cursor ?? undefined)} disabled={loading}>{expired ? '刷新列表' : '重试'}</button>
       {mode === 'recommended' && <button type="button" onClick={() => setParams({ feed: 'latest' })}>查看最新内容</button>}</div>}
-    <div className="feed-list" aria-busy={loading}>{items.filter(item => item.excerpt).map((item, index) => <article key={item.id} data-feed-id={item.id} className="feed-card" aria-label={`${item.author?.username ?? '与会者'}的${item.kind ?? '讨论'}`}>
-      <div className="feed-reason"><span>第 {index + 1} 位 · {item.reasons?.join(' · ')}</span>
-        {!!movements[item.id] && <span className="feed-rank-change" aria-label={`较上次${movements[item.id]! > 0 ? '上升' : '下降'} ${Math.abs(movements[item.id]!)} 位`}>{movements[item.id]! > 0 ? '↑' : '↓'} {Math.abs(movements[item.id]!)}</span>}</div>
+    <div className="feed-list" aria-busy={loading}>{cards.map(({ message: item, lead, replies }) => <article key={item.id} data-feed-id={item.id} className="feed-card" aria-label={`${item.author?.username ?? '与会者'}的${item.kind ?? '讨论'}`}>
+      {!guest && <div className="feed-reason"><span>{lead.reasons?.join(' · ')}</span>
+        {!!movements[lead.id] && <span className="feed-rank-change" aria-label={`较上次${movements[lead.id]! > 0 ? '上升' : '下降'} ${Math.abs(movements[lead.id]!)} 位`}>{movements[lead.id]! > 0 ? '↑' : '↓'} {Math.abs(movements[lead.id]!)}</span>}</div>}
       <Preview item={item} />
-      {!!item.updates?.length && <div className="feed-updates"><p>相关进展</p>{item.updates.map(update => <Preview key={update.id} item={update} update />)}</div>}
-      <footer><Link to={linkTo(item.id)}>进入讨论 <span aria-hidden="true">→</span></Link>
-        <button type="button" disabled={saving !== null} onClick={() => void hide(item)}>减少此讨论</button></footer>
+      {replies.length > 0 && <div className="feed-updates">
+        {replies.slice(0, 2).map(renderReply)}
+        {replies.length > 2 && <details><summary>再看 {replies.length - 2} 条回应</summary>{replies.slice(2).map(renderReply)}</details>}
+      </div>}
+      {!!lead.updates?.length && <div className="feed-updates"><p>相关进展</p>{lead.updates.map(update => <Preview key={update.id} item={update} update />)}</div>}
+      <footer><Link to={discussionPath(item.id)} state={{ fromFeed: true }}>进入讨论 <span aria-hidden="true">→</span></Link>
+        {!guest && <><Link to={graphPath(item.id)}>查看关系图</Link>
+          <button type="button" disabled={saving !== null} onClick={() => void hide(item)}>减少此讨论</button></>}</footer>
     </article>)}</div>
     {loading && <div role="status" className="feed-loading">{items.length ? '正在加载更多讨论…' : '正在为你准备讨论…'}
       {!items.length && <div className="feed-skeleton" aria-hidden="true"><span /><span /><span /></div>}</div>}
-    {!loading && !error && !items.length && <div className="feed-empty"><h2>{mode === 'following' ? '这里会汇集你关注的讨论' : '暂时没有可展示的讨论'}</h2>
-      <p>{mode === 'following' ? '进入讨论后关注消息或分类，下次回来就能从这里继续。' : '可以查看最新内容，或进入工作台发起讨论。'}</p>
-      {mode !== 'latest' && <Link to="/?feed=latest">发现最新讨论</Link>}<Link to="/messages">进入消息工作台</Link></div>}
+    {!loading && !error && !cards.length && <div className="feed-empty"><h2>{mode === 'following' ? '这里会汇集你关注的讨论' : '暂时没有可展示的讨论'}</h2>
+      <p>{mode === 'following' ? '在工作台关注消息或分类，下次回来就能从这里继续。' : '可以先写下想讨论的问题，或打开已有的讨论文件。'}</p>
+      {mode !== 'latest' && <Link to="/?feed=latest">发现最新讨论</Link>}<Link to="/discussion?new=1" state={{ fromFeed: true }}>写下第一个问题</Link></div>}
     {!loading && !error && cursor && <button type="button" className="feed-more" disabled={updating || saving !== null} onClick={() => void load(cursor)}>加载更多</button>}
     {!loading && !error && items.length > 0 && !cursor && <p className="feed-end">{mode === 'latest' ? '已看到这次浏览的最新内容' : '已看完这批讨论'} · <button type="button" onClick={refresh}>刷新看看</button></p>}
   </section>;

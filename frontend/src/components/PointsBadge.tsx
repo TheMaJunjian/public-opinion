@@ -7,6 +7,7 @@ import {dialogStyles} from './dialogStyles';
 import ThemeIcon from '../theme/ThemeIcon';
 import type { PointsBalance, PointTransaction, PointTransactionMessage } from '../types';
 import { useUsagePoints } from './useUsagePoints';
+import { publishReaderPoints } from './readerPoints';
 import UsagePointsProgress from './UsagePointsProgress';
 import MessageReferenceControl from './MessageReferenceControl';
 import PointsTransactionDetails from './PointsTransactionDetails';
@@ -23,7 +24,9 @@ export default function PointsBadge() {
   const usage = useUsagePoints(user?.id);
   const navigate = useNavigate();
   const location = useLocation();
-  const [balance, setBalance] = useState<PointsBalance | null>(null);
+  const [account, setAccount] = useState<{ owner: string; balance: PointsBalance } | null>(null);
+  const balance = account?.owner === user?.id ? account?.balance : null;
+  const requestNumber = useRef(0);
   const [error, setError] = useState(false);
   const [open, setOpen] = useState(false);
   const [detailTx,setDetailTx]=useState<PointTransaction|null>(null);
@@ -38,14 +41,27 @@ export default function PointsBadge() {
 
   const fetchBalance = useCallback(async () => {
     if (!user) return;
+    const request = ++requestNumber.current;
     try {
       const data = await api.getPointsBalance();
-      setBalance(data);
+      if (request !== requestNumber.current) return;
+      setAccount({ owner: user.id, balance: data });
       setError(false);
     } catch {
-      setError(true);
+      if (request === requestNumber.current) setError(true);
     }
   }, [user]);
+
+  const seconds = usage.remainingMs == null ? null : Math.ceil(usage.remainingMs / 1000);
+  useEffect(() => {
+    const progress = usage.progress;
+    const timer = progress && seconds !== null && !usage.error ? {
+      waitSeconds: progress.waitSeconds, remainingMs: seconds * 1000,
+      refreshInMs: Math.max(0, progress.refreshInMs - progress.remainingMs + seconds * 1000),
+    } : null;
+    if (user) publishReaderPoints({ owner: user.id, available: error ? null : balance?.points.available ?? null, failed: error, timer });
+  }, [user, balance, error, usage.progress, usage.error, seconds]);
+  useEffect(() => () => publishReaderPoints(null), [user?.id]);
 
   // Initial fetch
   useEffect(() => {
@@ -148,8 +164,8 @@ export default function PointsBadge() {
 
   if (error || !balance) {
     return (
-      <span className="text-[color:var(--ink-a5b4fc-3)] text-xs" title="贡献点加载失败">
-        ⚠ 贡献点
+      <span className="text-[color:var(--ink-a5b4fc-3)] text-xs" title={error ? '贡献点加载失败' : '正在读取贡献点'}>
+        {error ? '⚠ 贡献点' : '贡献点…'}
       </span>
     );
   }

@@ -136,11 +136,16 @@ it('retries the selected recommendation mode on refresh after a temporary fallba
   expect(getFeed).toHaveBeenLastCalledWith('recommended', 'recommended-cursor', expect.any(AbortSignal));
 });
 
-it('updates the visible order automatically, preserves the reading anchor and uses the new cursor', async () => {
+it.each([
+  { position: 'page top', initial: 0, focused: false, expected: 0 },
+  { position: 'focused card at page top', initial: 0, focused: true, expected: 200 },
+  { position: 'partway down the page', initial: 60, focused: false, expected: 260 },
+])('updates the order, preserves the $position and uses the new cursor', async ({ initial, focused, expected }) => {
   vi.useFakeTimers();
   getFeed.mockResolvedValueOnce(page([item('one'), item('two')], 'old-cursor'));
   await act(async () => { mount(); });
-  let scroll = 0;
+  let scroll = initial;
+  if (focused) screen.getByRole('link', { name: '讨论正文 one' }).focus();
   vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scroll);
   vi.spyOn(window, 'scrollTo').mockImplementation(((options: ScrollToOptions) => { scroll = options.top ?? 0; }) as typeof window.scrollTo);
   for (const card of document.querySelectorAll<HTMLElement>('[data-feed-id]')) vi.spyOn(card, 'getBoundingClientRect').mockImplementation(() => {
@@ -152,13 +157,30 @@ it('updates the visible order automatically, preserves the reading anchor and us
   expect(Array.from(document.querySelectorAll<HTMLElement>('[data-feed-id]')).map(card => card.dataset.feedId)).toEqual(['two', 'one']);
   expect(screen.getByLabelText('较上次上升 1 位')).toBeVisible();
   expect(screen.getByText(/推荐已更新：2 条位置变化/)).toBeVisible();
-  expect(document.querySelector('[data-feed-id="one"]')!.getBoundingClientRect().top).toBe(100);
-  expect(scroll).toBe(200);
+  expect(document.querySelector('[data-feed-id="one"]')!.getBoundingClientRect().top).toBe(300 - expected);
+  expect(scroll).toBe(expected);
   expect(getFeed).toHaveBeenLastCalledWith('recommended', undefined, expect.any(AbortSignal), { limit: 20, retain: ['one', 'two'] });
   getFeed.mockResolvedValueOnce(page([item('three')]));
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '加载更多' })); });
   expect(getFeed).toHaveBeenLastCalledWith('recommended', 'updated-cursor', expect.any(AbortSignal));
   expect(screen.getByText('讨论正文 three')).toBeVisible();
+});
+
+it('keeps the first card below a wrapped live notice when the reader jumps to updates', async () => {
+  mount(); await screen.findByText('讨论正文 one');
+  getFeed.mockResolvedValueOnce(page([item('two'), item('one')]));
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  const jump = screen.getByRole('button', { name: '查看前列变化' });
+  const notice = jump.closest('.feed-live-notice') as HTMLElement;
+  const list = document.querySelector('.feed-list') as HTMLElement;
+  let scroll = 700;
+  vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scroll);
+  vi.spyOn(window, 'scrollTo').mockImplementation(((options: ScrollToOptions) => { scroll = options.top ?? 0; }) as typeof window.scrollTo);
+  vi.spyOn(list, 'getBoundingClientRect').mockImplementation(() => ({ top: 400 - scroll } as DOMRect));
+  vi.spyOn(notice, 'getBoundingClientRect').mockReturnValue({ height: 96 } as DOMRect);
+  fireEvent.click(jump);
+  expect(list.getBoundingClientRect().top).toBeGreaterThan(104);
+  expect(list.getBoundingClientRect().top).toBeLessThan(150);
 });
 
 it('keeps the current list operable when an automatic update fails', async () => {

@@ -163,7 +163,10 @@ export default function FeedPage({ guest = false }: { guest?: boolean }) {
         const cards = Array.from(root.current!.querySelectorAll<HTMLElement>('[data-feed-id]'));
         const focused = document.activeElement?.closest<HTMLElement>('[data-feed-id]');
         const inViewport = (card: HTMLElement) => { const bounds = card.getBoundingClientRect(); return bounds.bottom > 0 && bounds.top < window.innerHeight; };
-        const visible = focused && root.current!.contains(focused) && inViewport(focused) ? focused : cards.find(inViewport);
+        // At the top the navigation is the anchor. Following the first moved
+        // card can otherwise scroll a whole screen without any user interaction.
+        const visible = focused && root.current!.contains(focused) && inViewport(focused)
+          ? focused : window.scrollY > 0 ? cards.find(inViewport) : undefined;
         if (visible) anchor.current = { id: visible.dataset.feedId!, top: visible.getBoundingClientRect().top };
         const positions = new Map(previous.map((item, index) => [item.id, index]));
         const moved: Record<string, number> = {};
@@ -279,6 +282,16 @@ export default function FeedPage({ guest = false }: { guest?: boolean }) {
   }, [loading, error]);
 
   const refresh = () => items.length ? void load(undefined, true) : setRevision(value => value + 1);
+  function showChanges() {
+    const list = root.current?.querySelector('.feed-list');
+    const notice = root.current?.querySelector('.feed-live-notice');
+    if (!list || !notice) return;
+    // Leave room for the sticky inset and a gap, including when the notice wraps.
+    const space = notice.getBoundingClientRect().height + 8 + 16;
+    const top = window.scrollY + list.getBoundingClientRect().top - space;
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    window.scrollTo({ top: Math.max(0, top), behavior: reducedMotion ? 'instant' : 'smooth' });
+  }
   async function hide(item: FeedPreview, undo = false, fromList = false) {
     const current = ++generation.current;
     request.current?.abort(); busy.current = false; setUpdating(false); setLoading(false);
@@ -334,7 +347,7 @@ export default function FeedPage({ guest = false }: { guest?: boolean }) {
     {mode === 'following' && <ReducedDiscussions key={reducedVersion} saving={saving !== null}
       restore={item => hide(item, true, true)} />}
     {changes && <div className="feed-notice feed-live-notice" role="status">{changes}
-      <button type="button" onClick={() => root.current?.querySelector('.feed-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>查看前列变化</button>
+      <button type="button" onClick={showChanges}>查看前列变化</button>
       <button type="button" onClick={() => { setChanges(''); setMovements({}); }}>收起提示</button></div>}
     {hidden && <div className="feed-notice" role="status">已减少此讨论的展示。<button type="button" disabled={saving !== null} onClick={() => void hide(hidden, true)}>撤销</button></div>}
     {fallback && <p className="feed-notice" role="status">推荐暂未准备好，先为你展示最新讨论。</p>}

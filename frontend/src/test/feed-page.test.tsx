@@ -25,6 +25,21 @@ it('loads only a light first page, preserves explicit message links and appends 
   expect(getFeed).toHaveBeenLastCalledWith('recommended', 'next', expect.any(AbortSignal));
 });
 
+it('keeps a followed reply as the subject of its own updates and identifies the original author', async () => {
+  mount();
+  await screen.findByText('讨论正文 one');
+  const followed: FeedItem = { ...item('reply'), inReplyTo: { message: item('parent'), relation: 'reply' },
+    updates: [{ ...item('recap'), relation: 'recap' }] };
+  getFeed.mockResolvedValueOnce({ ...page([followed]), mode: 'following' });
+  fireEvent.click(screen.getByRole('link', { name: '关注' }));
+  expect(await screen.findByText('讨论正文 reply')).toBeVisible();
+  expect(screen.getByRole('link', { name: '进入讨论' })).toHaveAttribute('href', '/discussion?msg=reply');
+  expect(screen.getByText('针对 bob 的回应')).toHaveAttribute('href', '/discussion?msg=parent');
+  expect(screen.getByText('最近回应')).toBeVisible();
+  expect(screen.getByText('发起人小结')).toBeVisible();
+  expect(screen.getByText('讨论正文 recap')).toHaveAttribute('href', '/discussion?msg=recap');
+});
+
 it('ignores late responses from an old tab and preserves the selected scope in the URL', async () => {
   let resolve!: (value: Page) => void;
   getFeed.mockImplementationOnce(() => new Promise<Page>(done => { resolve = done; }));

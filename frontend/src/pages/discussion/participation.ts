@@ -1,4 +1,4 @@
-import { estimateUsageMs, type FeedPreview, type Participation, type Rules, type UsageEstimate } from '@gonglun/core';
+import { estimateUsageMs, type DiscussionFollowState, type FeedPreview, type Participation, type Rules, type UsageEstimate } from '@gonglun/core';
 import { api } from '../../api';
 import type { CurrentRule } from '../../types';
 
@@ -26,6 +26,18 @@ export function waitText(missing: number, timer: UsageEstimate | null) {
   return `约 ${seconds >= 60 ? `${Math.floor(seconds / 60)} 分 ` : ''}${seconds % 60 ? `${seconds % 60} 秒` : ''}`;
 }
 
+function messageTarget(target: FeedPreview) {
+  const reference = { messageId: target.id, revision: target.revision, context: { kind: 'MESSAGE' as const } };
+  return { kind: 'message' as const, messageId: target.id, reference };
+}
+
+export function changeFollow(owner: string, target: FeedPreview, expectedFollowState: DiscussionFollowState, rules: PriceRules) {
+  return api.withDiscussionBatch(owner, () => api.createRelation('root', {
+    expectedRuleVersion: rules.version, expectedFollowState, relationType: 'ATTENTION', recommendation: 1,
+    payload: { subType: expectedFollowState === 'none' ? 'YES' : 'NO' }, targetRefs: [messageTarget(target)],
+  }));
+}
+
 export function publishDraft(owner: string, draft: Draft, rules: PriceRules, target?: FeedPreview) {
   const { action } = draft, content = draft.content.trim();
   const vote = isVote(action);
@@ -38,11 +50,10 @@ export function publishDraft(owner: string, draft: Draft, rules: PriceRules, tar
   return api.withDiscussionBatch(owner, async () => {
     const text = content ? await api.createMessage('root', { content, recommendation: 1, expectedRuleVersion }) : null;
     if (!target) return text!.id;
-    const reference = { messageId: target.id, revision: target.revision, context: { kind: 'MESSAGE' as const } };
     await api.createRelation('root', {
       expectedRuleVersion, relationType: action === 'recap' ? 'REPLY' : action.toUpperCase(),
       ...(text && { sourceMessageId: text.id }),
-      targetRefs: [{ kind: 'message', messageId: target.id, reference }],
+      targetRefs: [messageTarget(target)],
       ...(action === 'recap' && { payload: { discussionNote: 'recap' as const } }),
       ...(vote ? { wager: points } : { recommendation: 1 }),
     });

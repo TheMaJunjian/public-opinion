@@ -85,6 +85,12 @@
 .discussion-original h1 { margin: 18px 0 12px; text-wrap: balance; }
 .discussion-body { white-space: pre-wrap; font-size: 17px; line-height: 1.94; }
 .reader-original-links { padding-top: 8px; margin-top: 22px; border-top: var(--rule); color: var(--text-secondary); font-size: 13px; }
+.reader .reader-follow { color: var(--fragment-accent); font-weight: 600; min-height: 44px; }
+.reader-success a { text-decoration: underline; text-underline-offset: 3px; }
+.reader .reader-follow:hover { text-decoration: underline; text-underline-offset: 4px; }
+.reader .reader-follow[data-following="true"] { color: var(--positive); }
+.reader-follow-confirm { margin-top: 12px; font-size: 14px; line-height: 1.7; }
+.reader-follow-confirm > p { margin: 6px 0; }
 .reader-share input { display: block; width: 100%; padding: 4px; color: inherit; background: var(--soft); }
 .participation-panel { padding: clamp(18px, 2vw, 26px); font-variant-numeric: tabular-nums; }
 .participation-switch, .reader-filters { display: flex; gap: 20px; font-size: 14px; border-bottom: var(--rule); }

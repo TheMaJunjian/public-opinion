@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { participationCost, type FeedPreview, type Participation } from '@gonglun/core';
+import type { FeedPreview, Participation } from '@gonglun/core';
 import { useAuth } from '../../context/AuthContext';
-import { useReaderPoints } from '../../components/readerPoints';
-import { api } from '../../api';
+import ReaderPrice from './ReaderPrice';
+import { useParticipationQuote } from './useParticipationQuote';
 import { discussionSignInPath } from '../../utils/discussionRoutes';
-import { actionNames, isVote, priceRules, publishDraft, waitText, type Draft, type PriceRules } from './participation';
+import { actionNames, isVote, publishDraft, type Draft } from './participation';
 
 const initial = (action: Participation): Draft => ({ action, content: '', points: '1' });
 const draftKey = (owner: string | undefined, target?: FeedPreview) =>
@@ -27,7 +27,6 @@ type Props = {
 export default function DiscussionComposer({ target, onSent, onStart, onOriginalChanged }: Props) {
   const { user } = useAuth();
   const location = useLocation();
-  const balance = useReaderPoints(user?.id);
   const choices: Participation[] = target ? ['reply', 'agree', 'disagree', 'reference'] : ['start'];
   if (target && user?.id === target.author.id) choices.push('recap');
   const key = draftKey(user?.id, target);
@@ -39,9 +38,6 @@ export default function DiscussionComposer({ target, onSent, onStart, onOriginal
   const [draft, setDraft] = useState(saved ?? initial(choices[0]!));
   const [open, setOpen] = useState(!target || !!saved);
   const [preview, setPreview] = useState(false);
-  const [rules, setRules] = useState<PriceRules>();
-  const [refresh, setRefresh] = useState(0);
-  const [priceError, setPriceError] = useState('');
   const [failure, setFailure] = useState('');
   const [storageError, setStorageError] = useState(false);
   const [sending, setSending] = useState(false);
@@ -51,25 +47,14 @@ export default function DiscussionComposer({ target, onSent, onStart, onOriginal
   const { action, content } = draft;
   const vote = isVote(action);
   const points = Number(draft.points);
-  const cost = rules && participationCost(action, !!content.trim(), points, rules);
+  const quote = useParticipationQuote(open, user?.id, action, !!content.trim(), points);
+  const { rules, cost, missing } = quote;
   const invalid = vote && (!/^[1-9]\d*$/.test(draft.points) || !Number.isSafeInteger(points) || (cost && !Number.isSafeInteger(cost.total)));
-  const available = balance?.available;
-  const missing = cost && available != null ? Math.max(0, cost.total - available) : null;
-  const eta = missing ? waitText(missing, balance?.timer ?? null) : '';
   const ready = !invalid && (!!content.trim() || vote) && content.length <= 50000;
   const editable = !sending && !preview && !draftChoice;
   const returnTo = discussionSignInPath(location);
 
   useLayoutEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
-  useEffect(() => {
-    if (!open) return;
-    let current = true;
-    setPriceError(''); setRules(undefined);
-    api.getCurrentRules().then(priceRules).then(data => { if (current) setRules(data); })
-      .catch(() => { if (current) setPriceError('暂时无法获取收费规则，草稿仍可编辑。'); });
-    return () => { current = false; };
-  }, [open, refresh]);
-
   useEffect(() => {
     if (!open) return;
     try {
@@ -99,7 +84,7 @@ export default function DiscussionComposer({ target, onSent, onStart, onOriginal
       if (!active.current) return;
       const code = (error as { code?: string }).code;
       if (code === 'RULES_CHANGED') {
-        setRefresh(value => value + 1); setPreview(false);
+        quote.reload(); setPreview(false);
       } else if (code === 'DISCUSSION_CHANGED') {
         setPreview(false);
         onOriginalChanged?.();
@@ -144,22 +129,7 @@ export default function DiscussionComposer({ target, onSent, onStart, onOriginal
           onChange={event => setDraft({ ...draft, points: event.target.value })} /> 点</label>}
       </>}
       {invalid && <p role="alert">投入须为有效正整数</p>}
-      {!invalid && cost && <div className="reader-price">
-        <div className="reader-row"><strong>发布需 {cost.total} 点</strong>
-          {user && <span>{available == null ? '正在读取余额' : `可用 ${available} 点`}</span>}</div>
-        <div className="reader-price-items">{[
-          `协议费 ${cost.protocol}`, cost.value && `价值投入 ${cost.value}`, cost.wager && `立场投入 ${cost.wager}`,
-          cost.review && `审核报酬预留 ${cost.review}`, cost.deposit && `审核自押 ${cost.deposit}`,
-        ].filter(Boolean).map(item => <span key={item}>{item}</span>)}</div>
-        <details><summary>这些点用在哪里？</summary>
-          <p>本次会生成 {cost.messages} 条消息{cost.messages > 1 ? '（正文和关系各一条）' : ''}，每条收取协议费。{cost.value > 0 && '每条非表态消息以 1 点支持其讨论价值。'}
-            {cost.review > 0 && '有正文时另预留审核报酬，并对审核通过自押。'}投入的点数会锁定，结算时可能获得分配或损失投入。</p>
-        </details>
-        {!!missing && <p className="reader-missing">还差 {missing} 点{eta && `，保持页面开启${eta}`}。余额足够后仍需手动确认。</p>}
-      </div>}
-      {priceError && <p role="alert">{priceError} <button className="reader-quiet" type="button" onClick={() => setRefresh(n => n + 1)}>重新读取</button></p>}
-      {user && balance?.failed && <p role="alert">余额读取失败。<button type="button" className="reader-quiet"
-        onClick={() => window.dispatchEvent(new Event('points-refresh'))}>重试</button></p>}
+      <ReaderPrice quote={quote} invalid={invalid} />
       {failure && <p role="alert">{failure}</p>}
       {storageError && <p role="alert">浏览器无法暂存草稿，请先复制正文再离开。</p>}
       <div className="reader-submit">

@@ -408,6 +408,7 @@ export function getAttentionUsers(scopeMessageId: string) {
 
 export function createRelation(scopeMessageId: string, data: {
   expectedRuleVersion?: number;
+  expectedFollowState?: import('@gonglun/core').DiscussionFollowState;
   reviewWager?: number;
   joinContribution?: {wager:number;recommendation:number};
   relationType: string;

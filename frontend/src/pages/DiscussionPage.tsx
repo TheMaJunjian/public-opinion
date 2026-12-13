@@ -4,6 +4,7 @@ import { discussionFilters, type DiscussionFilter, type DiscussionResponse, type
 import { useAuth } from '../context/AuthContext';
 import { discussionDate, discussionLinks, discussionPath, graphPath } from '../utils/discussionRoutes';
 import DiscussionComposer from './discussion/DiscussionComposer';
+import DiscussionFollow from './discussion/DiscussionFollow';
 import ParticipationPanel from './discussion/ParticipationPanel';
 import ExampleDiscussion from './discussion/ExampleDiscussion';
 import { useDiscussion } from './discussion/useDiscussion';
@@ -106,10 +107,10 @@ function Topic({ id }: { id: string }) {
           <span className="reader-recap-content">{recap.excerpt}</span>
           <span>查看小结与回应 →</span>
         </Link>}
-        <div className="reader-row reader-original-links">
+        <DiscussionFollow key={message.revision} target={message} state={page.followState} refresh={() => void load()}>
           <Share id={id} />
           <GraphLink id={id}>打开关系图</GraphLink>
-        </div>
+        </DiscussionFollow>
       </article>
       <aside className="discussion-aside"><ParticipationPanel page={page} /></aside>
       <div className="reader-card discussion-body-area">
@@ -151,7 +152,7 @@ export default function DiscussionPage() {
         ← {state?.fromDiscussion ? '返回上一条' : '返回讨论列表'}</button> : <Link to="/">← 讨论首页</Link>}
       {id && <Link to="/discussion?new=1" state={{ fromDiscussion: true }}>＋ 发起讨论</Link>}
     </nav>
-    {loading ? <p role="status">正在确认会话…</p> : id ? <Topic key={id} id={id} />
+    {loading ? <p role="status">正在确认会话…</p> : id ? <Topic key={JSON.stringify([user?.id, id])} id={id} />
       : params.get('example') === '1' ? <ExampleDiscussion />
       : params.get('new') === '1' ? <div className="reader-card discussion-new">
         <h1>发起讨论</h1>

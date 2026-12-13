@@ -12,13 +12,15 @@ const tabs: Array<{ mode: FeedMode; label: string }> = [
   { mode: 'recommended', label: '推荐' }, { mode: 'following', label: '关注' }, { mode: 'latest', label: '最新' },
 ];
 /** Retain individual IDs and cursors for refreshing and ranking. Group only for reading. */
-function discussionCards(items: FeedItem[]) {
+function discussionCards(items: FeedItem[], mode: FeedMode) {
   const visible = new Map(items.filter(item => item.excerpt).map(item => [item.id, item]));
   const grouped = new Map<string, { message: FeedPreview; lead: FeedItem; replies: FeedItem[] }>();
   for (const item of visible.values()) {
     let root: FeedPreview = item;
     const visited = new Set([item.id]);
-    while (visited.size <= 12) {
+    // A reply may itself be the followed subject. Its updates belong to it,
+    // so keep its own link and show the parent as context on this tab.
+    while (mode !== 'following' && visited.size <= 12) {
       const parent = visible.get(root.id)?.inReplyTo?.message;
       if (!parent?.excerpt) break;
       if (visited.has(parent.id)) { root = item; break; }
@@ -287,7 +289,7 @@ export default function FeedPage({ guest = false }: { guest?: boolean }) {
     } finally { if (current === generation.current) setSaving(null); }
   }
 
-  const cards = discussionCards(items);
+  const cards = discussionCards(items, mode);
   const renderReply = (root: string) => (reply: FeedItem) =>
     <Preview key={reply.id} item={reply} update parent={reply.inReplyTo} root={root} />;
   return <section ref={root} className="feed-page reader" aria-label="讨论首页" onPointerDown={() => { pointerDown.current = true; }}>
@@ -329,12 +331,14 @@ export default function FeedPage({ guest = false }: { guest?: boolean }) {
     <div className="feed-list" aria-busy={loading}>{cards.map(({ message: item, lead, replies }) => <article key={item.id} data-feed-id={item.id} className="feed-card" aria-label={`${item.author?.username ?? '与会者'}的${item.kind ?? '讨论'}`}>
       {!guest && <div className="feed-reason"><span>{lead.reasons?.join(' · ')}</span>
         {!!movements[lead.id] && <span className="feed-rank-change" aria-label={`较上次${movements[lead.id]! > 0 ? '上升' : '下降'} ${Math.abs(movements[lead.id]!)} 位`}>{movements[lead.id]! > 0 ? '↑' : '↓'} {Math.abs(movements[lead.id]!)}</span>}</div>}
-      <Preview item={item} />
+      <Preview item={item} parent={mode === 'following' ? lead.inReplyTo : undefined} />
       {replies.length > 0 && <div className="feed-updates">
         {replies.slice(0, 2).map(renderReply(item.id))}
         {replies.length > 2 && <details><summary>再看 {replies.length - 2} 条回应</summary>{replies.slice(2).map(renderReply(item.id))}</details>}
       </div>}
-      {!!lead.updates?.length && <div className="feed-updates"><p>相关进展</p>{lead.updates.map(update => <Preview key={update.id} item={update} update />)}</div>}
+      {!!lead.updates?.length && <div className="feed-updates"><p>最近回应</p>{lead.updates.map(update =>
+        <Preview key={update.id} item={update} update root={item.id}
+          parent={update.relation ? { relation: update.relation, message: item } : undefined} />)}</div>}
       <footer><Link to={discussionPath(item.id)} state={{ fromFeed: true }}>进入讨论 <span aria-hidden="true">→</span></Link>
         {!guest && <><Link to={graphPath(item.id)}>查看关系图</Link>
           <button type="button" disabled={saving !== null} onClick={() => void hide(item)}>减少此讨论</button></>}</footer>
@@ -342,7 +346,7 @@ export default function FeedPage({ guest = false }: { guest?: boolean }) {
     {loading && <div role="status" className="feed-loading">{items.length ? '正在加载更多讨论…' : '正在为你准备讨论…'}
       {!items.length && <div className="feed-skeleton" aria-hidden="true"><span /><span /><span /></div>}</div>}
     {!loading && !error && !cards.length && <div className="feed-empty"><h2>{mode === 'following' ? '这里会汇集你关注的讨论' : '暂时没有可展示的讨论'}</h2>
-      <p>{mode === 'following' ? '在工作台关注消息或分类，下次回来就能从这里继续。' : '可以先写下想讨论的问题，或打开已有的讨论文件。'}</p>
+      <p>{mode === 'following' ? '打开讨论，选择「关注讨论」并确认费用，就能在这里查看近期回应。也可以在工作台关注整个分类。' : '可以先写下想讨论的问题，或打开已有的讨论文件。'}</p>
       {mode !== 'latest' && <Link to="/?feed=latest">发现最新讨论</Link>}
       {!guest && <Link to="/discussion?example=1" state={{ fromFeed: true }}>查看互动示例</Link>}
       <Link to="/discussion?new=1" state={{ fromFeed: true }}>写下第一个问题</Link></div>}

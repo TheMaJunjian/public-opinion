@@ -42,6 +42,61 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); publishReaderPoints(null); sessionStorage.clear(); });
 
+it('lets a guest see the cost and return to the original after signing in, without following automatically', async () => {
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: '关注讨论' }));
+  expect(await screen.findByText('关注需 2 点')).toBeVisible();
+  fireEvent.click(screen.getByRole('link', { name: '登录后关注' }));
+  expect(screen.getByText('/discussion?msg=root&resume=1')).toBeVisible();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it('quotes follow and unfollow separately and submits the exact account, decision and revision only after confirmation', async () => {
+  auth.user = owner; budget(1);
+  api.getDiscussion.mockResolvedValueOnce({ ...page(), followState: 'none' })
+    .mockResolvedValueOnce({ ...page(), followState: 'direct' }).mockResolvedValue({ ...page(), followState: 'none' });
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: '回复' }));
+  fireEvent.change(screen.getByLabelText('正文'), { target: { value: '未发出的回复' } });
+  fireEvent.click(button('关注讨论'));
+  const follow = await screen.findByRole('button', { name: '确认关注 · 2 点' });
+  expect(follow).toBeDisabled();
+  expect(screen.getByText(/价值正方/)).toBeVisible();
+  act(() => budget(2));
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+  fireEvent.click(follow); fireEvent.click(follow);
+  expect(await screen.findByRole('link', { name: '查看关注列表' })).toHaveAttribute('href', '/?feed=following');
+  expect(api.withDiscussionBatch).toHaveBeenCalledExactlyOnceWith('a', expect.any(Function));
+  expect(api.createRelation).toHaveBeenCalledExactlyOnceWith('root', {
+    relationType: 'ATTENTION', payload: { subType: 'YES' }, expectedFollowState: 'none', expectedRuleVersion: 1,
+    recommendation: 1, targetRefs: [{ kind: 'message', messageId: 'root',
+      reference: { messageId: 'root', revision: 1, context: { kind: 'MESSAGE' } } }],
+  });
+  fireEvent.click(await screen.findByRole('button', { name: '已关注' }));
+  expect(screen.getByText(/价值反方/)).toBeVisible();
+  fireEvent.click(await screen.findByRole('button', { name: '确认取消关注 · 2 点' }));
+  expect(await screen.findByText('已取消关注。')).toBeVisible();
+  expect(api.createRelation).toHaveBeenLastCalledWith('root',
+    expect.objectContaining({ expectedFollowState: 'direct', payload: { subType: 'NO' } }));
+  expect(api.createMessage).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('正文')).toHaveValue('未发出的回复');
+});
+
+it('explains inherited follows and retires a stale confirmation without retrying it', async () => {
+  auth.user = owner; budget(100);
+  api.getDiscussion.mockResolvedValueOnce({ ...page(), followState: 'inherited' })
+    .mockResolvedValue({ ...page(), followState: 'none' });
+  api.createRelation.mockRejectedValueOnce(Object.assign(new Error('关注状态已变化'), { code: 'FOLLOW_CHANGED' }));
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: '随上级关注' }));
+  expect(screen.getByText(/上级.*仍/)).toBeVisible();
+  fireEvent.click(await screen.findByRole('button', { name: '确认取消关注 · 2 点' }));
+  expect(await screen.findByText('关注状态已变化')).toBeVisible();
+  expect(await screen.findByRole('button', { name: '关注讨论' })).toBeVisible();
+  expect(screen.queryByText(/确认取消关注/)).toBeNull();
+  expect(api.createRelation).toHaveBeenCalledTimes(1);
+});
+
 it('groups visible first-party links across pages, with a direct link for each reply and no personal requests for guests', async () => {
   const parent = preview('parent');
   const reply = (id: string) => ({ ...preview(id), inReplyTo: { message: parent, relation: 'reply' } });

@@ -3,7 +3,7 @@ import type { Store } from './db.js';
 
 const labels: Record<string, string> = { classify: '分类', summary: '总结', proposal: '提案', 'rule-change': '提案', operations: '公告', delegate: '委托', release: '代码' };
 
-export function feedEntry(message: Message) {
+export function feedContent(message: Message) {
   const actions = relations(message);
   const primary = actions.find(part => !(part.relation === 'member-of' && !part.roles.member?.length)
     && !((part.id === 'self-stance' || part.id.startsWith('minimum-self-stance-')) && ['agree', 'disagree'].includes(part.relation)
@@ -21,11 +21,13 @@ export function feedEntry(message: Message) {
     : body || savedText(data.content) || savedText(data.title);
   const excerpt = content.replace(/\s+/g, ' ').trim().slice(0, 420);
   if (!excerpt) return null;
-  return { id: message.id, authorId: message.authorId, revision: message.revision, sequence: message.sequence,
+  return { content, entry: { id: message.id, authorId: message.authorId, revision: message.revision, sequence: message.sequence,
     createdAt: message.createdAt, updatedAt: message.updatedAt, excerpt,
     kind: primary ? labels[primary.relation] ?? '讨论' : message.parts.some(part => part.type === 'web') ? '网页' : message.parts.some(part => part.type === 'code') ? '代码' : '讨论',
-    contextId: messageDisplayDependency(message)?.find(ref => ref.messageId !== message.id)?.messageId ?? null };
+    contextId: messageDisplayDependency(message)?.find(ref => ref.messageId !== message.id)?.messageId ?? null } };
 }
+
+export const feedEntry = (message: Message) => feedContent(message)?.entry ?? null;
 
 /** The transaction which publishes content also refreshes its bounded preview. */
 export async function indexFeedMessages(store: Store, messages: Message[]) {

@@ -11,11 +11,12 @@ import { executeBatch, executeCommand, previewBatch } from './ui-commands.js';
 import { sendSnapshot } from './snapshot-response.js';
 import { windowSnapshot } from './window-snapshot.js';
 import { discussionSnapshot } from './discussion-snapshot.js';
-import { feedPage, feedQuerySchema, feedRefreshSchema, feedHiddenSchema, feedResponse, hideFeedMessage } from './feed.js';
+import { feedPage, feedQuerySchema, feedRefreshSchema, feedHiddenSchema, feedResponse, hideFeedMessage, latestPage } from './feed.js';
+import { discussionQuery, publicFeedQuery, readDiscussion, withDiscussionParents } from './discussion-reader.js';
 import { measureQueries } from './query-timing.js';
 import {bodyVersionSchema} from './reference-schema.js';
 import {validateBodyVersion} from './validation.js';
-import {assertMessageReadable,sanitizeModeration} from './moderation-visibility.js';
+import {assertMessageReadable,sanitizeModeration,withModerationViewer} from './moderation-visibility.js';
 import {activitySchema, updateUsagePoints} from './usage-points.js';
 import {pointTransactions} from './point-transactions.js';
 import { notificationPage, notificationSummary, notificationQuerySchema, notificationSeenSchema, notificationMuteSchema,
@@ -41,7 +42,7 @@ export function createUiRouter(store: Store, publish: () => Promise<void>) {
         const started = performance.now();
         const measured = await measureQueries(async()=>{
             const session=await requireSession(store,req);
-            const page=await feedPage(store,session.user.id,query);
+            const page=await withDiscussionParents(store,session.user.id,await feedPage(store,session.user.id,query));
             const visible = res.locals.reviewSanitize ? await res.locals.reviewSanitize(page) : page;
             return feedResponse(visible,query);
         });
@@ -50,6 +51,16 @@ export function createUiRouter(store: Store, publish: () => Promise<void>) {
             .type('json').send(JSON.stringify(measured.value));
     };
     get('/feed',async(req,res)=>respondFeed(req,res,feedQuerySchema.parse(req.query)));
+    // Guest reads have no account signals, personal state, catalog or write access.
+    get('/public-feed',async(req,res)=>withModerationViewer(undefined, async()=>{
+        const query=publicFeedQuery.parse(req.query);
+        const page=await latestPage(store,undefined,{...query,mode:'latest'});
+        res.set('Cache-Control','private, no-store').json(await withDiscussionParents(store,undefined,page));
+    }));
+    get('/discussion',async(req,res)=>{
+        const viewer=(await currentSession(store,req))?.user.id;
+        res.set('Cache-Control','private, no-store').json(await readDiscussion(store,viewer,discussionQuery.parse(req.query)));
+    });
     // A bounded read body avoids putting hundreds of retained IDs into a URL.
     router.post('/feed/refresh',(req,res,next)=>{
         void store.read(()=>respondFeed(req,res,feedRefreshSchema.parse(req.body))).catch(next);

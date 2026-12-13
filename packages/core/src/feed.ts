@@ -15,6 +15,39 @@ export interface FeedItem extends FeedPreview {
   version?: string;
   reasons: string[];
   updates: FeedPreview[];
+  /** A visible, author-linked parent. Classification alone never implies a reply. */
+  inReplyTo?: DiscussionParent;
+}
+export type DiscussionLink = 'reply' | 'reference' | 'annotation' | 'agree' | 'disagree' | 'recap';
+export interface DiscussionParent {
+  relation: DiscussionLink;
+  message: FeedPreview;
+}
+export interface DiscussionResponse extends FeedPreview {
+  relationId: string;
+  relation: DiscussionLink;
+}
+export interface DiscussionSide {
+  people: number;
+  points: number;
+  contributors: { username: string; points: number }[];
+}
+/** One whole-message contract, cumulative across rounds for this revision only. */
+export interface DiscussionBalance {
+  pro: DiscussionSide;
+  con: DiscussionSide;
+  people: number;
+  status: 'open' | 'waiting' | 'settled' | 'frozen';
+  result: 'pro' | 'con' | 'tie' | null;
+  endsAt: string | null;
+}
+export interface DiscussionPage {
+  message: FeedPreview & { content: string };
+  inReplyTo?: DiscussionParent;
+  responses: DiscussionResponse[];
+  nextCursor: string | null;
+  stance: DiscussionBalance | null;
+  value: DiscussionBalance | null;
 }
 export interface FeedPage {
   items: FeedItem[];

@@ -34,11 +34,13 @@ function preview(entry: Entry): FeedPreview {
   return { id: entry.id, revision: entry.revision, excerpt: entry.excerpt, kind: entry.kind, author: entry.author,
     createdAt: entry.createdAt, updatedAt: entry.updatedAt, hasCorrections: entry.hasCorrections };
 }
-async function signals(store: Store, userId: string, rows: Entry[]): Promise<Signals> {
+async function signals(store: Store, userId: string | undefined, rows: Entry[], edges: string[] = []): Promise<Signals> {
   const ancestors = await recommendedAncestors(store, rows.map(row => row.id));
-  const ids = [...new Set(rows.flatMap(row => [row.id, row.groupId, ...ancestors.get(row.id) ?? []]))];
+  const ids = [...new Set([...rows.flatMap(row => [row.id, row.groupId, ...ancestors.get(row.id) ?? []]), ...edges])];
   const result: Signals = { followed: new Set(), related: new Set(), hidden: new Set(), read: new Set(), ancestors };
   if (!ids.length) return result;
+  for (const id of await retiredOrganizationIds(store)) result.hidden.add(id);
+  if (!userId) return result;
   const marks = await store.db.prepare(`SELECT "targetId",family,action FROM personal_marks
     WHERE "authorId"=$1 AND "targetId"=ANY($2::text[]) AND family IN ('follow','block','read','archive')`).all(userId, ids);
   for (const mark of marks) {
@@ -53,7 +55,6 @@ async function signals(store: Store, userId: string, rows: Entry[]): Promise<Sig
   }
   const hidden = await store.db.prepare('SELECT "messageId" FROM feed_hidden WHERE "userId"=$1 AND "messageId"=ANY($2::text[])').all(userId, ids);
   for (const row of hidden) result.hidden.add(String(row.messageId));
-  for (const id of await retiredOrganizationIds(store)) result.hidden.add(id);
   if ((await store.rules()).moderation?.enabled) {
     const rejected = await store.db.prepare(`SELECT target.id FROM unnest($2::text[]) AS target(id)
       JOIN LATERAL (SELECT id,round FROM moderation_cases WHERE "messageId"=target.id ORDER BY revision DESC LIMIT 1) c ON TRUE
@@ -78,6 +79,15 @@ async function signals(store: Store, userId: string, rows: Entry[]): Promise<Sig
 const follows = (row: Entry, state: Signals) => state.followed.has(row.id);
 const relevant = (row: Entry, state: Signals) => state.related.has(row.id) || state.related.has(row.groupId);
 const excluded = (row: Entry, state: Signals) => [row.id, row.groupId, ...state.ancestors.get(row.id) ?? []].some(id => state.hidden.has(id));
+/** Recheck all edges and their endpoints before attaching a preview to another card. */
+export async function visiblePreviews(store: Store, userId: string | undefined, ids: string[], edges: string[] = []) {
+  const rows = await loadEntries(store, [...new Set(ids)]);
+  const state = await signals(store, userId, rows, edges);
+  const blocked = await inaccessibleMessages(store, [...new Set([...ids, ...edges])], userId);
+  for (const id of state.hidden) blocked.add(id);
+  const previews = new Map(rows.filter(row => !blocked.has(row.id) && !excluded(row, state)).map(row => [row.id, preview(row)]));
+  return { previews, blocked };
+}
 const reasons = (row: Entry, state: Signals, mode: FeedMode): string[] => mode === 'latest' ? ['按发布时间和更新顺序展示']
   : [follows(row, state) ? '你关注的消息或分类' : relevant(row, state) ? '与你的参与有关' : '近期讨论，发现新的内容'];
 
@@ -181,7 +191,7 @@ export function feedResponse(page:FeedPage, query:Query):FeedPage {
 
 const latestCursor = z.object({ through: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   sequence: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER), id: z.string().max(200) }).strict();
-async function latestPage(store: Store, userId: string, query: Query): Promise<FeedPage> {
+export async function latestPage(store: Store, userId: string | undefined, query: Query): Promise<FeedPage> {
   let cursor: z.infer<typeof latestCursor>;
   try { cursor = query.cursor ? latestCursor.parse(JSON.parse(Buffer.from(query.cursor, 'base64url').toString('utf8')))
     : { through: await store.latestSequence(), sequence: Number.MAX_SAFE_INTEGER, id: '' }; }

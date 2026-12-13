@@ -1,0 +1,116 @@
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { afterEach, expect, it } from 'vitest';
+import { PARTICIPATION_AGREEMENT_VERSION, type DiscussionPage, type FeedPage } from '@gonglun/core';
+import { cleanupTestDatabases, createTestApp } from './test-database.js';
+import { executeCommand } from './ui-commands.js';
+
+afterEach(cleanupTestDatabases);
+
+async function meeting() {
+  const app = await createTestApp({ moderation: true });
+  const { store } = app;
+  async function member(name: string) {
+    const agent = request.agent(app);
+    const register = await agent.post('/api/register').send({
+      acceptedAgreementVersion: PARTICIPATION_AGREEMENT_VERSION, name, password: randomUUID(),
+    }).expect(201);
+    const user = await store.user(register.body.user.id);
+    const send = async (path: string, body: Record<string, unknown>) => {
+      const result = await store.transaction(() => executeCommand({ store, user, requestId: randomUUID() }, 'POST', path, body));
+      return (result as { id: string }).id;
+    };
+    return {
+      user, agent,
+      say: (content: string) => send('/messages', { content, recommendation: 1 }),
+      link: (target: string, sourceMessageId: string, relationType = 'REPLY', recap = false) => send('/relations', {
+        targetRefs: [{ kind: 'message', messageId: target }], sourceMessageId, relationType,
+        payload: recap ? { discussionNote: 'recap' } : {}, recommendation: 1,
+      }),
+      vote: (target: string, wager: number, quote?: string) => send('/relations', {
+        targetRefs: [quote ? { kind: 'text-fragment', messageId: target, text: quote } : { kind: 'message', messageId: target }],
+        relationType: wager > 0 ? 'AGREE' : 'DISAGREE', wager: Math.abs(wager),
+      }),
+      hide: (messageId: string) => agent.post('/api/ui/feed/hidden').set('x-csrf-token', register.body.csrf)
+        .send({ messageId, hidden: true }).expect(200),
+    };
+  }
+  const read = async (id: string, cursor?: string): Promise<DiscussionPage> =>
+    (await request(app).get('/api/ui/discussion').query({ id, limit: 2, cursor }).expect(200)).body;
+  return { app, store, member, read };
+}
+
+it('lets a visitor read just public messages, navigate a thread and page through real links without creating any state', async () => {
+  const { app, store, member, read } = await meeting();
+  const alice = await member('alice'), bob = await member('bob');
+  const content = '试行四周？\n' + '详细说明'.repeat(140);
+  const parent = await alice.say(content);
+  const replies = [await bob.say('理由一'), await bob.say('来源二'), await alice.say('先试行，月底复盘')];
+  await bob.link(parent, replies[0]!);
+  await bob.link(parent, replies[1]!, 'REFERENCE');
+  await alice.link(parent, replies[2]!, 'REPLY', true);
+  const before = await store.latestSequence();
+  const home = await request(app).get('/api/ui/public-feed').expect(200);
+  expect(home.headers['cache-control']).toBe('private, no-store');
+  const feed = home.body as FeedPage;
+  expect(feed.mode).toBe('latest');
+  expect(feed.items.filter(item => item.inReplyTo?.message.id === parent)).toHaveLength(3);
+  expect(feed.items.every(item => !('parts' in item) && !('content' in item) && item.excerpt.length <= 420)).toBe(true);
+  expect(JSON.stringify(feed)).not.toMatch(/csrf|personalStates|spending|ledger|signature/);
+  const first = await read(parent);
+  expect(first.message.content).toBe(content);
+  expect(first.responses.map(row => row.relation)).toEqual(['recap', 'reference']);
+  expect(first.nextCursor).toBeTruthy();
+  const last = await read(parent, first.nextCursor!);
+  expect(last.responses.map(row => row.id)).toEqual([replies[0]]);
+  expect(last.nextCursor).toBeNull();
+  expect((await read(replies[0]!)).inReplyTo?.message.id).toBe(parent);
+  await request(app).get('/api/ui/discussion').query({ id: replies[0], cursor: first.nextCursor }).expect(409);
+  await request(app).get('/api/ui/discussion').query({ id: parent, cursor: 'broken' }).expect(400);
+  await request(app).get('/api/ui/public-feed?mode=following').expect(400);
+  await request(app).get('/api/ui/discussion').query({ id: parent, limit: '9999' }).expect(400);
+  await request(app).get('/api/ui/feed').expect(401);
+  expect(await store.latestSequence()).toBe(before);
+});
+
+it('counts an account once per side and overall, keeps value separate and excludes fragment investments', async () => {
+  const { member, read } = await meeting();
+  const alice = await member('alice'), bob = await member('bob'), carol = await member('carol');
+  const parent = await alice.say('我们应该试行这项安排。');
+  await bob.vote(parent, 3); await bob.vote(parent, 2);
+  await alice.vote(parent, 5); await carol.vote(parent, -15);
+  await carol.vote(parent, 30, '试行');
+  const { stance, value } = await read(parent);
+  expect(stance).toMatchObject({ status: 'open', result: null, people: 3, pro: { people: 2, points: 10 }, con: { people: 1, points: 15 } });
+  expect(stance?.pro.contributors).toContainEqual({ username: 'bob', points: 5 });
+  expect(value).toMatchObject({ pro: { people: 1, points: 1 }, con: { people: 0, points: 0 } });
+  await bob.vote(parent, -1);
+  expect((await read(parent)).stance).toMatchObject({ people: 3, pro: { people: 2, points: 10 }, con: { people: 2, points: 16 } });
+});
+
+it('does not let a third party reparent a message, impersonate the author or reveal hidden and rejected content', async () => {
+  const { app, store, member, read } = await meeting();
+  const alice = await member('alice'), bob = await member('bob');
+  const parent = await alice.say('不应泄露的原文'), other = await alice.say('另一篇独立讨论');
+  const response = await bob.say('一条回复');
+  await bob.link(parent, response, 'REPLY', true);
+  await bob.link(parent, other);
+  expect((await read(other)).inReplyTo).toBeUndefined();
+  expect((await read(parent)).responses.map(row => row.relation)).toEqual(['reply']);
+  await alice.hide(response);
+  const hidden = await alice.agent.get('/api/ui/discussion').query({ id: parent }).expect(200);
+  expect(hidden.body.responses).toEqual([]);
+  expect((await read(parent)).responses).toHaveLength(1);
+  await store.transaction(async () => {
+    await store.db.prepare("UPDATE moderation_cases SET status='rejected' WHERE \"messageId\"=$1").run(parent);
+  });
+  await request(app).get('/api/ui/discussion').query({ id: parent }).expect(404);
+  expect((await read(response)).inReplyTo).toBeUndefined();
+  for (const client of [request(app), alice.agent]) {
+    const home = await client.get('/api/ui/public-feed').expect(200);
+    expect(home.text).not.toContain('不应泄露的原文');
+    expect(home.text).not.toContain(parent);
+  }
+  const personal = await bob.agent.get('/api/ui/feed').expect(200);
+  expect(personal.text).not.toContain(parent);
+});

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" type="image/svg+xml" href="/gonglun.svg">
   <title>公论 · 争论、投票、结算。线上文字开会。</title>
-  <meta name="description" content="公论是争论、辩论和线上文字开会的工具。发言投票（权），胜方获得贡献点（钱），留下被认可的信息（真理）。了解贡献点、公开运营与楚门计划，参与共建。">
+  <meta name="description" content="公论是讨论、投票和线上文字开会的工具。阅读公开讨论，比较双方的理由和投入，了解贡献点、公开运营与楚门计划。">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="供 AI 阅读的功能说明">
   <link rel="stylesheet" href="/about.css">
 </head>
@@ -43,9 +43,9 @@
   </aside>
   <main id="main">
     <div class="eyebrow">一切记录在案，是非自有公论</div>
-    <h1>争论、投票、结算。<small>线上文字开会。</small></h1>
-    <p class="manifesto">公论中有：发言投票（权），胜利的一方获得贡献点（钱），给所有人留下被认可的信息（真理）。</p>
-    <div class="actions" id="start"><a class="button primary" href="/#/messages">开始发言</a><a class="button" href="#operate">加入共建</a><a class="button" href="#documents">阅读规则与文档</a><a class="button" href="/llms.txt">供 AI 阅读</a></div>
+    <h1>让争论有结果，<small>让结论有依据。</small></h1>
+    <p class="manifesto">围绕一个问题读原文、看理由、补充依据。公论分别展示双方人数和投入的贡献点，帮助你看清分歧。结算反映参与者的阶段性判断，事实仍需核实，提议是否执行由参与方决定。</p>
+    <div class="actions" id="start"><a class="button primary" href="/#/discussion?example=1">体验一次表态</a><a class="button" href="/#/discussion?new=1">发起讨论</a><a class="button" href="#operate">加入共建</a><a class="button" href="#documents">阅读规则与文档</a><a class="button" href="/llms.txt">供 AI 阅读</a></div>
 
     <section class="section" aria-labelledby="features">
       <h2 id="features">让争论留下结果</h2>
@@ -59,12 +59,12 @@
 
     <section class="section" aria-labelledby="quick-start">
       <h2 id="quick-start">上手</h2>
-      <p>先读一条消息，再试着写下你的回应。实际投入、消息数量和费用，以发送前预览为准。</p>
+      <p>访客可以直接阅读公开讨论。想先试一试？互动示例只用模拟点数，无需登录。</p>
       <ol class="quick-start-steps">
-        <li><strong>进入工作台。</strong>浏览消息图或列表。新用户阅读并勾选<a href="/agreements/participation-2026-11-22-1.html" target="_blank" rel="noopener noreferrer">《公论参与协议》</a>即可注册，创建者和其他用户权限相同。</li>
-        <li><strong>写下第一条文本。</strong>在“输入框（消息与关系设置）”中输入正文，设置真假、价值投入，检查预览后发送。</li>
-        <li><strong>回应已有内容。</strong>选中目标消息，选择回复、引用、赞同等关系，按提示补齐内容与投入。</li>
-        <li><strong>检查结果。</strong>在消息卡中查看内容、关系和投入，通过“真假仲裁”或“价值仲裁”入口了解投票与结算。</li>
+        <li><strong>打开原文。</strong>先看支持和反对的理由。每侧人数按账号去重，结算比较累计投入点数。“讨论价值”单独评价这条内容是否值得讨论。</li>
+        <li><strong>选择参与方式。</strong>可以只回复或补充依据，也可以支持或反对并附上理由。新问题用“发起讨论”，发起人还可写小结，记录共识、分歧和下一步。</li>
+        <li><strong>核对费用再发布。</strong>起草和预览免费。默认发起讨论需 18 点，单独表态最低 2 点，文字回复需 20 点，实际以预览为准。新用户阅读并勾选<a href="/agreements/participation-2026-11-22-1.html" target="_blank" rel="noopener noreferrer">《公论参与协议》</a>即可注册。登录后仍需手动确认发布。</li>
+        <li><strong>继续追溯。</strong>打开<a href="/#/messages">消息工作台</a>查看关系图或列表，引用具体片段、比较正文版本，或通过“真假仲裁”和“价值仲裁”查看投票与结算。</li>
       </ol>
       <p><a href="/docs/usage.html#发言与创建关系">继续阅读发言与关系操作 ↗</a></p>
     </section>
@@ -78,7 +78,7 @@
         <article><h3 id="guide-relations">关系类型</h3><p>选择回复、引用、赞同等关系，按提示补齐来源、目标与正文；不同关系有各自的发送条件。</p></article>
         <article><h3 id="guide-composer">正文与附加设置</h3><p>在输入框中填写正文，按当前关系设置附加类型与说明。发送按钮旁会提示缺失条件。</p></article>
         <article><h3 id="guide-costs">投入与费用</h3><p>设置文本与关系的真假、价值投入。内容型消息和自定义标签默认冻结审核费 6 点、自押 10 点。每轮前 3 名不同有效审核者各得 2 点参与报酬，重复提交不重复领取，未使用预算返还。最低审核押注 2 点，另付协议费；发布自押支持通过，自押与审核押注共同结算。每次复核追加审核费 6 点、自押 10 点及协议费 1 点，共 17 点。申诉不通过押通过，质疑已通过押不通过。自押计入结算权重，不领取参与报酬；胜方按全部同向投入比例取回本金并分享反方押注。已发放参与报酬不因复核撤回。费用参数可调整，一次操作可能新建多条消息，以预览合计为准。</p></article>
-        <article><h3>审核与传播</h3><p>内容发布后即可阅读。登录后从导航栏“审核”查看全部公开待审版本，打开其中任一版本提交判断或按已有押注发起结算，包括审核自己的内容。点击消息卡上的审核数字可查看理由，盾牌打开审核面板。</p><p>审核结算不通过后，其他人看到占位卡，相关引用也会隐藏。作者仍可阅读原文和申请复核。复核期间沿用该版本的阅读范围。复核已通过或未定的版本时，内容仍然公开。</p></article>
+        <article><h3>审核与传播</h3><p>内容发布后即可阅读。登录后在讨论页选择“更多 → 审核”，或在工作台选择“审核”，即可查看全部公开待审版本，打开其中任一版本提交判断或按已有押注发起结算，包括审核自己的内容。点击消息卡上的审核数字可查看理由，盾牌打开审核面板。</p><p>审核结算不通过后，其他人看到占位卡，相关引用也会隐藏。作者仍可阅读原文和申请复核。复核期间沿用该版本的阅读范围。复核已通过或未定的版本时，内容仍然公开。</p></article>
         <article><h3>消息卡与仲裁入口</h3><p>用消息卡的真假、价值入口分别投票和结算。双方都可按所选立场投入，结算按累计押注点数计算。</p></article>
       </div>
       <h3 id="guide-stake-tiers">投入档位说明</h3>

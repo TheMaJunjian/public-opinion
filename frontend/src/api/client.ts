@@ -1,5 +1,5 @@
 import { signPayloadWithPrivateJwk } from '../utils/signature';
-import type { Session, Reference, ReadingMark,BodyVersion,Message as CoreMessage, FeedMode, FeedPage } from '@gonglun/core';
+import type { Session, Reference, ReadingMark,BodyVersion,Message as CoreMessage, DiscussionFilter, DiscussionPage, FeedMode, FeedPage } from '@gonglun/core';
 import { decodeWorkbenchSnapshot, type CompactSnapshot } from '@gonglun/core';
 import { cancelCommandBatch, isPendingMessage, queueCommand, runCommandBatch, prepareCommandBatch as prepareBatch, commitPreparedBatch, type PreparedCommandBatch, type CommandCommit } from './commandBatch';
 import { beginRequestOperation, clearWriteRequestIdentity, fetchJsonWithDeadline, requestOwner, singleRequest, UncertainRequestError, writeRequestIdentity } from '../utils/requestLifecycle';
@@ -112,8 +112,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 export const getReadingState = () => request<{marks:ReadingMark[]}>('/reading-state');
 export const getPublicFeed = (cursor?: string, signal?: AbortSignal) =>
   request<FeedPage>(`/public-feed?${new URLSearchParams(cursor ? { cursor } : {})}`, { signal });
-export const getDiscussion = (id: string, cursor?: string, signal?: AbortSignal) =>
-  request<import('@gonglun/core').DiscussionPage>(`/discussion?${new URLSearchParams({ id, ...(cursor && { cursor }) })}`, { signal });
+export const getDiscussion = (id: string, cursor?: string, signal?: AbortSignal, filter: DiscussionFilter = 'all') =>
+  request<DiscussionPage>(`/discussion?${new URLSearchParams({ id, ...(cursor && { cursor }), ...(filter !== 'all' && { filter }) })}`, { signal });
 export const getFeed = (mode: FeedMode, cursor?: string, signal?: AbortSignal, window?: { limit: number; retain: string[]; versions?: string[] }) => {
   if (window) return request<FeedPage>('/feed/refresh', { method: 'POST', body: JSON.stringify({ mode, ...window }), signal });
   const query = new URLSearchParams({ mode, limit: '20' });

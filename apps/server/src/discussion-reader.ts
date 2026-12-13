@@ -1,4 +1,4 @@
-import { referenceKey, type DiscussionBalance, type DiscussionLink, type DiscussionPage, type DiscussionParent,
+import { discussionFilters, referenceKey, type DiscussionBalance, type DiscussionFilter, type DiscussionLink, type DiscussionPage, type DiscussionParent,
   type DiscussionResponse, type FeedPage, type FeedPreview, type Reference, type Round } from '@gonglun/core';
 import { z } from 'zod';
 import { DomainError, type Store } from './db.js';
@@ -11,8 +11,9 @@ const identifier = z.string().min(1).max(200);
 export const publicFeedQuery = z.object({
   limit: z.coerce.number().int().min(1).max(30).default(20), cursor: z.string().max(1000).optional(),
 }).strict();
-export const discussionQuery = publicFeedQuery.extend({ id: identifier });
-const cursorSchema = z.object({ subject: identifier, revision: z.number().int().positive(),
+const responseFilter = z.enum(discussionFilters).default('all');
+export const discussionQuery = publicFeedQuery.extend({ id: identifier, filter: responseFilter });
+const cursorSchema = z.object({ subject: identifier, filter: responseFilter, revision: z.number().int().positive(),
   sequence: z.number().int().nonnegative().safe(), id: identifier }).strict();
 
 interface Edge { id: string; sequence: number; source: string; target: string; relation: DiscussionLink }
@@ -102,22 +103,27 @@ export async function withDiscussionParents(store: Store, viewer: string | undef
   }) };
 }
 
-async function replies(store: Store, viewer: string | undefined, subject: string, revision: number, limit: number, token?: string) {
-  let cursor = { subject, revision, sequence: Number.MAX_SAFE_INTEGER, id: '' };
+async function replies(store: Store, viewer: string | undefined, subject: string, revision: number,
+  filter: DiscussionFilter, limit: number, token?: string) {
+  let cursor = { subject, revision, filter, sequence: Number.MAX_SAFE_INTEGER, id: '' };
   if (token) {
     try { cursor = cursorSchema.parse(JSON.parse(Buffer.from(token, 'base64url').toString('utf8'))); }
     catch { throw new DomainError('回复分页游标无效'); }
     if (cursor.subject !== subject || cursor.revision !== revision) throw new DomainError('原文版本已变化，请刷新讨论', 409);
+    if (cursor.filter !== filter) throw new DomainError('回应的筛选条件已变化，请刷新讨论', 409);
   }
+  // Select by the verified link, not by a later vote or by keywords in the source text.
+  const kinds = filter === 'all' ? null : filter === 'evidence' ? ['reference', 'annotation'] : [filter];
   const responses: DiscussionResponse[] = [];
   let more = false;
   for (let pass = 0; pass < 4; pass++) {
-    const rows = await store.db.prepare(`${edgeSql('target')} AND (l.sequence,l.id)<($2,$3)
-      ORDER BY l.sequence DESC,l.id DESC LIMIT 60`).all<Edge>([subject], cursor.sequence, cursor.id);
+    const rows = await store.db.prepare(`SELECT * FROM (${edgeSql('target')}) edges
+      WHERE (sequence,id)<($2,$3) AND ($4::text[] IS NULL OR relation=ANY($4))
+      ORDER BY sequence DESC,id DESC LIMIT 60`).all<Edge>([subject], cursor.sequence, cursor.id, kinds);
     const { previews, blocked } = await visiblePreviews(store, viewer, rows.map(row => row.source), rows.map(row => row.id));
     more = rows.length === 60;
     for (const [index, row] of rows.entries()) {
-      cursor = { subject, revision, sequence: row.sequence, id: row.id };
+      cursor = { subject, revision, filter, sequence: row.sequence, id: row.id };
       const source = previews.get(row.source);
       if (source && !blocked.has(row.id)) responses.push({ ...source, relationId: row.id, relation: row.relation });
       if (responses.length === limit) { more ||= index < rows.length - 1; break; }
@@ -163,15 +169,22 @@ async function valueKeys(store: Store, target: Reference) {
 }
 
 export async function readDiscussion(store: Store, viewer: string | undefined, query: z.infer<typeof discussionQuery>): Promise<DiscussionPage> {
-  const { id, limit, cursor } = query;
+  const { id, limit, cursor, filter } = query;
   const { previews } = await visiblePreviews(store, viewer, [id], [], 'direct');
   const preview = previews.get(id);
   const readable = preview && feedContent(await store.message(id));
   if (!preview || !readable) throw new DomainError('这条内容暂时无法在讨论页查看', 404);
   const target = { messageId: id, revision: preview.revision };
   const inReplyTo = (await parentsFor(store, viewer, [id])).get(id);
+  const window = await replies(store, viewer, id, preview.revision, filter, limit, cursor);
+  const canUseWindow = !cursor && (filter === 'all' || filter === 'recap');
+  let latestRecap = canUseWindow ? window.responses.find(row => row.relation === 'recap') : undefined;
+  if (!canUseWindow || filter === 'all' && window.nextCursor && !latestRecap) {
+    // Apply the same relation, revision and visibility checks to the recap as to the timeline.
+    latestRecap = (await replies(store, viewer, id, preview.revision, 'recap', 1)).responses[0];
+  }
   return { message: { ...preview, content: readable.content }, ...(inReplyTo && { inReplyTo }),
-    ...await replies(store, viewer, id, preview.revision, limit, cursor),
+    ...window, ...(latestRecap && { latestRecap }),
     stance: await balance(store, [referenceKey(target)], 'TRUTH'),
     value: await balance(store, await valueKeys(store, target), 'VALUE') };
 }

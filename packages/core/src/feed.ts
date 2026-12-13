@@ -24,6 +24,8 @@ export interface FeedItem extends FeedPreview {
   inReplyTo?: DiscussionParent;
 }
 export type DiscussionLink = 'reply' | 'reference' | 'annotation' | 'agree' | 'disagree' | 'recap';
+export const discussionFilters = ['all', 'agree', 'disagree', 'evidence', 'recap'] as const;
+export type DiscussionFilter = typeof discussionFilters[number];
 export interface DiscussionParent {
   relation: DiscussionLink;
   message: FeedPreview;
@@ -49,6 +51,8 @@ export interface DiscussionBalance {
 export interface DiscussionPage {
   message: FeedPreview & { content: string };
   inReplyTo?: DiscussionParent;
+  /** Newest visible, author-written recap, independent of the active response window. */
+  latestRecap?: DiscussionResponse;
   responses: DiscussionResponse[];
   nextCursor: string | null;
   stance: DiscussionBalance | null;

@@ -111,6 +111,47 @@ it('keeps ordinary replies readable when the last filterable response disappears
   expect(screen.queryByRole('button', { name: '发起人小结' })).toBeNull();
 });
 
+it('shows the latest author recap even if only plain replies are on screen and pages older reasons by type', async () => {
+  const latestRecap = { ...preview('plan'), relation: 'recap' as const, relationId: 'plan-link' };
+  const first = { ...page(), latestRecap, responses: [{ ...preview('new'), relationId: 'r', relation: 'reply' }], nextCursor: 'all-2' };
+  const argument = (id: string) => ({ ...preview(id), relationId: id + '-link', relation: 'disagree' });
+  api.getDiscussion.mockResolvedValueOnce(first)
+    .mockResolvedValueOnce({ ...first, responses: [argument('against')], nextCursor: 'against-2' })
+    .mockResolvedValueOnce({ ...first, responses: [argument('older')], nextCursor: null })
+    .mockResolvedValueOnce(first);
+  mount();
+  expect(await screen.findByRole('link', { name: /发起人小结.*正文 plan/ })).toHaveAttribute('href', '/discussion?msg=plan');
+  fireEvent.click(button('反对理由'));
+  expect(await screen.findByText('正文 against')).toBeVisible();
+  expect(api.getDiscussion).toHaveBeenLastCalledWith('root', undefined, expect.any(AbortSignal), 'disagree');
+  expect(screen.queryByText('正文 new')).toBeNull();
+  fireEvent.click(button('加载更多回应'));
+  expect(await screen.findByText('正文 older')).toBeVisible();
+  expect(api.getDiscussion).toHaveBeenLastCalledWith('root', 'against-2', expect.any(AbortSignal), 'disagree');
+  expect(screen.getByText('正文 against')).toBeVisible();
+  fireEvent.click(button('全部'));
+  expect(await screen.findByText('正文 new')).toBeVisible();
+  expect(screen.queryByText('正文 against')).toBeNull();
+});
+
+it('ignores a slower earlier filter and keeps the composer draft while changing filters', async () => {
+  let finish!: (value: unknown) => void;
+  api.getDiscussion.mockResolvedValueOnce({ ...page(), nextCursor: 'more' })
+    .mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce({ ...page(), responses: [{ ...preview('source'), relation: 'reference', relationId: 's' }] });
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: '回复' }));
+  fireEvent.change(screen.getByLabelText('正文'), { target: { value: '先写一半' } });
+  await screen.findByText('发布需 20 点');
+  fireEvent.click(button('支持理由'));
+  fireEvent.click(button('引用与批注'));
+  await screen.findByText('正文 source');
+  await act(async () => finish({ ...page(), responses: [{ ...preview('obsolete'), relation: 'agree', relationId: 'a' }] }));
+  expect(screen.queryByText('正文 obsolete')).toBeNull();
+  expect(screen.getByLabelText('正文')).toHaveValue('先写一半');
+  expect(button('引用与批注')).toHaveAttribute('aria-pressed', 'true');
+});
+
 it('separates people, weights and value, and only reports a settled result when the ledger does', async () => {
   mount();
   expect(await screen.findByText('反对方领先 5 点 · 尚未结算')).toBeVisible();
@@ -224,7 +265,7 @@ it('appends replies, opens individual threads and clears stale content when visi
   mount();
   fireEvent.click(await screen.findByRole('button', { name: '加载更多回应' }));
   expect(await screen.findByText('正文 b')).toBeVisible();
-  expect(api.getDiscussion).toHaveBeenLastCalledWith('root', 'cursor', expect.any(AbortSignal));
+  expect(api.getDiscussion).toHaveBeenLastCalledWith('root', 'cursor', expect.any(AbortSignal), 'all');
   expect(screen.getByText('正文 a')).toBeVisible();
   api.getDiscussion.mockRejectedValueOnce(Object.assign(new Error('已限制'), { status: 404 }));
   fireEvent.click(button('刷新讨论'));

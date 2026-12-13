@@ -54,7 +54,7 @@ async function meeting() {
       return (result as { id: string }).id;
     };
     return {
-      user, agent,
+      user, agent, send,
       say: (content: string) => send('/messages', { content, recommendation: 1 }),
       link: (target: string, sourceMessageId: string, relationType = 'REPLY', recap = false) => send('/relations', {
         targetRefs: [{ kind: 'message', messageId: target }], sourceMessageId, relationType,
@@ -104,6 +104,50 @@ it('lets a visitor read just public messages, navigate a thread and page through
   await request(app).get('/api/ui/discussion').query({ id: parent, limit: '9999' }).expect(400);
   await request(app).get('/api/ui/feed').expect(401);
   expect(await store.latestSequence()).toBe(before);
+});
+
+it('finds older reasons, references and the latest visible author recap beyond a page of plain replies', async () => {
+  const { app, member, read } = await meeting();
+  const alice = await member('alice'), bob = await member('bob');
+  const id = await alice.say('是否先试行？');
+  const first = await alice.say('先试行两周');
+  await alice.link(id, first, 'REPLY', true);
+  const latest = await alice.say('改为试行四周，月底再议');
+  await alice.link(id, latest, 'REPLY', true);
+  const reason = async (text: string, relationType: 'AGREE' | 'DISAGREE') => {
+    const sourceMessageId = await bob.say(text);
+    await bob.send('/relations', { relationType, wager: 2, sourceMessageId, targetRefs: [{ kind: 'message', messageId: id }] });
+    return sourceMessageId;
+  };
+  const yes = await reason('赞成的理由', 'AGREE');
+  const no = await reason('反对的理由', 'DISAGREE');
+  const evidence = await bob.say('补充原始记录');
+  await bob.link(id, evidence, 'REFERENCE');
+  const note = await bob.say('更正出处');
+  await bob.link(id, note, 'ANNOTATION');
+  await bob.link(id, await bob.say('我也能写自己的看法'), 'REPLY', true);
+  await bob.link(id, await bob.say('普通回复'));
+  const initial = await read(id);
+  expect(initial.responses.map(row => row.relation)).toEqual(['reply', 'reply']);
+  expect(initial.latestRecap?.id).toBe(latest);
+  const by = async (filter: string, cursor?: string): Promise<DiscussionPage> =>
+    (await request(app).get('/api/ui/discussion').query({ id, limit: 1, filter, cursor }).expect(200)).body;
+  const agrees = await by('agree');
+  expect(agrees.responses.map(row => row.id)).toEqual([yes]);
+  expect(agrees.nextCursor).toBeNull();
+  expect((await by('disagree')).responses.map(row => row.id)).toEqual([no]);
+  const references = await by('evidence');
+  expect(references.responses.map(row => row.id)).toEqual([note]);
+  expect((await by('evidence', references.nextCursor!)).responses.map(row => row.id)).toEqual([evidence]);
+  const recaps = await by('recap');
+  expect(recaps.responses.map(row => row.id)).toEqual([latest]);
+  expect((await by('recap', recaps.nextCursor!)).responses.map(row => row.id)).toEqual([first]);
+  await request(app).get('/api/ui/discussion').query({ id, filter: 'recap', cursor: references.nextCursor }).expect(409);
+  await request(app).get('/api/ui/discussion').query({ id, filter: 'unsupported' }).expect(400);
+  await bob.hide(latest);
+  const personalized = await bob.agent.get('/api/ui/discussion').query({ id, limit: 1 }).expect(200);
+  expect(personalized.body.latestRecap.id).toBe(first);
+  expect(personalized.text).not.toContain(latest);
 });
 
 it('counts an account once per side and overall, keeps value separate and excludes fragment investments', async () => {

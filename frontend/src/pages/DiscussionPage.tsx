@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useHref, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import type { DiscussionResponse, FeedPreview, Participation } from '@gonglun/core';
+import { discussionFilters, type DiscussionFilter, type DiscussionResponse, type FeedPreview, type Participation } from '@gonglun/core';
 import { useAuth } from '../context/AuthContext';
 import { discussionDate, discussionLinks, discussionPath, graphPath } from '../utils/discussionRoutes';
 import DiscussionComposer from './discussion/DiscussionComposer';
@@ -50,15 +50,19 @@ function Response({ row }: { row: DiscussionResponse }) {
   </article>;
 }
 
+const filterLabels: Record<DiscussionFilter, string> = {
+  all: '全部', agree: '支持理由', disagree: '反对理由', evidence: '引用与批注', recap: '发起人小结',
+};
+
 function Topic({ id }: { id: string }) {
-  const { page, loading, error, load } = useDiscussion(id);
+  const { page, loading, error, load, filter, switching } = useDiscussion(id);
   const { state } = useLocation();
   const [notice, setNotice] = useState(state?.published ? '讨论已发布，可以复制链接邀请他人参与。' : '');
-  const [filter, setFilter] = useState<'all' | 'arguments' | 'recaps'>('all');
+  const [localFilter, setLocalFilter] = useState<DiscussionFilter>('all');
   function sent(_id: string, action: Participation) {
     setNotice(action === 'recap' ? '发起人小结已发布。' : '已公开发布，贡献点变动可在导航栏查看。');
-    setFilter('all');
-    void load();
+    setLocalFilter('all');
+    void load(false, 'all');
   }
   const message = page?.message;
   const content = message?.content.trim() ?? '';
@@ -66,10 +70,19 @@ function Topic({ id }: { id: string }) {
   const hasTitle = first.length <= 85 && message?.kind !== '代码';
   const body = hasTitle ? content.slice(first.length).trim() : content;
   const responses = page?.responses ?? [];
-  const hasFilters = responses.some(row => row.relation !== 'reply');
-  const activeFilter = hasFilters ? filter : 'all';
-  const visible = responses.filter(row => activeFilter === 'all' || (activeFilter === 'recaps' ? row.relation === 'recap'
-    : ['agree', 'disagree', 'reference', 'annotation'].includes(row.relation)));
+  const recap = page?.latestRecap;
+  // A complete timeline can be filtered instantly. With partial data, only
+  // the server can know whether older reasons or recaps match.
+  const complete = !switching && filter === 'all' && !page?.nextCursor;
+  const hasFilters = !complete || responses.some(row => row.relation !== 'reply');
+  const activeFilter = complete && hasFilters ? localFilter : filter;
+  const visible = switching ? [] : !complete || activeFilter === 'all' ? responses
+    : responses.filter(row => activeFilter === 'evidence' ? ['reference', 'annotation'].includes(row.relation) : row.relation === activeFilter);
+  function chooseFilter(next: DiscussionFilter) {
+    if (complete) { setLocalFilter(next); return; }
+    setLocalFilter('all');
+    void load(false, next);
+  }
   return <>
     {error && <div role="alert" className="reader-card reader-alert">
       <p>{error}</p>
@@ -88,6 +101,11 @@ function Topic({ id }: { id: string }) {
         <h1>{hasTitle ? first : `${message.author.username} 的${message.kind}`}</h1>
         {body && <p className="discussion-body">{body}</p>}
         {message.hasCorrections && <p className="reader-correction">这里展示第 {message.revision} 版原文，有更正记录。<GraphLink id={id}>查看版本对照</GraphLink></p>}
+        {recap && <Link className="reader-recap" to={discussionPath(recap.id)} state={{ fromDiscussion: true }}>
+          <span className="reader-row"><strong>发起人小结</strong><time dateTime={recap.createdAt}>{discussionDate(recap.createdAt)}</time></span>
+          <span className="reader-recap-content">{recap.excerpt}</span>
+          <span>查看小结与回应 →</span>
+        </Link>}
         <div className="reader-row reader-original-links">
           <Share id={id} />
           <GraphLink id={id}>打开关系图</GraphLink>
@@ -99,17 +117,18 @@ function Topic({ id }: { id: string }) {
           onOriginalChanged={() => { setNotice('原文已更新。请核对新版原文和草稿后重新预览。'); void load(); }} />
         {notice && <p role="status" className="reader-success">{notice}</p>}
         <section aria-label="回应" aria-busy={loading}>
-          <div className="reader-row discussion-replies-heading"><h2>回应{responses.length > 0 && <span> {responses.length}{page.nextCursor && '+'}</span>}</h2>
+          <div className="reader-row discussion-replies-heading"><h2>回应{visible.length > 0 && <span> {visible.length}{page.nextCursor && '+'}</span>}</h2>
             <button type="button" className="reader-quiet" disabled={loading} onClick={() => void load()}>{loading ? '更新中…' : '刷新讨论'}</button>
           </div>
-          {hasFilters && <div className="reader-filters" role="group" aria-label="筛选已加载的回应">
-            {([['all', '全部'], ['arguments', '理由与引用'], ['recaps', '发起人小结']] as const).map(([key, label]) =>
-              <button key={key} type="button" aria-pressed={key === activeFilter} onClick={() => setFilter(key)}>{label}</button>)}
+          {hasFilters && <div className="reader-filters" role="group" aria-label="筛选本版原文的全部回应">
+            {discussionFilters.map(key =>
+              <button key={key} type="button" aria-pressed={key === activeFilter} onClick={() => chooseFilter(key)}>{filterLabels[key]}</button>)}
           </div>}
-          {!visible.length && <p className="reader-note reader-empty">{activeFilter !== 'all' ? '当前已加载的回应中没有这一类内容。' :
-            page.nextCursor ? '本页没有可展示的回应，可继续加载。' : '还没有直接回应。你可以写下第一条理由。'}</p>}
+          {switching && loading && <p className="reader-note reader-empty" role="status">正在查找{filterLabels[filter]}…</p>}
+          {!switching && !visible.length && <p className="reader-note reader-empty">{page.nextCursor ? '本页没有可展示的回应，可继续加载。'
+            : activeFilter !== 'all' ? `这篇原文还没有可见的${filterLabels[activeFilter]}。` : '还没有直接回应。你可以写下第一条理由。'}</p>}
           {visible.map(row => <Response key={row.relationId} row={row} />)}
-          {page.nextCursor && <button className="reader-more" type="button" disabled={loading} onClick={() => void load(true)}>加载更多回应</button>}
+          {!switching && page.nextCursor && <button className="reader-more" type="button" disabled={loading} onClick={() => void load(true)}>加载更多回应</button>}
           <p className="reader-note reader-scope">此处显示对本版原文的直接回应。片段引用、其他版本和完整关系请到工作台查看。</p>
         </section>
       </div>

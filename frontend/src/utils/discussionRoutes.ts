@@ -33,3 +33,7 @@ export function discussionDate(value: string) {
   return date.toLocaleString('zh-CN', { year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
     month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
+
+export function pointChange(amount: number) {
+  return `${amount > 0 ? '+' : amount < 0 ? '−' : ''}${Math.abs(amount)} 点`;
+}

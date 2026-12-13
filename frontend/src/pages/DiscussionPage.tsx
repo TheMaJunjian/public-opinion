@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, useHref, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { discussionFilters, type DiscussionFilter, type DiscussionResponse, type FeedPreview, type Participation } from '@gonglun/core';
 import { useAuth } from '../context/AuthContext';
@@ -6,9 +6,10 @@ import { discussionDate, discussionLinks, discussionPath, graphPath } from '../u
 import DiscussionComposer from './discussion/DiscussionComposer';
 import DiscussionFollow from './discussion/DiscussionFollow';
 import ParticipationPanel from './discussion/ParticipationPanel';
-import ExampleDiscussion from './discussion/ExampleDiscussion';
 import { useDiscussion } from './discussion/useDiscussion';
 import '../theme/reader.css';
+
+const ExampleDiscussion = lazy(() => import('./discussion/ExampleDiscussion'));
 
 function GraphLink({ id, children }: { id: string; children: string }) {
   const { user } = useAuth();
@@ -158,7 +159,7 @@ export default function DiscussionPage() {
       {id && <Link to="/discussion?new=1" state={{ fromDiscussion: true }}>＋ 发起讨论</Link>}
     </nav>
     {loading ? <p role="status">正在确认会话…</p> : id ? <Topic key={JSON.stringify([user?.id, id])} id={id} />
-      : params.get('example') === '1' ? <ExampleDiscussion />
+      : params.get('example') === '1' ? <Suspense fallback={<p role="status">正在打开互动示例…</p>}><ExampleDiscussion /></Suspense>
       : params.get('new') === '1' ? <div className="reader-card discussion-new">
         <h1>发起讨论</h1>
         <p className="reader-note">在这里公开提出问题或建议，参与者可以逐条回应、引用和表态。</p>

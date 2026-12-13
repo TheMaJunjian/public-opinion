@@ -1,9 +1,6 @@
 import { Link } from 'react-router-dom';
 import type { DiscussionBalance } from '@gonglun/core';
-
-function change(amount: number) {
-  return `${amount > 0 ? '+' : amount < 0 ? '−' : ''}${Math.abs(amount)} 点`;
-}
+import { pointChange } from '../../utils/discussionRoutes';
 
 interface ReceiptProps {
   round: DiscussionBalance;
@@ -30,8 +27,8 @@ export function PersonalReceipt({ round, dimension, pro, con, simulated }: Recei
     {settled && (payout == null ? <p>暂无本轮个人分配记录。</p> : <>
       <dl>
         <div><dt>本轮分配</dt><dd>{payout} 点</dd></div>
-        {priorPayout != null && <div><dt>撤回上轮分配</dt><dd>{change(-priorPayout)}</dd></div>}
-        {priorPayout != null && <div><dt>本次分配净变动</dt><dd>{change(payout - priorPayout)}</dd></div>}
+        {priorPayout != null && <div><dt>撤回上轮分配</dt><dd>{pointChange(-priorPayout)}</dd></div>}
+        {priorPayout != null && <div><dt>本次分配净变动</dt><dd>{pointChange(payout - priorPayout)}</dd></div>}
       </dl>
       {priorUnknown && <p>上轮分配记录不全，无法计算本次净变动。</p>}
       <p>本轮分配{payout === stake ? '与累计投入相同' : `比累计投入${payout > stake ? '多' : '少'} ${Math.abs(payout - stake)} 点`}。

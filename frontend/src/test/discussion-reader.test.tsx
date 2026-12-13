@@ -182,7 +182,7 @@ it('lets a guest rehearse both sides and reset the example without reading or wr
   api.getPublicFeed.mockResolvedValueOnce({ mode: 'latest', items: [], nextCursor: null });
   mount('/');
   fireEvent.click(await screen.findByRole('link', { name: '体验一次表态' }));
-  expect(screen.getByText('反对方领先 5 点 · 尚未结算')).toBeVisible();
+  expect(await screen.findByText('反对方领先 5 点 · 尚未结算')).toBeVisible();
   fireEvent.click(button('支持 6 点'));
   expect(screen.getByText('支持方领先 1 点 · 尚未结算')).toBeVisible();
   expect(screen.getByText('查看 5 位参与者的投入')).toBeInTheDocument();
@@ -196,6 +196,43 @@ it('lets a guest rehearse both sides and reset the example without reading or wr
   expect(api.withDiscussionBatch).not.toHaveBeenCalled();
   expect(api.createMessage).not.toHaveBeenCalled();
   expect(api.createRelation).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['支持 6 点', 7, 11, '+4', '支持方胜出', '反对方胜出', 31],
+  ['反对 6 点', 7, 9, '+2', '反对方胜出', '支持方胜出', 31],
+  ['支持 5 点', 6, 5, '−1', '双方持平', '反对方胜出', 30],
+] as const)('walks through %s with the fee, the integer split and a second-round reversal entirely offline',
+async (label, cost, payout, net, first, second, pool) => {
+  mount('/discussion?example=1');
+  fireEvent.click(await screen.findByRole('button', { name: label }));
+  const trial = screen.getByRole('region', { name: '模拟表态' });
+  expect(trial).toHaveTextContent(`模拟累计变化−${cost} 点`);
+  expect(trial).toHaveTextContent('协议费 1 点');
+  fireEvent.click(button('模拟结算'));
+  expect(screen.getByText(`本轮已结算，${first}`)).toBeVisible();
+  expect(trial).toHaveTextContent(`第一轮分配+${payout} 点`);
+  expect(trial).toHaveTextContent(`模拟累计变化${net} 点`);
+  if (first === '双方持平') expect(trial).toHaveTextContent('协议费不退');
+  fireEvent.click(screen.getByText(`这 ${pool} 点怎么分？`));
+  const table = within(trial).getByRole('table');
+  expect(table).toBeVisible();
+  const rows = within(table).getAllByRole('row').slice(1);
+  const amount = (row: HTMLElement) => within(row).getAllByRole('cell').at(-1)!;
+  expect(rows.reduce((sum, row) => sum + Number.parseInt(amount(row).textContent!), 0)).toBe(pool);
+  expect(amount(within(table).getByRole('row', { name: /你（模拟）/ }))).toHaveTextContent(`${payout} 点`);
+  fireEvent.click(button('再看下一轮'));
+  expect(screen.getByText(`本轮已结算，${second}`)).toBeVisible();
+  expect(trial).toHaveTextContent(`第二轮撤回−${payout} 点`);
+  expect(trial).toHaveTextContent('第二轮分配0 点');
+  expect(trial).toHaveTextContent(`模拟累计变化−${cost} 点`);
+  expect(screen.getByRole('group', { name: '我的立场明细' })).toHaveTextContent(`本次分配净变动−${payout} 点`);
+  fireEvent.click(button('重置'));
+  expect(screen.queryByText('模拟累计变化')).toBeNull();
+  expect(screen.getByText('反对方领先 5 点 · 尚未结算')).toBeVisible();
+  expect(api.getDiscussion).not.toHaveBeenCalled();
+  expect(api.getCurrentRules).not.toHaveBeenCalled();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
 });
 
 it('keeps ordinary replies readable when the last filterable response disappears', async () => {

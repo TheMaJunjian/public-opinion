@@ -270,6 +270,58 @@ it('separates people, weights and value, and only reports a settled result when 
   expect(await screen.findByText('本轮已结算，反对方胜出')).toBeVisible();
 });
 
+it('shows actual personal payouts and the prior reversal separately, and keeps value apart from stance', async () => {
+  auth.user = owner;
+  const closed = page();
+  closed.stance = { ...closed.stance!, status: 'settled', result: 'con', hasPreviousRound: true,
+    mine: { pro: 3, con: 0, currentStake: 0, payout: 0, priorPayout: 5 } };
+  closed.value = { pro: { points: 1, people: 1, contributors: [{ username: '甲', points: 1 }] },
+    con: { points: 0, people: 0, contributors: [] }, status: 'settled', result: 'pro', endsAt: null,
+    people: 1, mine: { pro: 1, con: 0, currentStake: 1, payout: 1 } };
+  api.getDiscussion.mockResolvedValue(closed);
+  mount();
+  const receipt = await screen.findByRole('group', { name: '我的立场明细' });
+  expect(receipt).toHaveTextContent('累计投入 3 点');
+  expect(receipt).toHaveTextContent('本轮新增 0 点');
+  expect(receipt).toHaveTextContent('支持 3 点 · 反对 0 点');
+  expect(receipt).toHaveTextContent('本轮分配0 点');
+  expect(receipt).toHaveTextContent('撤回上轮分配−5 点');
+  expect(receipt).toHaveTextContent('本次分配净变动−5 点');
+  expect(receipt).toHaveTextContent('本轮分配比累计投入少 3 点');
+  fireEvent.click(screen.getByText('这些点怎么结算？'));
+  expect(screen.getByText(/双方共 25 点/)).toBeVisible();
+  expect(screen.getByRole('link', { name: '免费演练两轮结算' })).toHaveAttribute('href', '/discussion?example=1');
+  fireEvent.click(button('讨论价值'));
+  expect(screen.queryByRole('group', { name: '我的立场明细' })).toBeNull();
+  const value = screen.getByRole('group', { name: '我的讨论价值明细' });
+  expect(value).not.toHaveTextContent('撤回上轮分配');
+  expect(value).toHaveTextContent('有价值 1 点 · 低价值 0 点');
+  expect(value).toHaveTextContent('本轮分配1 点');
+  expect(value).toHaveTextContent('本轮分配与累计投入相同');
+  expect(screen.getByText(/单边投入/)).toBeVisible();
+});
+
+it('distinguishes an open round and a missing distribution from an actual payout of zero', async () => {
+  auth.user = owner;
+  const open = page();
+  open.terms = { ...DEFAULT_RULES, settlementDelayMs: 45000 };
+  open.stance = { ...open.stance!, hasPreviousRound: true, mine: { pro: 3, con: 2, currentStake: 2, priorPayout: 5 } };
+  api.getDiscussion.mockResolvedValueOnce(open);
+  mount();
+  const receipt = await screen.findByRole('group', { name: '我的立场明细' });
+  expect(receipt).toHaveTextContent('支持 3 点 · 反对 2 点');
+  expect(receipt).toHaveTextContent('上轮已分配 5 点');
+  expect(receipt).not.toHaveTextContent('本轮分配');
+  fireEvent.click(screen.getByText('这些点怎么结算？'));
+  expect(screen.getByText(/等待 45 秒/)).toBeVisible();
+  expect(screen.getByText(/撤回上轮分配，再按累计投入重算/)).toBeVisible();
+  expect(screen.queryByText(/本次分配净变动/)).toBeNull();
+  api.getDiscussion.mockResolvedValueOnce({ ...open, stance: { ...open.stance, status: 'settled', result: 'con' } });
+  fireEvent.click(button('刷新讨论'));
+  expect(await screen.findByText('暂无本轮个人分配记录。')).toBeVisible();
+  expect(screen.queryByText(/本次分配净变动/)).toBeNull();
+});
+
 it('does not publish on login, balance changes or preview, and submits pinned text and link together on explicit confirmation', async () => {
   mount();
   fireEvent.click(await screen.findByRole('button', { name: '回复' }));

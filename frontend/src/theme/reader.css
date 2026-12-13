@@ -102,6 +102,8 @@
 .reader-filters { flex-wrap: wrap; row-gap: 0; }
 .reader-filters button { min-height: 44px; }
 .participation-switch button, .reader-filters button { color: var(--text-secondary); padding: 6px 0 10px; border-bottom: 2px solid transparent; }
+.participation-switch button { min-height: 44px; }
+.participation-switch small { margin-left: 5px; font-size: 11px; font-weight: 400; }
 .reader :is(.participation-switch, .reader-filters) button[aria-pressed=true] { color: var(--text-primary); font-weight: 650; border-bottom-color: currentColor; }
 .participation-panel h2 { margin: 20px 0 14px; font-size: 18px; }
 .participation-empty { margin: 0 0 20px; }
@@ -121,6 +123,20 @@
 .participation-people > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 12px 0; }
 .participation-people .reader-row { gap: 5px; color: var(--text-secondary); padding-top: 6px; }
 .participation-panel p + p { margin-top: 6px; }
+.reader-receipt { margin-top: 14px; padding: 12px 14px; border-radius: 8px; background: var(--soft); color: var(--text-secondary); font-size: 13px; }
+.reader-receipt .reader-row { gap: 2px 8px; }
+.reader-receipt strong { color: var(--text-primary); font-size: 14px; }
+.reader-receipt dl { margin: 8px 0; padding-top: 6px; border-top: var(--rule); color: var(--text-primary); }
+.reader-receipt dl > div { display: flex; gap: 8px; justify-content: space-between; align-items: baseline; }
+.reader-receipt dl > div:last-child { font-weight: 600; }
+.reader-receipt dd { margin: 0; }
+.reader-settlement { font-size: 13px; color: var(--text-secondary); }
+.reader-settlement summary { color: var(--text-primary); padding: 10px 0 4px; }
+.reader-settlement p { line-height: 1.8; }
+.reader .reader-settlement a { display: inline-flex; align-items: center; min-height: 44px; color: var(--fragment-accent); }
+@media (max-height: 740px) {
+  .discussion-aside:has(.reader-receipt) { position: static; }
+}
 .reader-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .reader-actions button, .reader-more { border: var(--rule); background: var(--surface-card); min-height: 44px; padding: 7px 16px; font-size: 14px; border-radius: 8px; }
 .reader-actions button[data-action='agree'] { color: var(--positive); }
@@ -188,9 +204,12 @@
   .reader-submit { flex-wrap: wrap-reverse; }
   .reader-price-items { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 }
-@media (max-width: 390px) {
-  .reader-actions:has([data-action='recap']) { gap: 4px; }
-  .reader-actions:has([data-action='recap']) button { min-width: 44px; padding-inline: 5px; }
+@media (min-width: 320px) and (max-width: 440px) {
+  .reader-actions:has([data-action='recap']) {
+    display: grid; gap: 4px;
+    grid-template-columns: repeat(3, minmax(44px, 1fr)) minmax(62px, 1.45fr) minmax(48px, 1.15fr);
+  }
+  .reader-actions:has([data-action='recap']) button { padding-inline: 2px; }
 }
 @media (max-width: 355px) {
   .reader-recap-author { display: none; }

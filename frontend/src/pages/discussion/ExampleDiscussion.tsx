@@ -33,7 +33,7 @@ export default function ExampleDiscussion() {
       <p className="discussion-body">小周提议把周五下午留给专注工作，先试行四周。</p>
       <p className="reader-correction">这里有 3 人支持、1 人反对，按点数却是反对方领先。试着投入 6 点，看看结果如何变化。</p>
     </article>
-    <aside className="discussion-aside"><ParticipationPanel page={{ stance, value }} /></aside>
+    <aside className="discussion-aside"><ParticipationPanel page={{ stance, value }} simulated /></aside>
     <section className="reader-card discussion-body-area" aria-label="模拟表态">
       <div className="reader-actions">
         <button type="button" data-action="agree" aria-pressed={choice === 'pro'} onClick={() => setChoice('pro')}>支持 6 点</button>

@@ -7,6 +7,10 @@ import { executeBatch, executeCommand } from './ui-commands.js';
 
 afterEach(cleanupTestDatabases);
 
+const fingerprint = (batch: { requestId: string }) => ({
+  requestId: batch.requestId, digest: createHash('sha256').update(JSON.stringify(batch)).digest('hex'),
+});
+
 it('checks only the signed-in author’s exact committed batch without posting or exposing its contents', async () => {
   const { app, store, member } = await meeting();
   const alice = await member('alice'), bob = await member('bob');
@@ -16,7 +20,7 @@ it('checks only the signed-in author’s exact committed batch without posting o
     } },
   ] };
   const endpoint = '/api/ui/commands/receipt';
-  const check = { requestId: batch.requestId, digest: createHash('sha256').update(JSON.stringify(batch)).digest('hex') };
+  const check = fingerprint(batch);
   await request(app).get(endpoint).query(check).expect(401);
   await alice.agent.get(endpoint).query({ ...check, digest: 'broken' }).expect(400);
   await alice.agent.get(endpoint).query(check).expect(200, { confirmed: false });
@@ -29,8 +33,74 @@ it('checks only the signed-in author’s exact committed batch without posting o
   for (let i = 0; i < 2; i++) {
     await alice.agent.get(endpoint).query(check).expect('Cache-Control', /no-store/).expect(200, { confirmed: true });
   }
+  await alice.stop(check).expect(200, { confirmed: true });
+  await alice.stop({ ...check, digest: '0'.repeat(64) }).expect(409);
+  await alice.agent.get(endpoint).query(check).expect(200, { confirmed: true });
   expect(await store.account(alice.user.id)).toEqual(after);
   expect(await store.latestSequence()).toBe(sequence);
+});
+
+it('stops only an uncommitted request for its owner and rejects a delayed original without any charge', async () => {
+  const { app, store, member } = await meeting();
+  const alice = await member('alice'), bob = await member('bob');
+  const batch = { requestId: randomUUID(), commands: [
+    { id: randomUUID(), method: 'POST', path: '/messages', body: {
+      content: '这份不会发出去', recommendation: 1, expectedRuleVersion: (await store.rules()).version,
+    } },
+  ] };
+  const check = fingerprint(batch);
+  const receipt = '/api/ui/commands/receipt';
+  const before = await store.account(alice.user.id), sequence = await store.latestSequence();
+  await request(app).post('/api/ui/commands/stop').send(check).expect(401);
+  await alice.agent.post('/api/ui/commands/stop').send(check).expect(403);
+  await alice.stop({ ...check, commands: batch.commands }).expect(400);
+  await alice.stop(check, randomUUID()).expect(400);
+  await alice.agent.get(receipt).query(check).expect(200, { confirmed: false });
+  for (let i = 0; i < 2; i++) {
+    await alice.stop(check).expect('Cache-Control', /no-store/).expect(200, { confirmed: false, stopped: true });
+    await alice.agent.get(receipt).query(check).expect(200, { confirmed: false, stopped: true });
+  }
+  const different = { ...check, digest: '0'.repeat(64) };
+  await alice.stop(different).expect(409);
+  await alice.agent.get(receipt).query(different).expect(200, { confirmed: false });
+  await bob.agent.get(receipt).query(check).expect(200, { confirmed: false });
+  await expect(executeBatch(store, alice.user, batch)).rejects.toMatchObject({ code: 'PUBLICATION_STOPPED' });
+  const row = await store.db.prepare('SELECT input,result FROM command_requests WHERE "userId"=$1 AND "requestId"=$2')
+    .get(alice.user.id, batch.requestId);
+  expect(JSON.stringify(row)).not.toContain(batch.commands[0]!.body.content);
+  expect(await store.account(alice.user.id)).toEqual(before);
+  expect(await store.latestSequence()).toBe(sequence);
+  expect(await store.db.prepare('SELECT 1 FROM messages WHERE id=$1').get(batch.commands[0]!.id)).toBeUndefined();
+  // The same account can explicitly publish a revised draft with a fresh identity.
+  const revised = { ...batch, requestId: randomUUID(), commands: batch.commands.map(c => ({
+    ...c, id: randomUUID(), body: { ...c.body, content: '重新确认过的内容' },
+  })) };
+  await executeBatch(store, alice.user, revised);
+  expect((await store.account(alice.user.id)).available).toBe(before.available - 18);
+  await executeBatch(store, bob.user, batch);
+  await bob.agent.get(receipt).query(check).expect(200, { confirmed: true });
+});
+
+it('resolves a publication racing a stop on another connection to exactly one outcome', async () => {
+  const { member, store } = await meeting();
+  const alice = await member('alice');
+  const other = await createTestApp({ databaseSchema: store.db.schema, moderation: true });
+  const before = await store.account(alice.user.id);
+  const batch = { requestId: randomUUID(), commands: [
+    { id: randomUUID(), method: 'POST', path: '/messages', body: {
+      content: '迟到的请求', recommendation: 1, expectedRuleVersion: (await store.rules()).version,
+    } },
+  ] };
+  const check = fingerprint(batch);
+  const [stopped, sent] = await Promise.all([
+    alice.stop(check).expect(200),
+    executeBatch(other.store, alice.user, batch).then(() => 'published', error => error.code),
+  ]);
+  const published = sent === 'published';
+  expect(['published', 'PUBLICATION_STOPPED']).toContain(sent);
+  expect(stopped.body).toEqual(published ? { confirmed: true } : { confirmed: false, stopped: true });
+  await alice.agent.get('/api/ui/commands/receipt').query(check).expect(200, stopped.body);
+  expect((await store.account(alice.user.id)).available).toBe(before.available - (published ? 18 : 0));
 });
 
 it('charges exactly the quoted amount once, and rolls back both messages for old rules or stale original revisions', async () => {
@@ -81,6 +151,8 @@ async function meeting() {
     };
     return {
       user, agent, send,
+      stop: (check: Record<string, unknown>, id = String(check.requestId)) =>
+        agent.post('/api/ui/commands/stop').set('x-csrf-token', register.body.csrf).set('x-request-id', id).send(check),
       say: (content: string) => send('/messages', { content, recommendation: 1 }),
       link: (target: string, sourceMessageId: string, relationType = 'REPLY', recap = false) => send('/relations', {
         targetRefs: [{ kind: 'message', messageId: target }], sourceMessageId, relationType,

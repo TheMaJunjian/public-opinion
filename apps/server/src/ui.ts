@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { commandReceipt, receiptSchema, stopPendingBatch } from './command-receipts.js';
 import { sendExport } from './export-response.js';
 import { readingState, markReading, readingUpdateSchema } from './reading-state.js';
 import { Router, type Request, type Response, type NextFunction } from 'express';
@@ -330,14 +330,17 @@ export function createUiRouter(store: Store, publish: () => Promise<void>) {
     // balance has dropped to zero. Never replay a command to answer this read.
     get('/commands/receipt', async (req, res) => {
         const { user } = await requireSession(store, req);
-        const { requestId, digest } = z.object({
-            requestId: z.guid(), digest: z.string().regex(/^[a-f0-9]{64}$/),
-        }).strict().parse(req.query);
-        const row = await store.db.prepare('SELECT input FROM command_requests WHERE "userId"=$1 AND "requestId"=$2')
-            .get(user.id, requestId);
-        const confirmed = !!row && createHash('sha256').update(String(row.input)).digest('hex') === digest;
-        res.set('Cache-Control', 'private, no-store').json({ confirmed });
+        const result = await commandReceipt(store, user.id, receiptSchema.parse(req.query));
+        res.set('Cache-Control', 'private, no-store').json(result);
     });
+    router.post('/commands/stop', async (req, res, next) => { try {
+        const session = await requireCsrf(store, req);
+        await verifyDeviceSignature(store, req, session);
+        const check = receiptSchema.parse(req.body);
+        if (req.get('x-request-id') !== check.requestId) throw new DomainError('请求编号不一致');
+        const result = await stopPendingBatch(store, session.user.id, check);
+        res.set('Cache-Control', 'private, no-store').json(result);
+    } catch (error) { next(error); } });
     router.post('/commands/preview', async (req, res, next) => { try {
         const session = await requireCsrf(store, req);
         await verifyDeviceSignature(store, req, session);

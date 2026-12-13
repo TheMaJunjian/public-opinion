@@ -8,6 +8,7 @@ import { relationViewType, messageView, parentOf, primaryRelation, roundView, sn
 import { readReference, validateBodyVersion } from './validation.js';
 import {bindCommandContexts} from './reference-contexts.js';
 import { withCommandIdentities } from './command-identities.js';
+import { stoppedBatch } from './command-receipts.js';
 import { assertActiveAccount } from './account-access.js';
 import { sanitizeModeration } from './moderation-visibility.js';
 import { visiblePreviews } from './feed.js';
@@ -345,6 +346,8 @@ export async function executeBatch(store: Store, user: User, input: unknown, sig
         await assertActiveAccount(store,user.id);
         const before = (await store.db.prepare("SELECT input,result FROM command_requests WHERE \"userId\"=$1 AND \"requestId\"=$2").get(user.id, body.requestId));
         if (before) {
+            if (before.input !== serialized && stoppedBatch(String(before.input), serialized))
+                throw new DomainError('这次发送已停止，没有发布或扣点。请重新预览后再发送。', 409, 'PUBLICATION_STOPPED');
             if (before.input !== serialized)
                 throw new DomainError('请求编号已经用于其他内容', 409);
             return JSON.parse(String(before.result));

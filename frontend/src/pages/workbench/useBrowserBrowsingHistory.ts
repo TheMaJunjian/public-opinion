@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { ABOUT_HISTORY_KEY } from '../../utils/aboutNavigation';
 
 const STATE_KEY = '__gonglunWorkbench';
-type Marker = { owner: string; id: string; index: number };
+type Marker = { owner: string; id: string; index: number; depth: number };
 type Entry<T> = { id: string; snapshot?: T; handledUrl?: string };
 type Session<T> = {
   key: unknown; owner: string; entries: Entry<T>[]; index: number;
@@ -16,8 +16,17 @@ function marker(state: unknown): Marker | null {
     && typeof value.index === 'number' && Number.isSafeInteger(value.index) && value.index >= 0 ? value as Marker : null;
 }
 
+/** Forward can revisit an older graph after its snapshots were released.
+ * The distance back to the route that opened it survives a new session. */
+function routeDepth() {
+  const active = marker(window.history.state);
+  if (!active) return 0;
+  return Number.isSafeInteger(active.depth) && active.depth >= 0 ? active.depth : active.index;
+}
+
 function writeEntry<T>(session: Session<T>, push: boolean, url?: string) {
-  const value: Marker = { owner: session.owner, id: session.entries[session.index].id, index: session.index };
+  const value: Marker = { owner: session.owner, id: session.entries[session.index].id, index: session.index,
+    depth: routeDepth() + (push ? 1 : 0) };
   // Snapshots contain restore closures. Only their IDs belong in structured browser state.
   // Retain the router key/state so offline documents and the composer stay mounted.
   const state = { ...window.history.state, [STATE_KEY]: value };
@@ -160,6 +169,7 @@ export function useBrowserBrowsingHistory<T>(key: unknown, capture: () => T, res
   }, [enabled]);
   const current = enabled ? session.current : undefined;
   return { record, back, forward, handlesCurrentLocation,
+    get routeDepth() { return routeDepth(); },
     canGoBack: !!current && !current.moving && (current.index > 0 || current.hasRouteBack),
     canGoForward: !!current && !current.moving && current.index < current.entries.length - 1,
     backSnapshot: current?.entries[current.index - 1]?.snapshot,

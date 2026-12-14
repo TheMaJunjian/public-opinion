@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useBrowsingHistory } from '../pages/workbench/useBrowsingHistory';
-import { BrowserRouter, HashRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useMessageLinkNavigation } from '../hooks/useMessageLinkNavigation';
 import { messageNavigationUrl } from '../utils/messageLink';
 
@@ -47,6 +47,7 @@ function LinkedWorkbench({ onLink }: { onLink: (id: string) => void }) {
   const [category, setCategory] = useState<string | null>(null);
   const [position, setPosition] = useState('顶部');
   const location = useLocation();
+  const navigate = useNavigate();
   const history = useBrowsingHistory('linked', () => ({ category, position }), snapshot => {
     setCategory(snapshot.category); setPosition(snapshot.position);
   }, { browser: true });
@@ -59,8 +60,33 @@ function LinkedWorkbench({ onLink }: { onLink: (id: string) => void }) {
     <button onClick={() => go(null)}>主页</button><button onClick={() => setPosition('中间')}>滚动</button>
     <button onClick={history.back} disabled={!history.canGoBack}>返回</button>
     <button onClick={history.forward} disabled={!history.canGoForward}>前进</button>
+    <button onClick={() => navigate(-1 - history.routeDepth)}>返回讨论</button>
   </>;
 }
+
+it.each([false, true])('重新前进到图内旧位置或从中再跳转后，返回讨论都只需一次（hash=%s）', async hash => {
+  window.history.replaceState({ key: 'reader', idx: 0 }, '', hash ? '/#/discussion' : '/discussion');
+  const Router = hash ? HashRouter : BrowserRouter;
+  render(<Router><Routes>
+    <Route path="/discussion" element={<Link to="/messages?msg=original&locate=1">打开消息图</Link>} />
+    <Route path="/messages" element={<LinkedWorkbench onLink={vi.fn()} />} />
+  </Routes></Router>);
+  const open = () => screen.findByRole('link', { name: '打开消息图' });
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  fireEvent.click(await open());
+  click('A'); click('B');
+  click('返回讨论');
+  await open();
+  await traverse(1); await traverse(1);
+  expect(screen.getByLabelText('路由查询')).toHaveTextContent('msg=A');
+  click('返回讨论');
+  await open();
+  await traverse(3);
+  expect(screen.getByLabelText('路由查询')).toHaveTextContent('msg=B');
+  click('C');
+  click('返回讨论');
+  expect(await open()).toBeVisible();
+});
 
 it.each([false, true])('推荐入口可用工具栏返回，并由浏览器前进回到消息（hash=%s）', async hash => {
   window.history.replaceState({ key: 'feed', idx: 0 }, '', hash ? '/#/' : '/');

@@ -110,6 +110,23 @@ it('closes on an outside pointer and Escape, restoring trigger focus only on Esc
   expect(props.discussion!.onChange).not.toHaveBeenCalled();
 });
 
+it('keeps the settings mounted between a press on the option text and its native radio click', async () => {
+  const user = userEvent.setup(), props = toolbar();
+  render(<><WorkbenchViewToolbar {...props} /><button>离开工具栏</button></>);
+  await user.click(await screen.findByRole('button', { name: '布局设置' }));
+  const current = screen.getByRole('radio', { name: '讨论布局（默认）' });
+  const text = screen.getByText('原关系图排布');
+  // Chrome blurs the checked input before forwarding the label click.
+  fireEvent.pointerDown(text);
+  fireEvent.blur(current, { relatedTarget: null });
+  expect(text).toBeInTheDocument();
+  await user.click(text);
+  expect(props.discussion!.onChange).toHaveBeenCalledExactlyOnceWith({ ...props.discussion!.value, mode: 'graph' });
+  expect(screen.getByRole('dialog', { name: '布局设置' })).toBeVisible();
+  fireEvent.focusIn(screen.getByRole('button', { name: '离开工具栏' }));
+  expect(screen.queryByRole('dialog', { name: '布局设置' })).toBeNull();
+});
+
 it('opens from the keyboard and uses native arrow-key radio selection', async () => {
   const user = userEvent.setup(), props = toolbar(), ui = render(<WorkbenchViewToolbar {...props} />);
   const trigger = await screen.findByRole('button', { name: '布局设置' });

@@ -67,25 +67,28 @@ function LayoutSettings({ value, onChange, terrain }: NonNullable<Props['discuss
   useEffect(() => {
     if (!open) return;
     container.current?.querySelector<HTMLInputElement>('input:checked')?.focus({ preventScroll: true });
-    const outside = (event: PointerEvent) => { if (!container.current?.contains(event.target as Node)) setOpen(false); };
+    // A native label blurs the previous control before focusing its own radio.
+    // Close only when the next focus or pointer is actually outside.
+    const outside = (event: Event) => { if (!container.current?.contains(event.target as Node)) setOpen(false); };
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
     };
     document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('focusin', outside, true);
     document.addEventListener('keydown', escape, true);
     return () => {
       document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('focusin', outside, true);
       document.removeEventListener('keydown', escape, true);
     };
   }, [open]);
-  return <div ref={container} style={{ position: 'relative', flexShrink: 0 }}
-    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false); }}>
+  return <div ref={container} style={{ position: 'relative', flexShrink: 0 }}>
     <button ref={trigger} type="button" className="workbench-view-toggle" aria-haspopup="dialog" aria-expanded={open}
       aria-controls={open ? id : undefined} onClick={() => setOpen(current => !current)}>布局设置</button>
     {open && <div ref={popover} id={id} role="dialog" aria-label="布局设置" onKeyDown={event => event.stopPropagation()}
       style={{ ...dialogStyles.panel, position: 'absolute', top: '100%', right: 0, marginTop: 4, width: 224, maxWidth: 'calc(100vw - 32px)', padding: 12, zIndex: 100, fontSize: 12 }}>
-      <div role="radiogroup" aria-label="消息图布局" style={{ display: 'grid', gap: 12 }}>
-        {(['discussion', 'graph'] as const).map(mode => <label key={mode} style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+      <div role="radiogroup" aria-label="消息图布局" style={{ display: 'grid' }}>
+        {(['discussion', 'graph'] as const).map(mode => <label key={mode} style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: 40, cursor: 'pointer' }}>
           <input type="radio" name={id} value={mode} checked={value.mode === mode}
             onChange={() => onChange({ ...value, mode })} />
           {mode === 'discussion' ? '讨论布局（默认）' : '原关系图排布'}

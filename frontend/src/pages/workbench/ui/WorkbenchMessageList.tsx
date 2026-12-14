@@ -93,6 +93,7 @@ interface Props {
   onRelatedRelationView?:(messageId:string)=>void;
   standaloneMessageIds?:ReadonlySet<string>;
   highlightedMessageIds?:ReadonlySet<string>;
+  pendingMessageIds?: readonly string[];
   showJoinRecords?:boolean;
   onCorrectionNavigate: (messageId: string, switchToList: boolean) => void;
   onCorrectionHistory?: (event:React.MouseEvent,messageId:string)=>void;
@@ -162,8 +163,9 @@ export default function WorkbenchMessageList(props: Props) {
     const visibleMessageIds = new Set(joinGroups ? joinEntries.keys() : rowIds);
     return deriveCrossCanvasRelations({ edges: props.relatedEdges ?? [], visibleMessageIds, renderedEdges: [] });
   }, [rowIds, joinGroups, joinEntries, props.relatedEdges]);
-  const pins = useMemo(() => new Set([lastClickedMessageId, activeTextSelectId, settlementOpenMsgId].filter((id): id is string => !!id)),
-    [lastClickedMessageId, activeTextSelectId, settlementOpenMsgId]);
+  const pins = useMemo(() => new Set([lastClickedMessageId, activeTextSelectId, settlementOpenMsgId,
+    ...(props.pendingMessageIds ?? [])].filter((id): id is string => !!id)),
+    [lastClickedMessageId, activeTextSelectId, settlementOpenMsgId, props.pendingMessageIds]);
   const renderMessage=(id:string)=>{
           const msg = rowMap.get(id)!;
           const isWholeSelected = selectedWhole.all.has(id);
@@ -350,7 +352,7 @@ export default function WorkbenchMessageList(props: Props) {
               ) : undefined}
               headerLeading={correctionFilterTargetId!==null && msg.relationType==='correct'?<></>:undefined}
               onSettlementTargetClick={(e, id) => { e.stopPropagation(); handleNavigateToMessage(id); }}
-              headerExtra={
+              headerExtra={!msg.readerPreview &&
                 <MessageSettlementActions messageId={msg.id} counts={sc} fontSize={11}
                   openMessageId={settlementOpenMsgId} openType={settlementOpenType}
                   onTruth={id => isTruthOpen ? closeSettlement() : openSettlement(id, 'TRUTH')}

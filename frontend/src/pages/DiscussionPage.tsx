@@ -1,9 +1,11 @@
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { discussionFilters, type DiscussionFilter, type DiscussionResponse, type FeedPreview } from '@gonglun/core';
 import { useAuth } from '../context/AuthContext';
+import { ReaderGraphContext } from '../context/ReaderGraphContext';
 import { registerReplyReader, type ReplyNotice } from '../data/notifications';
-import { discussionDate, discussionLinks, discussionPath, graphPath } from '../utils/discussionRoutes';
+import { discussionDate, discussionLinks, discussionPath } from '../utils/discussionRoutes';
+import GraphLink from './discussion/GraphLink';
 import DiscussionComposer from './discussion/DiscussionComposer';
 import DiscussionText, { discussionText, jumpTo, useReadingLength } from './discussion/DiscussionText';
 import DiscussionFollow from './discussion/DiscussionFollow';
@@ -16,12 +18,6 @@ import '../theme/reader.css';
 const ExampleDiscussion = lazy(() => import('./discussion/ExampleDiscussion'));
 const DiscussionShare = lazy(() => import('./discussion/DiscussionShare'));
 const NotificationArrival = lazy(() => import('./discussion/NotificationArrival'));
-
-function GraphLink({ id, children }: { id: string; children: string }) {
-  const { user } = useAuth();
-  const to = graphPath(id);
-  return user ? <Link to={to}>{children}</Link> : <Link to="/login" state={{ returnTo: to }}>登录后{children}</Link>;
-}
 
 function Byline({ message, label }: { message: FeedPreview; label: string }) {
   return <div className="reader-byline">
@@ -55,6 +51,13 @@ function Topic({ id }: { id: string }) {
     typeof state.published === 'string' ? state.published : '');
   const [notice, setNotice] = useState('');
   const [localFilter, setLocalFilter] = useState<DiscussionFilter>('all');
+  const trip = useContext(ReaderGraphContext);
+  useLayoutEffect(() => {
+    if (trip?.receipt === undefined) return;
+    setReceipt(''); setNotice(trip.receipt ?? '');
+    if (trip.receipt) setLocalFilter('all');
+    trip.receipt = undefined;
+  }, [trip]);
   function sent(_id: string, receipt: string) {
     setReceipt('');
     setNotice(receipt);
@@ -64,6 +67,21 @@ function Topic({ id }: { id: string }) {
   const message = page?.message;
   const article = message && discussionText(message.content, message.author.username, message.kind);
   const original = useRef<HTMLElement>(null);
+  const participation = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!trip || !message || (!trip.trigger && !trip.focusEditor)) return;
+    const frame = requestAnimationFrame(() => {
+      const target = trip.focusEditor || !trip.trigger?.isConnected ? participation.current : trip.trigger;
+      if (!target?.isConnected) return;
+      target.focus({ preventScroll: true });
+      if (trip.focusEditor) {
+        const { top, bottom } = target.getBoundingClientRect();
+        if (top > window.innerHeight - 100 || bottom < 100) target.scrollIntoView?.({ block: 'start' });
+      }
+      trip.trigger = undefined; trip.focusEditor = false;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [trip, message?.id]);
   const [arrival, setArrival] = useState<{ notice?: ReplyNotice; attempt: number }>({ notice: state?.readerNotice, attempt: 0 });
   useLayoutEffect(() => registerReplyReader(key, notice => {
     setArrival(last => ({ notice, attempt: last.attempt + 1 }));
@@ -104,7 +122,7 @@ function Topic({ id }: { id: string }) {
     {error && <div role="alert" className="reader-card reader-alert">
       <p>{error}</p>
       <button type="button" className="reader-quiet" onClick={() => void load()}>重新加载</button>
-      <GraphLink id={id}>在工作台打开</GraphLink>
+      <GraphLink id={id} primary>打开消息图</GraphLink>
     </div>}
     {!page && loading && <p className="reader-card" role="status">正在读取原文和回应…</p>}
     {page && message && article && <div className="discussion-grid">
@@ -114,7 +132,10 @@ function Topic({ id }: { id: string }) {
           <strong>查看上文 · {page.inReplyTo.message.author.username}</strong>
           <span>{page.inReplyTo.message.excerpt}</span>
         </Link>}
-        <Byline message={message} label={page.inReplyTo ? discussionLinks[page.inReplyTo.relation] : message.kind} />
+        <div className="reader-original-header">
+          <Byline message={message} label={page.inReplyTo ? discussionLinks[page.inReplyTo.relation] : message.kind} />
+          <GraphLink id={id} primary>打开消息图</GraphLink>
+        </div>
         <DiscussionText {...article} paragraph={paragraph}>
           {long && <button type="button" className="reader-quiet reader-jump" onClick={() => jumpTo(replies.current)}>
             跳到回应 <span aria-hidden="true">↓</span>
@@ -130,13 +151,13 @@ function Topic({ id }: { id: string }) {
           reduction={page.feedReduction} refresh={() => void load()}>
           {page.publiclyReadable === false ? <span>这条发言暂不对访客开放</span>
             : <Suspense><DiscussionShare id={id} title={receipt ? undefined : invite} /></Suspense>}
-          <GraphLink id={id}>打开关系图</GraphLink>
         </DiscussionFollow>
       </article>
       <aside className="discussion-aside"><ParticipationPanel page={page} /></aside>
-      <div className="reader-card discussion-body-area">
+      <div ref={participation} tabIndex={-1} className="reader-card discussion-body-area">
         <DiscussionComposer key={message.revision} target={message} terms={page.terms} stance={page.stance}
-          hasNotice={!!notice || !!receipt} onSent={sent} onStart={() => { setReceipt(''); setNotice(''); }}
+          holdConfirmation={loading || !!error} hasNotice={!!notice || !!receipt}
+          onSent={sent} onStart={() => { setReceipt(''); setNotice(''); }}
           onOriginalChanged={() => { setNotice('原文已更新。请核对新版原文和草稿后重新预览。'); void load(); }} />
         {notice && <p role="status" className="reader-success">{notice}</p>}
         <section aria-label="回应" aria-busy={loading} ref={replies} tabIndex={-1}>

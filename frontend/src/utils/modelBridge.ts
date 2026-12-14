@@ -133,6 +133,9 @@ export type UnitSelection = {
 };
 
 export type DemoMessage = {
+  /** Local-only rehearsal. Never expose its transient key as a public ID. */
+  readerPreview?: boolean;
+  previewStance?: { id: string; label: string };
   moderation?: import('@gonglun/core').ModerationSummary;
   restricted?: boolean;
   restrictedStance?: BackendMessage['restrictedStance'];

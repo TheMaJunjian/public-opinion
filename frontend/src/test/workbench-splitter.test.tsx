@@ -4,10 +4,10 @@ import GestureShortcutManager from '../components/GestureShortcutManager';
 import WorkbenchSplitter from '../components/WorkbenchSplitter';
 import { useWorkbenchViewport } from '../pages/workbench/useWorkbenchViewport';
 
-function Workbench() {
-  const viewport = useWorkbenchViewport({ loading: false });
+function Workbench({ reader = false }: { reader?: boolean }) {
+  const viewport = useWorkbenchViewport({ loading: false, reader });
   return <><GestureShortcutManager onConfirm={vi.fn()} />
-    <div ref={viewport.panelContainerRef} data-testid="panels" style={{ width: viewport.effectiveContainerWidth }}>
+    <div ref={viewport.panelContainerRef} data-testid="panels" data-left-flex={viewport.leftFlex} style={{ width: viewport.effectiveContainerWidth }}>
       <WorkbenchSplitter active={viewport.splitterActive} onPointerDown={viewport.handleSplitterPointerDown} />
     </div></>;
 }
@@ -18,8 +18,8 @@ function pointer(target: Element, type: string, x: number, y = 20, pointerId = 1
   }));
 }
 
-function setup() {
-  const view = render(<Workbench />);
+function setup(reader = false) {
+  const view = render(<Workbench reader={reader} />);
   const row = screen.getByTestId('panels');
   const splitter = screen.getByRole('separator', { name: '调整左右窗口宽度' });
   Object.defineProperty(row, 'offsetWidth', { value: 1240 });
@@ -33,6 +33,22 @@ function setup() {
 }
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); });
+
+it('fits the discussion editor beside its graph without inheriting or overwriting the workbench splitter', () => {
+  localStorage.setItem('workbenchLeftFlex', '2');
+  localStorage.setItem('workbenchWidth', '1600');
+  vi.spyOn(document.documentElement, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1240, 800));
+  const { splitter, row, rerender } = setup(true);
+  expect(Number(row.dataset.leftFlex)).toBeCloseTo(4 * 828 / 1228);
+  pointer(splitter, 'pointerdown', 620);
+  pointer(splitter, 'pointermove', 680);
+  pointer(splitter, 'pointerup', 680);
+  expect(Number(row.dataset.leftFlex)).toBeCloseTo(4 * 674 / 1228);
+  expect(localStorage.getItem('workbenchLeftFlex')).toBe('2');
+  expect(localStorage.getItem('workbenchWidth')).toBe('1600');
+  rerender(<Workbench />);
+  expect(Number(row.dataset.leftFlex)).toBe(2);
+});
 
 it('keeps a touch drag active through mouse compatibility events while preserving the mobile shortcut entry', () => {
   const { splitter } = setup();

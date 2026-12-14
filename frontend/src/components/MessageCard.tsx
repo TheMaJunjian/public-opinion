@@ -142,6 +142,7 @@ export default function MessageCard({
     <div
       key={msg.id}
       data-msgid={msg.id}
+      data-reader-preview={msg.readerPreview}
       className="themed-message"
       {...stakeAppearanceAttributes(stakeCounts)}
       data-message-kind={msg.kind} data-skin-type={msg.relationType ?? msg.kind} data-skin-carrier={isOrganizationMessage ? "organization" : isRelationRecord ? "record" : "content"} data-active-text={isActiveText || undefined}
@@ -150,7 +151,7 @@ export default function MessageCard({
       data-structural-card={isStructuralOrganization || undefined}
       role="group"
       tabIndex={0}
-      aria-label={`消息 ${msg.id}，${isWholeSelected ? '已选中' : '未选中'}`}
+      aria-label={msg.readerPreview ? '待发布的消息' : `消息 ${msg.id}，${isWholeSelected ? '已选中' : '未选中'}`}
       aria-keyshortcuts="Enter Space Shift+Enter"
       onKeyDown={activateMessageFromKeyboard}
       onClick={e => onClick?.(e, msg.id)}
@@ -210,10 +211,11 @@ export default function MessageCard({
           <MessageCardSelfStake message={msg} />
           </span>
           <span className="message-card-identity">
-          <span className="message-card-id" title={msg.id}><bdi dir="ltr">{headerLabel ?? defaultHeaderLabel}</bdi></span>
+          {msg.readerPreview ? <span className="reader-preview-badge">待发布</span>
+            : <span className="message-card-id" title={msg.id}><bdi dir="ltr">{headerLabel ?? defaultHeaderLabel}</bdi></span>}
           {ctx.showReadStamp !== false && (readStatus === 'READ' || preserveReadingLayout) && <span className="message-read-stamp" aria-hidden={readStatus === 'READ' ? undefined : true}
             style={{ visibility: readStatus === 'READ' ? undefined : 'hidden' }}>已阅</span>}
-          {headerLeading === undefined && <MessageDisplayMarker messageId={msg.id} />}
+          {!msg.readerPreview && headerLeading === undefined && <MessageDisplayMarker messageId={msg.id} />}
           </span>
           {headerBetweenIdAuthor && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 6, verticalAlign: 'middle', maxWidth: '100%', flexWrap: 'wrap' }}>{headerBetweenIdAuthor}</span>}
         </span>
@@ -228,6 +230,7 @@ export default function MessageCard({
         </div>
       </div>
 
+      {msg.previewStance && <div><span data-jump-msgids={msg.previewStance.id} className="reader-preview-badge">{msg.previewStance.label}</span></div>}
       {!isRelationRecord && badges}
       {!isStructuralOrganization && (isOrganizationMessage || ['classify', 'summary'].includes(msg.relationType ?? '')) && (
         <div className="message-card-content-row" style={{

@@ -1,11 +1,17 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_RULES, type DiscussionLink, type DiscussionPage as Page, type FeedItem } from '@gonglun/core';
 import DiscussionPage from '../pages/DiscussionPage';
+import DiscussionComposer from '../pages/discussion/DiscussionComposer';
+import RetainedAppRoutes from '../components/RetainedAppRoutes';
 import FeedPage from '../pages/FeedPage';
 import { publishReaderPoints } from '../components/readerPoints';
 import { discussionSignInPath } from '../utils/discussionRoutes';
+import { authReturnOptions, readerExit } from '../utils/authReturnPath';
+import { draftKey, storeDraft } from '../pages/discussion/draftStorage';
+import { publicText, publishDraft } from '../pages/discussion/participation';
+import { readerPreviewRows } from '../pages/workbench/projections/readerPreview';
 
 const { api, auth } = vi.hoisted(() => ({
   api: { getDiscussion: vi.fn(), getPublicFeed: vi.fn(), getFeed: vi.fn(), createMessage: vi.fn(), createRelation: vi.fn(),
@@ -42,6 +48,162 @@ beforeEach(() => {
   api.createRelation.mockResolvedValue({ id: 'new-link' });
 });
 afterEach(() => { cleanup(); publishReaderPoints(null); sessionStorage.clear(); });
+
+it.each([
+  ['reply', 'REPLY', false], ['reference', 'REFERENCE', false], ['recap', 'REPLY', false],
+  ['agree', 'AGREE', false], ['disagree', 'DISAGREE', true],
+] as const)('matches the local %s preview to the final response and its exact source revision', async (action, relationType, omitReason) => {
+  const target = { ...preview('original'), revision: 7 };
+  const draft = { action, content: '  留在草稿的理由  ', points: '5', omitReason };
+  const rows = readerPreviewRows({ target: target.id, revision: target.revision, action, content: publicText(draft),
+    points: 5, protocolFee: DEFAULT_RULES.protocolFee }, { ...owner, createdAt: '' });
+  const relation = rows.relations[0]!;
+  expect(relation).toMatchObject({ relationType, targetRefs: [{ kind: 'message', messageId: target.id,
+    reference: { messageId: target.id, revision: 7, context: { kind: 'MESSAGE' } } }] });
+  expect(rows.messages.every(row => row.readerPreview)).toBe(true);
+  expect(rows.pins).toContain(target.id);
+  if (omitReason) {
+    expect(relation.sourceMessageId).toBeNull();
+    expect(rows.stance?.label).toBe('待发布 · 反对 5 点');
+    expect(JSON.stringify(rows)).not.toContain('留在草稿的理由');
+  } else {
+    expect(rows.messages.find(row => row.id === relation.sourceMessageId)?.content).toBe('留在草稿的理由');
+  }
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+  await publishDraft(owner.id, draft, DEFAULT_RULES, target);
+  expect(api.createRelation).toHaveBeenCalledExactlyOnceWith('root', {
+    expectedRuleVersion: DEFAULT_RULES.version, relationType, targetRefs: relation.targetRefs,
+    ...(omitReason ? {} : { sourceMessageId: 'new-message' }),
+    ...(action === 'recap' ? { payload: { discussionNote: 'recap' } } : {}),
+    ...(action === 'agree' || action === 'disagree' ? { wager: 5 } : { recommendation: 1 }),
+  });
+  expect(api.createMessage).toHaveBeenCalledTimes(omitReason ? 0 : 1);
+});
+
+it('puts the message graph above the original and next to a reply preview without publishing it', async () => {
+  auth.user = owner; budget(100);
+  mount();
+  const graph = await screen.findByRole('link', { name: '打开消息图' });
+  expect(graph).toHaveAttribute('href', '/messages?msg=root&locate=1');
+  expect(graph.closest('article')).toBeTruthy();
+  expect(graph.compareDocumentPosition(screen.getByText('关于 root')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.click(button('回复'));
+  fireEvent.change(screen.getByRole('textbox', { name: '正文' }), { target: { value: '不进分享地址' } });
+  fireEvent.click(button('预览回复'));
+  const composer = within(screen.getByRole('region', { name: '参与讨论' }));
+  expect(composer.getByRole('link', { name: '在消息图中预览' })).toHaveAttribute('href', graph.getAttribute('href'));
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it('keeps the sign-in destination for guests opening the graph', async () => {
+  mount();
+  fireEvent.click(await screen.findByRole('link', { name: '登录后打开消息图' }));
+  expect(screen.getByText('/messages?msg=root&locate=1')).toBeVisible();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+function GraphEditor({ revision = 1 }: { revision?: number }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  return <>
+    <p data-testid="address">{location.pathname + location.search + JSON.stringify(location.state)}</p>
+    <button onClick={() => navigate(-1)}>返回讨论</button>
+    <DiscussionComposer target={{ ...preview('root'), revision }} terms={DEFAULT_RULES} onSent={() => {}} />
+  </>;
+}
+function roundTrip(revision = 1) {
+  auth.user = owner; budget(1000);
+  render(<MemoryRouter initialEntries={['/discussion?msg=root']}><RetainedAppRoutes>
+    <Route path="/discussion" element={<DiscussionPage />} />
+    <Route path="/messages" element={<GraphEditor revision={revision} />} />
+  </RetainedAppRoutes></MemoryRouter>);
+}
+
+it('continues a guest/account draft choice on Back from the graph without revealing or choosing either draft', async () => {
+  auth.user = owner; budget(100);
+  const previous = localStorage.getItem('user');
+  localStorage.setItem('user', JSON.stringify(owner));
+  const origin = { id: 'root', key: 'original', visit: performance.timeOrigin };
+  const login = { returnTo: '/messages?msg=root&locate=1', graphAfterLogin: origin };
+  try {
+    storeDraft(draftKey(owner.id, 'root'), { action: 'reply', content: '账号原稿', points: '1', revision: 1 });
+    storeDraft(draftKey(undefined, 'root'), { action: 'reply', content: '刚才的访客原稿', points: '1', revision: 1 });
+    expect(readerExit(login)).toMatchObject({ label: '返回原讨论', back: true });
+    expect(authReturnOptions({ ...login, returnTo: '/messages?msg=elsewhere' })).toEqual({ replace: true });
+    expect(authReturnOptions({ ...login, graphAfterLogin: { ...origin, visit: 0 } })).toEqual({ replace: true });
+    render(<MemoryRouter initialEntries={[
+      { pathname: '/discussion', search: '?msg=root', key: origin.key },
+      { pathname: '/messages', search: '?msg=root&locate=1', state: authReturnOptions(login).state },
+    ]}><RetainedAppRoutes>
+      <Route path="/discussion" element={<DiscussionPage />} />
+      <Route path="/messages" element={<GraphEditor />} />
+    </RetainedAppRoutes></MemoryRouter>);
+    await screen.findByRole('button', { name: '保留账号草稿' });
+    expect(screen.getByTestId('address')).not.toHaveTextContent('原稿');
+    fireEvent.click(button('返回讨论'));
+    await screen.findByRole('link', { name: '打开消息图' });
+    fireEvent.click(await screen.findByRole('button', { name: '使用刚才的访客草稿' }));
+    expect(screen.getByRole('textbox', { name: '正文' })).toHaveValue('刚才的访客原稿');
+    expect(screen.queryByRole('button', { name: /确认发布/ })).toBeNull();
+    expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+  } finally {
+    if (previous == null) localStorage.removeItem('user');
+    else localStorage.setItem('user', previous);
+  }
+});
+
+it('carries the preview both ways, follows graph edits and leaves neither text nor a command in navigation state', async () => {
+  roundTrip();
+  fireEvent.click(await screen.findByRole('button', { name: '回复' }));
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '仅属于我的草稿' } });
+  fireEvent.click(button('预览回复'));
+  await screen.findByRole('button', { name: /确认发布 ·/ });
+  fireEvent.click(screen.getByRole('link', { name: '打开消息图' }));
+  expect(await screen.findByTestId('address')).not.toHaveTextContent(/仅属于我的草稿|commands|content/);
+  expect(screen.getByText('仅属于我的草稿')).toBeVisible();
+  fireEvent.click(button('继续编辑'));
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '在图里改过了' } });
+  fireEvent.click(button('预览回复'));
+  fireEvent.click(button('返回讨论'));
+  await screen.findByRole('link', { name: '打开消息图' });
+  expect(screen.getByText('在图里改过了')).toBeVisible();
+  expect(await screen.findByRole('button', { name: /确认发布 ·/ })).toBeEnabled();
+  fireEvent.click(screen.getByRole('link', { name: '在消息图中预览' }));
+  fireEvent.click(await screen.findByRole('button', { name: '继续编辑' }));
+  fireEvent.click(button('返回讨论'));
+  await screen.findByRole('link', { name: '打开消息图' });
+  expect(screen.getByRole('textbox')).toHaveValue('在图里改过了');
+  expect(screen.queryByRole('button', { name: /确认发布/ })).toBeNull();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it('requires a new preview if the graph receives a different revision', async () => {
+  roundTrip(2);
+  fireEvent.click(await screen.findByRole('button', { name: '回复' }));
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '针对第一版' } });
+  fireEvent.click(button('预览回复'));
+  fireEvent.click(screen.getByRole('link', { name: '在消息图中预览' }));
+  expect(await screen.findByRole('button', { name: '已核对第 2 版' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: /确认发布/ })).toBeNull();
+  expect(screen.getByRole('textbox')).toHaveValue('针对第一版');
+  expect(button('预览回复')).toBeDisabled();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it('does not reuse the old confirmation if the current price changes on the way to the graph', async () => {
+  roundTrip();
+  fireEvent.click(await screen.findByRole('button', { name: '回复' }));
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '带着草稿重新核价' } });
+  await screen.findByText('发布需 20 点');
+  fireEvent.click(button('预览回复'));
+  api.getCurrentRules.mockResolvedValue({ version: 2, parameters: { ...DEFAULT_RULES, protocolFee: 2 } });
+  fireEvent.click(screen.getByRole('link', { name: '在消息图中预览' }));
+  await screen.findByText('发布需 22 点');
+  expect(await screen.findByText('收费规则已更新，请核对费用后重新预览。')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /确认发布/ })).toBeNull();
+  expect(screen.getByRole('textbox')).toHaveValue('带着草稿重新核价');
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
 
 it('lets a guest see the cost and return to the original after signing in, without following automatically', async () => {
   mount();

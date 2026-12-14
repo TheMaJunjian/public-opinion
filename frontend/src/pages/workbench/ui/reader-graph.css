@@ -1,0 +1,73 @@
+.themed-message[data-reader-preview] {
+  outline: 2px dashed var(--fragment-accent) !important;
+  outline-offset: -2px;
+}
+.reader-preview-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 5px;
+  color: var(--surface-card);
+  background: var(--text-primary);
+  font: 600 12px/1.5 system-ui, sans-serif;
+  white-space: nowrap;
+}
+.reader-graph-bar {
+  box-sizing: border-box;
+  display: flex;
+  gap: 6px 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 5px 10px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  background: var(--surface-card);
+  border-bottom: 1px solid var(--border-default);
+}
+.reader-graph-bar button {
+  font: inherit;
+  color: var(--fragment-accent);
+  min-height: 34px;
+}
+.reader-graph-bar button:first-child {
+  color: var(--surface-card);
+  background: var(--text-primary);
+  padding-inline: 12px;
+  border-radius: 7px;
+  font-weight: 600;
+}
+.reader-graph-bar button:last-child { margin-left: auto; }
+.reader-graph-bar .reader-switch-pane { font-weight: 600; }
+/* Keep both panes measured while swapping them. This lets the pending card
+   center itself and preserves the draft and each pane's scroll position. */
+[data-compact-reader] .workbench-panels { grid-template-columns: minmax(0, 1fr); }
+[data-compact-reader] .workbench-panels > * { grid-area: 1 / 1; }
+[data-compact-reader='canvas'] .workbench-right-panel,
+[data-compact-reader='editor'] .workbench-message-pane { visibility: hidden; pointer-events: none; }
+[data-compact-reader] .workbench-view-bar { gap: 6px; }
+[data-compact-reader] .workbench-view-actions { gap: 4px; }
+.reader-graph-bar button:enabled:hover { text-decoration: underline; text-underline-offset: 3px; }
+.reader-graph-bar button:disabled { opacity: .5; cursor: not-allowed; }
+.reader-graph-bar button:focus-visible { outline: 2px solid var(--fragment-accent); outline-offset: 2px; }
+.reader.reader-graph-editor {
+  margin: 0;
+  padding: 16px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  background: var(--surface-card);
+  overflow-wrap: anywhere;
+}
+.reader-graph-target { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 14px; }
+.reader-graph-target span { margin-left: auto; color: var(--text-secondary); font-size: 13px; }
+.reader-graph-target p {
+  flex-basis: 100%;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  font-size: 14px;
+  margin: 0;
+}
+@media (pointer: coarse) {
+  .reader-graph-bar button { min-height: 44px; }
+}

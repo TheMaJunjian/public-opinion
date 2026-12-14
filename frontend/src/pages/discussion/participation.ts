@@ -1,6 +1,7 @@
 import { estimateUsageMs, participationCost, type DiscussionFollowState, type DiscussionTerms, type FeedPreview, type Participation, type Rules, type UsageEstimate } from '@gonglun/core';
 import { api } from '../../api';
 import type { CurrentRule } from '../../types';
+import { messageTarget, responsePlan } from './responsePlan';
 
 export interface Draft { action: Participation; content: string; points: string; omitReason?: boolean; revision?: number }
 export type PriceRules = Pick<DiscussionTerms, 'version' | 'protocolFee' | 'moderation'> & Partial<Pick<Rules, 'initialGrant'>>;
@@ -31,11 +32,6 @@ export function waitText(missing: number, timer: UsageEstimate | null) {
   return `约 ${seconds >= 60 ? `${Math.floor(seconds / 60)} 分 ` : ''}${seconds % 60 ? `${seconds % 60} 秒` : ''}`;
 }
 
-function messageTarget(target: FeedPreview) {
-  const reference = { messageId: target.id, revision: target.revision, context: { kind: 'MESSAGE' as const } };
-  return { kind: 'message' as const, messageId: target.id, reference };
-}
-
 export function changeFollow(owner: string, target: FeedPreview, expectedFollowState: DiscussionFollowState, rules: PriceRules) {
   return api.withDiscussionBatch(owner, () => api.createRelation('root', {
     expectedRuleVersion: rules.version, expectedFollowState, relationType: 'ATTENTION', recommendation: 1,
@@ -54,14 +50,8 @@ export function publishDraft(owner: string, draft: Draft, rules: PriceRules, tar
   const expectedRuleVersion = rules.version;
   return api.withDiscussionBatch(owner, async () => {
     const text = content ? await api.createMessage('root', { content, recommendation: 1, expectedRuleVersion }) : null;
-    if (!target) return text!.id;
-    await api.createRelation('root', {
-      expectedRuleVersion, relationType: action === 'recap' ? 'REPLY' : action.toUpperCase(),
-      ...(text && { sourceMessageId: text.id }),
-      targetRefs: [messageTarget(target)],
-      ...(action === 'recap' && { payload: { discussionNote: 'recap' as const } }),
-      ...(vote ? { wager: points } : { recommendation: 1 }),
-    });
+    if (!target || action === 'start') return text!.id;
+    await api.createRelation('root', { expectedRuleVersion, ...responsePlan(action, target, text?.id, points) });
     return target.id;
   });
 }

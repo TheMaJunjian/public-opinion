@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Navigate, Routes, useLocation, useNavigationType, type Location, type NavigationType } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { ReaderGraphContext, useReaderTrip } from '../context/ReaderGraphContext';
 import RecentWorkbenchViews from './RecentWorkbenchViews';
 import { isClosedLegacyInlineViewer, useCloudViewer } from '../utils/cloudMeetingAccount';
 
@@ -36,10 +37,12 @@ export default function RetainedAppRoutes({ children }: { children: ReactNode })
   const location = useLocation();
   const navigationType = useNavigationType();
   const { user } = useAuth();
+  const { trip, graph } = useReaderTrip(location, user?.id);
   const cloudSource = useCloudViewer(location.state);
   const cloud = location.pathname === '/viewer' && cloudSource;
   const viewKey = location.pathname === '/viewer'
     ? `viewer:${location.state?.viewerInstanceKey ?? location.key}`
+    : graph ? `reader-graph:${location.key}`
     : /^\/messages(\/|$)/.test(location.pathname) ? `online:${location.pathname}`
       : location.pathname === '/' ? `home:${location.key}`
         : location.pathname === '/discussion' ? `discussion:${location.key}` : 'page';
@@ -49,8 +52,10 @@ export default function RetainedAppRoutes({ children }: { children: ReactNode })
   return <>
     <RecentWorkbenchViews viewKey={viewKey} ownerKey={user?.id ?? null}
       exclusiveGroup={location.pathname === '/viewer' ? 'viewer' : undefined}
-      retainOnLeave={!cloud && (location.pathname !== '/viewer' || location.state?.viewerRetain !== false)} deferParking preserveScroll preserveDocumentScroll>
-      {viewKey !== 'page' && <PageRoutes location={location} navigationType={navigationType}>{children}</PageRoutes>}
+      retainOnLeave={!graph && !cloud && (location.pathname !== '/viewer' || location.state?.viewerRetain !== false)} deferParking preserveScroll preserveDocumentScroll>
+      {viewKey !== 'page' && <ReaderGraphContext.Provider value={trip}>
+        <PageRoutes location={location} navigationType={navigationType}>{children}</PageRoutes>
+      </ReaderGraphContext.Provider>}
     </RecentWorkbenchViews>
     {viewKey === 'page' && <Routes location={location}>{children}</Routes>}
   </>;

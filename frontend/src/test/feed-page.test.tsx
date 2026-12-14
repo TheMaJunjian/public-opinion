@@ -17,7 +17,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 it('loads only a light first page, preserves explicit message links and appends pages without duplicates', async () => {
   mount();
   expect(await screen.findByText('讨论正文 one')).toHaveAttribute('href', '/discussion?msg=one');
-  expect(screen.getByRole('link', { name: '查看关系图' })).toHaveAttribute('href', '/messages?msg=one&locate=1');
+  expect(screen.getByRole('link', { name: '打开消息图' })).toHaveAttribute('href', '/messages?msg=one&locate=1');
   expect(getFeed).toHaveBeenCalledExactlyOnceWith('recommended', undefined, expect.any(AbortSignal));
   getFeed.mockResolvedValueOnce(page([item('one'), item('two')]));
   fireEvent.click(screen.getByRole('button', { name: '加载更多' }));

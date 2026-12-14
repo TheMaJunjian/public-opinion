@@ -1,9 +1,11 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { participationCost, type DiscussionBalance, type DiscussionTerms, type FeedPreview, type Participation } from '@gonglun/core';
 import { useAuth } from '../../context/AuthContext';
+import { ReaderGraphContext, type ReaderPreview } from '../../context/ReaderGraphContext';
 import ReaderPrice from './ReaderPrice';
 import GuestEntry from './GuestEntry';
+import GraphLink from './GraphLink';
 import { useParticipationQuote } from './useParticipationQuote';
 import { discussionSignInPath } from '../../utils/discussionRoutes';
 import { actionNames, isVote, publicText, publishDraft, reasonCost, type Draft } from './participation';
@@ -22,6 +24,8 @@ type Props = {
   hasNotice?: boolean;
   onSent: (id: string, receipt: string) => void;
   onStart?: () => void; onOriginalChanged?: () => void;
+  onGraphPreview?: (preview: ReaderPreview | null) => void;
+  holdConfirmation?: boolean;
 };
 
 export default function DiscussionComposer(props: Props) {
@@ -32,27 +36,32 @@ export default function DiscussionComposer(props: Props) {
   return <Editor {...props} storageKey={key} submission={submission} />;
 }
 
-function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalChanged, storageKey: key, submission }:
+function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalChanged, onGraphPreview, holdConfirmation,
+  storageKey: key, submission }:
   Props & { storageKey: string; submission: ReturnType<typeof useDraftSubmission> }) {
   const { user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const journey = useContext(ReaderGraphContext);
+  const trip = journey && journey.id === target?.id && journey.owner === user?.id ? journey : undefined;
+  const [incoming] = useState(() => trip?.editor);
   const choices: Participation[] = target ? ['reply', 'agree', 'disagree', 'reference'] : ['start'];
   if (target && user?.id === target.author.id) choices.push('recap');
   const params = new URLSearchParams(location.search);
-  const resume = !!user && params.get('resume') === '1';
+  const resume = !!user && (params.get('resume') === '1' || !!trip && (location.state?.resumeGuest === true || !!trip.choosingDraft));
   const [ownDraft] = useState(() => restoreDraft(readDraft(key), choices));
   const guestKey = draftKey(undefined, target?.id);
   const [visitorDraft, setVisitorDraft] = useState(() => resume ? restoreDraft(readDraft(guestKey), choices) : null);
-  const saved = ownDraft ?? visitorDraft;
+  const saved = incoming?.draft ?? ownDraft ?? visitorDraft;
   const panel = useResumePanel(!!target && !!saved && (location.state?.resumeDraft === true ||
     location.state?.returnedFromAuth === true || resume && params.get('intent') !== 'follow'));
   const [draftChoice, setDraftChoice] = useState(!!ownDraft && !!visitorDraft &&
     (!!visitorDraft.content.trim() || isVote(visitorDraft.action)));
   const [draft, setDraft] = useState(saved ?? initial(choices[0]!));
-  const [checkingPrice, setCheckingPrice] = useState(false);
-  const [open, setOpen] = useState(!target || !!saved);
-  const [preview, setPreview] = useState(false);
+  const [checkingPrice, setCheckingPrice] = useState(incoming?.checkingPrice ?? false);
+  const [open, setOpen] = useState(incoming?.open ?? (!target || !!saved));
+  const [previewVersion, setPreviewVersion] = useState(incoming?.preview ? incoming.version : undefined);
+  const [previewRequested, requestPreview] = useState(!!incoming?.preview && incoming.revision === target?.revision);
   const [failure, setFailure] = useState('');
   const [storageError, setStorageError] = useState(false);
   const [previousQuote, setPreviousQuote] = useState<ReturnType<typeof stopReminder>>();
@@ -75,6 +84,14 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
   const outlineOnly = text.startsWith('【') && text.split('\n').every(line => !line.trim() || recapHeadings.includes(line.trim()));
   const changed = target && draft.revision != null && draft.revision !== target.revision;
   const ready = !changed && !invalid && !outlineOnly && (!!text || vote) && content.length <= 50000;
+  const version = rules?.version ?? terms?.version;
+  const protocolFee = rules?.protocolFee ?? terms?.protocolFee;
+  const repriced = previewVersion != null && version != null && (rules ? previewVersion !== version : previewVersion < version);
+  const preview = previewRequested && !repriced && ready;
+  function setPreview(value: boolean) {
+    setPreviewVersion(value ? version : undefined);
+    requestPreview(value);
+  }
   const editable = !sending && !preview && !draftChoice;
   const returnTo = discussionSignInPath(location);
 
@@ -98,13 +115,19 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
       if (previous) setPreviousQuote(previous);
     }
     if (returning) {
-      // Browser history can retain a preview after another visit edited,
-      // discarded or published its draft. Never restore a paid confirmation.
-      setPreview(false); setFailure(''); quote.reload();
+      // An ordinary history return still invalidates the confirmation. Only a
+      // direct trip to this discussion's graph can supply a current rehearsal.
+      const linked = trip?.editor;
+      setFailure(''); quote.reload();
       const current = readDraft(key);
       const visitor = draftChoice ? readDraft(guestKey) : null;
       if (current === undefined || visitor === undefined) setStorageError(true);
-      else if (draftChoice) {
+      requestPreview(!!linked?.preview && linked.revision === target?.revision);
+      setPreviewVersion(linked?.version);
+      if (linked) {
+        setDraft(linked.draft); setCheckingPrice(linked.checkingPrice); setOpen(linked.open);
+        setDraftChoice(false);
+      } else if (draftChoice && current !== undefined && visitor !== undefined) {
         // Another visit may have resolved this choice without changing the
         // account draft, so check both copies before offering either again.
         const account = restoreDraft(current, choices);
@@ -112,7 +135,7 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
         setVisitorDraft(guest); setDraftChoice(!!account && !!guest);
         setDraft(account ?? guest ?? initial(choices[0]!));
         setOpen(!target || !!account || !!guest);
-      } else if (parked.current !== undefined && current !== parked.current) {
+      } else if (current !== undefined && parked.current !== undefined && current !== parked.current) {
         const latest = restoreDraft(current, choices);
         setDraft(latest ?? initial(choices[0]!));
         setCheckingPrice(false);
@@ -121,7 +144,26 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
     }
     return () => { active.current = false; parked.current = readDraft(key); };
   }, [key]);
-  useEffect(() => { setPreview(false); }, [terms?.version]);
+  useLayoutEffect(() => {
+    if (!trip || !target || !active.current) return;
+    trip.choosingDraft = draftChoice;
+    trip.editor = draftChoice || sending ? undefined : {
+      draft: { ...draft, revision: draft.revision ?? target.revision }, revision: target.revision,
+      open, checkingPrice, preview, version: preview ? version : undefined,
+    };
+  }, [trip, target, draft, open, preview, checkingPrice, version, draftChoice, sending]);
+  useEffect(() => {
+    if (previewRequested && (!ready || repriced)) {
+      setPreview(false);
+      if (repriced) setFailure('收费规则已更新，请核对费用后重新预览。');
+    } else if (preview && previewVersion == null && version != null) setPreviewVersion(version);
+  }, [previewRequested, ready, repriced, preview, previewVersion, version]);
+  const targetId = target?.id, revision = target?.revision;
+  useLayoutEffect(() => {
+    if (!onGraphPreview || !targetId || !revision || !open || !preview || draftChoice || action === 'start' || protocolFee == null) return;
+    onGraphPreview({ target: targetId, revision, action, content: text, points, protocolFee });
+    return () => onGraphPreview(null);
+  }, [onGraphPreview, targetId, revision, open, preview, action, text, points, draftChoice, protocolFee]);
   useEffect(() => {
     if (!open || draftChoice || !active.current) return;
     try {
@@ -175,8 +217,9 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
     });
   }
   async function send() {
-    if (!preview || !user || !rules || !cost || !ready || missing !== 0 || !submission.begin()) return;
+    if (!preview || holdConfirmation || !user || !rules || !cost || !ready || missing !== 0 || !submission.begin()) return;
     setFailure('');
+    if (trip) trip.editor = undefined;
     try {
       const id = await publishDraft(user.id, draft, rules, target);
       // A paid stance must never reappear as a second pending stance. Only its
@@ -234,7 +277,8 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
   const submit = <div className="reader-submit">
     {preview ? <>
       <button type="button" className="reader-quiet" disabled={sending} onClick={() => setPreview(false)}>继续编辑</button>
-      {user ? <button className="reader-primary" type="button" disabled={!ready || !rules || missing !== 0 || sending}
+      {target && user && !sending && location.pathname === '/discussion' && <GraphLink id={target.id}>在消息图中预览</GraphLink>}
+      {user ? <button className="reader-primary" type="button" disabled={holdConfirmation || !ready || !rules || missing !== 0 || sending}
         onClick={() => void send()}>{sending ? '正在发布…' : `确认发布${cost ? ` · ${cost.total} 点` : ''}`}</button> :
         <Link className="reader-primary" to="/login" state={{ returnTo }}
           onClick={event => { if (!rememberAction()) event.preventDefault(); }}>登录后继续</Link>}

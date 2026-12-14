@@ -7,7 +7,7 @@ import ParticipationAgreementField from '../components/ParticipationAgreementFie
 import PromptModal from '../components/PromptModal';
 import { dialogStyles } from '../components/dialogStyles';
 import { AutoAuthEntryContext } from '../context/AutoAuthEntryContext';
-import { authReturnPath, readerExit } from '../utils/authReturnPath';
+import { authReturnOptions, authReturnPath, readerExit } from '../utils/authReturnPath';
 
 export default function RegisterPage({ onClose, onLogin, onSuccess, closeText = '返回首页' }: {
   onClose?: () => void;
@@ -27,9 +27,9 @@ export default function RegisterPage({ onClose, onLogin, onSuccess, closeText = 
   const [accepted, setAccepted] = useState(false);
   const exit = !onClose && location.pathname === '/register' ? readerExit(location.state) : undefined;
   const destination = exit?.path ?? '/';
-  const close = useCallback(() => onClose ? onClose() : navigate(destination, {
+  const close = useCallback(() => onClose ? onClose() : exit?.back ? navigate(-1) : navigate(destination, {
     replace: true, state: destination === '/' ? null : { returnedFromAuth: true },
-  }), [navigate, onClose, destination]);
+  }), [navigate, onClose, destination, exit?.back]);
 
   useEffect(() => {
     if (suspended) return;
@@ -54,7 +54,7 @@ export default function RegisterPage({ onClose, onLogin, onSuccess, closeText = 
       try { localStorage.setItem('registration-guide-pending', 'true'); }
       catch { /* The optional workbench guide must not obscure a successful registration. */ }
       if (onSuccess) onSuccess();
-      else navigate(authReturnPath(location.state), { replace: true });
+      else navigate(authReturnPath(location.state), authReturnOptions(location.state));
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 428 && err.code === 'AGREEMENT_REQUIRED') {
         setAccepted(false);
@@ -69,7 +69,7 @@ export default function RegisterPage({ onClose, onLogin, onSuccess, closeText = 
     <PromptModal open title="注册公论" hideActions onConfirm={() => {}} onCancel={close} onClose={close}
       dialogProps={{ style: { width: 'min(400px, 100%)' } }} message={<div style={{ whiteSpace: 'normal' }}>
         {exit && <p className="text-center text-[color:var(--ink-d1d5db)] text-sm mb-6">
-          注册后{exit.label}，不会自动发布或扣点。
+          注册后{exit.back ? '打开消息图' : exit.label}，不会自动发布或扣点。
         </p>}
         {error && (
           <div role="alert" className="bg-[color:var(--surface-450a0a)] border border-[color:var(--line-991b1b)] text-[color:var(--ink-fecaca-2)] rounded px-3 py-2 text-sm mb-4">

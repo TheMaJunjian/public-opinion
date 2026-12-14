@@ -83,6 +83,11 @@
 .reader-byline strong { color: var(--text-primary); font-size: 14px; }
 .reader-byline time { margin-left: auto; font-size: 12px; }
 .discussion-original { padding-bottom: 12px; }
+.reader-original-header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+.reader-original-header .reader-byline { flex: 1 1 155px; overflow-wrap: anywhere; }
+.reader-original-header time { margin-left: 0; }
+.reader .reader-graph-link { flex-shrink: 0; gap: 8px; margin-left: auto; padding-inline: 15px; }
+.reader-submit > a:not(.reader-primary) { display: inline-flex; align-items: center; min-height: 44px; color: var(--fragment-accent); font-weight: 600; }
 .discussion-original h1 { margin: 18px 0 12px; text-wrap: balance; }
 .discussion-body { white-space: pre-wrap; font-size: 17px; line-height: 1.94; }
 .reader button.reader-jump { min-height: 44px; color: var(--fragment-accent); }

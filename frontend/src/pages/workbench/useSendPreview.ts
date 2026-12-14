@@ -19,8 +19,17 @@ interface Options {
   error(message: string): void;
   onCommitted?(prepared: PreparedCommandBatch): void;
   viewport?: RefObject<HTMLElement | null>;
+  /** A reader owns its own quote and submission. Share just the drawing, pins and centering. */
+  readerPreview?: { ids: string[]; target: string; viewMode: 'list' | 'graph'; compact: boolean };
 }
 interface Preview { prepared: PreparedCommandBatch; consumed: ComposerCheckpoint; stamp: string; baseSequence: number; ids: string[]; snapshots: WorkbenchSnapshot[] }
+
+// Center the pair when possible. On a crowded graph the draft takes priority,
+// with room for its outline, even when the original is several screens away.
+function frameReply(start: number, end: number, originalStart: number, originalEnd: number, size: number) {
+  const center = (Math.min(start, originalStart) + Math.max(end, originalEnd) - size) / 2;
+  return Math.min(start - 16, Math.max(end + 16 - size, center));
+}
 
 export function useSendPreview(options: Options) {
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -33,23 +42,48 @@ export function useSendPreview(options: Options) {
   const stale = !!preview && (stamp !== preview.stamp || options.liveSequence > preview.baseSequence);
   const owner = `${options.owner}:${options.scope}:${JSON.stringify(options.reviewContext)}`;
   const latest = useRef(options); latest.current = options;
+  const reader = options.readerPreview;
+  const ids = reader?.ids ?? preview?.ids;
+  const readerMode = reader?.viewMode;
+  const revealKey = reader ? `${reader.ids[0]}:${reader.viewMode}:${reader.compact}` : preview?.prepared.envelope.requestId;
+  const originalId = reader?.viewMode === 'graph' ? reader.target : undefined;
   useEffect(() => {
-    if (!preview || stale || revealed.current === preview.prepared.envelope.requestId || !options.viewport) return;
+    if (!ids || !revealKey || stale || revealed.current === revealKey || !options.viewport) return;
     let frame=0; const started=performance.now();
+    let measured: HTMLElement | undefined;
     const reveal=()=>{
       if (drawing?.failure || performance.now()-started>30000) return;
       const viewport = options.viewport?.current;
-      const target = preview.ids.map(id => viewport?.querySelector<HTMLElement>(`[data-msgid="${id}"]`)
-        ?? viewport?.querySelector<HTMLElement>(`[data-jump-msgids~="${id}"]`)).find(Boolean);
-      if (drawing?.pending || !viewport || !target) { frame=requestAnimationFrame(reveal); return; }
+      // The toolbar changes mode before the lazy destination has necessarily
+      // replaced the old scene. The two cards have the same message ID.
+      const scene = readerMode === 'list' ? viewport?.querySelector('[data-virtual-message-list]') : viewport;
+      const card = (id: string) => scene?.querySelector<HTMLElement>(`[data-msgid="${id}"]`)
+        ?? scene?.querySelector<HTMLElement>(`[data-jump-msgids~="${id}"]`);
+      const target = readerMode ? card(ids[0]!) : ids.map(card).find(Boolean);
+      if (!viewport || !target || drawing?.pending || (readerMode === 'graph' && target.closest('[data-virtual-message-list]'))) {
+        measured = undefined; frame = requestAnimationFrame(reveal); return;
+      }
       const bounds = viewport.getBoundingClientRect(), rect = target.getBoundingClientRect();
-      viewport.scrollTop += rect.top - bounds.top - Math.max(50,(bounds.height - rect.height)/2);
-      viewport.scrollLeft += rect.left - bounds.left - Math.max(0,(bounds.width - rect.width)/2);
-      revealed.current = preview.prepared.envelope.requestId;
+      // A lazy view may mount the card before its virtual row has been measured.
+      // Wait for a paint with the same card before consuming this reveal.
+      if (readerMode && (!rect.height || !rect.width || !bounds.height || !bounds.width || measured !== target)) {
+        measured = target; frame = requestAnimationFrame(reveal); return;
+      }
+      const original = originalId && Array.from(viewport.querySelectorAll<HTMLElement>('[data-msgid]'))
+        .find(card => card.dataset.msgid === originalId)?.getBoundingClientRect();
+      const scale = readerMode && viewport.offsetWidth ? bounds.width / viewport.offsetWidth : 1;
+      if (original) {
+        viewport.scrollLeft += (frameReply(rect.left, rect.right, original.left, original.right, bounds.width) - bounds.left) / scale;
+        viewport.scrollTop += (frameReply(rect.top, rect.bottom, original.top, original.bottom, bounds.height) - bounds.top) / scale;
+      } else {
+        viewport.scrollTop += (rect.top - bounds.top - Math.max(50,(bounds.height - rect.height)/2)) / scale;
+        viewport.scrollLeft += (rect.left - bounds.left - Math.max(0,(bounds.width - rect.width)/2)) / scale;
+      }
+      revealed.current = revealKey;
     };
     frame=requestAnimationFrame(reveal);return()=>cancelAnimationFrame(frame);
-  }, [preview, stale, drawing, options.viewport]);
-  useWorkbenchViewOnlyDrawing(!!preview || phase !== 'idle');
+  }, [ids, revealKey, originalId, readerMode, stale, drawing, options.viewport]);
+  useWorkbenchViewOnlyDrawing(!!ids || phase !== 'idle');
   useEffect(() => {
     busy.current = false; latest.current.sendInFlightRef.current = false;
     origin.current = null; revealed.current = null;
@@ -128,6 +162,6 @@ export function useSendPreview(options: Options) {
     }
     finally { busy.current = false; options.sendInFlightRef.current = false; if (version === generation.current) setPhase('idle'); }
   }
-  return { active: !!preview, phase, stale, uncertain, ids: preview?.ids ?? [], prepare, cancel, confirm,
+  return { active: !!ids, phase, stale, uncertain, ids: ids ?? [], prepare, cancel, confirm,
     ready: !!preview && (!stale || uncertain) && phase === 'idle' && !drawing?.failure };
 }

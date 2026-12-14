@@ -1466,7 +1466,8 @@ function GraphViewCanvas(props: GraphViewProps) {
 
           return (
             <div key={msg.id} data-msgid={msg.id} className="themed-message" {...skinForMessage(msg.id)} data-skin-type={msg.relationType ?? msg.kind} data-skin-carrier="content" data-stance-highlight={isStanceTarget ? "target" : isStanceEvidence ? "evidence" : undefined} data-message-kind={msg.kind} data-active-text={isText || undefined} data-whole-selected={isWhole || undefined} data-message-presentation={isRelationCard ? 'relation' : 'text'} ref={el=>{cardRefs.current[msg.id]=el;}}
-              role="group" tabIndex={0} aria-label={`消息 ${msg.id}，${isWhole ? '已选中' : '未选中'}`}
+              data-reader-preview={msg.readerPreview} role="group" tabIndex={0}
+              aria-label={msg.readerPreview ? '待发布的消息' : `消息 ${msg.id}，${isWhole ? '已选中' : '未选中'}`}
               aria-keyshortcuts="Enter Space Shift+Enter" onKeyDown={activateMessageFromKeyboard}
               onClick={e=>openBranchFromCard(e,msg.id)} onDoubleClick={e=>onMessageDoubleClick(e,msg.id)}
               onMouseDown={e=>onMessageMouseDown?.(e,msg.id)} onMouseUp={e=>onMessageMouseUp?.(e,msg.id)}
@@ -1531,7 +1532,7 @@ function GraphViewCanvas(props: GraphViewProps) {
                 )}
                 <div className="message-card-meta" style={{flexShrink:0,marginLeft:'auto',display:"flex",justifyContent:"flex-end",flexDirection:"column",alignItems:"flex-end"}}>
                   <span className="message-card-identity" style={{display:'inline-flex',alignItems:'center'}}>
-                  {msg.kind === "join" && onNavigateToMessage ? (
+                  {msg.readerPreview ? <span className="reader-preview-badge">待发布</span> : msg.kind === "join" && onNavigateToMessage ? (
                     <span className="message-card-id"
                       data-rel-overlay="true"
                       onClick={e => { e.stopPropagation(); onNavigateToMessage(msg.id); }}
@@ -1541,11 +1542,11 @@ function GraphViewCanvas(props: GraphViewProps) {
                   ) : (
                     <span className="message-card-id" title={msg.id} style={{opacity:0.7}}><bdi dir="ltr">{msg.id}</bdi></span>
                   )}
-                  <MessageDisplayMarker messageId={msg.id} />
+                  {!msg.readerPreview && <MessageDisplayMarker messageId={msg.id} />}
                   </span>
-                  <MessageSettlementActions messageId={msg.id} counts={stakeCounts?.[msg.id]}
+                  {!msg.readerPreview && <MessageSettlementActions messageId={msg.id} counts={stakeCounts?.[msg.id]}
                     openMessageId={settlementOpenMsgId} openType={settlementOpenType}
-                    onTruth={onSettlementToggleTruth} onValue={onSettlementToggleValue} />
+                    onTruth={onSettlementToggleTruth} onValue={onSettlementToggleValue} />}
                 </div>
               </div>
               </div>
@@ -1567,6 +1568,7 @@ function GraphViewCanvas(props: GraphViewProps) {
                 </div>
               )}
               {isText&&<div style={{fontSize:11,color:"var(--ink-0b84ff)",marginBottom:4}}>拖选文字即可选择片段，或点击已有高亮片段</div>}
+              {msg.previewStance && <div><span data-jump-msgids={msg.previewStance.id} className="reader-preview-badge">{msg.previewStance.label}</span></div>}
               <MessageBody message={msg}>{(msg.kind === 'round' || msg.kind === 'round_result') ? (
                 <div ref={el=>{contentRefs.current[msg.id]=el;}} style={{fontSize:13,color:"var(--ink-f5f5f5)"}} onMouseUp={e=>onTextMouseUp(e,msg.id)}>
                   <SettlementMessageContent message={msg} onTargetClick={onNavigateToMessage?(_event,id)=>onNavigateToMessage(id):undefined}/>
@@ -1786,7 +1788,9 @@ function GraphViewCanvas(props: GraphViewProps) {
           const bb=labelBboxes[pe.drawId]; if (!bb) return null;
           const CORR_BADGE_W_EDGE=44;
           const relId=pe.edge.relationMessageId;
-          const showStatisticalStatus=!statusRendered.has(relId)&&!visibleNormalIds.includes(relId);
+          const relation = msgMap.get(relId);
+          const previewLabel = relation?.readerPreview ? `待发布的${getMessageTypeLabel(relation)}` : undefined;
+          const showStatisticalStatus=!previewLabel&&!statusRendered.has(relId)&&!visibleNormalIds.includes(relId);
           if(showStatisticalStatus)statusRendered.add(relId);
           // A correction badge is shown either when this relation's edge label has been corrected
           // (correctedRelMsgTargets: R1 is corrected) OR when this relation IS the replacement
@@ -1805,9 +1809,11 @@ function GraphViewCanvas(props: GraphViewProps) {
           const box:LayoutBox={x:bb.x-padX-extraLeft,y:bb.y-padY,width:bb.width+padX*2+extraLeft+(showStatisticalStatus?EDGE_LABEL_HINT_GAP+EDGE_HINT_W:0),height:bb.height+padY*2};
           const isWhole=isRelWholeSel(relId),isFrag=isEdgeLabelFragSel(relId,pe.edge.id);
           return (
-            <div key={`hit-${pe.drawId}`} role="group" tabIndex={0} aria-label={`关系消息 ${relId}`} aria-keyshortcuts="Enter Space Shift+Enter" onKeyDown={activateMessageFromKeyboard} data-msgid={relId} data-jump-msgids={relId} data-directed-edge-label={relId} className="graph-edge-label-hit" data-frame-edge-id={pe.edge.id} data-rel-overlay="true" onClick={e=>onEdgeLabelSingleClick(e,relId,pe.edge.id)} onDoubleClick={e=>onEdgeLabelDoubleClick(e,relId)}
+            <div key={`hit-${pe.drawId}`} role="group" tabIndex={previewLabel ? undefined : 0} aria-label={previewLabel ?? `关系消息 ${relId}`}
+              aria-keyshortcuts={previewLabel ? undefined : 'Enter Space Shift+Enter'} onKeyDown={previewLabel ? undefined : activateMessageFromKeyboard}
+              data-msgid={relId} data-jump-msgids={relId} data-directed-edge-label={relId} className="graph-edge-label-hit" data-frame-edge-id={pe.edge.id} data-rel-overlay="true" onClick={e=>onEdgeLabelSingleClick(e,relId,pe.edge.id)} onDoubleClick={e=>onEdgeLabelDoubleClick(e,relId)}
               style={{position:"absolute",left:box.x,top:box.y,width:box.width,height:box.height,zIndex:13,cursor:"pointer",pointerEvents:"auto",background:isWhole||isFrag?"var(--surface-rgba-91-65-0-0-35)":"transparent",borderRadius:6,border:isWhole||isFrag?"1px solid var(--line-rgba-251-191-36-0-95)":"1px solid transparent",boxShadow:isWhole||isFrag?"0 1px 4px var(--shadow-rgba-251-191-36-0-35)":"none"}}
-              title={`relation=${pe.edge.relationMessageId} edge=${pe.edge.id}`}>
+              title={previewLabel ?? `relation=${pe.edge.relationMessageId} edge=${pe.edge.id}`}>
               {showStatisticalStatus&&<div data-edge-label-entry={relId} style={{position:'absolute',left:extraLeft+padX+bb.width+EDGE_LABEL_HINT_GAP,top:'50%',transform:'translateY(-50%)',height:EDGE_HINT_W,display:'flex',alignItems:'center',justifyContent:'center',background:'var(--surface-101010)',borderRadius:3}}>
                 <MessageDisplayMarker messageId={relId} />
               </div>}

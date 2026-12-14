@@ -11,6 +11,7 @@ interface HandleSplitterPointerDownDependencies {
   getMinimumContainerWidth: () => number;
   setContainerWidth: React.Dispatch<React.SetStateAction<number>>;
   setLeftFlex: React.Dispatch<React.SetStateAction<number>>;
+  setReaderWidth?: (width: number) => void;
   TOTAL_FLEX: 4;
 }
 
@@ -45,6 +46,11 @@ export function handleSplitterPointerDown(dependencies: HandleSplitterPointerDow
     const dx = pointerDelta / scale;
     const desiredLeftPx = Math.max(MIN_LEFT_PX, splitterDragRef.current.startLeftPx + dx);
     const naturalRightPx = splitterDragRef.current.containerW - 12 - desiredLeftPx;
+    if (dependencies.setReaderWidth) {
+      // The discussion overlay always fits the window, even past the drag limit.
+      dependencies.setReaderWidth(Math.max(MIN_RIGHT_PX, Math.min(naturalRightPx, MAX_RIGHT_PX)));
+      return;
+    }
     const nextWidth = naturalRightPx < MIN_RIGHT_PX
       ? Math.max(splitterDragRef.current.containerW, desiredLeftPx + MIN_RIGHT_PX + 12)
       : naturalRightPx > MAX_RIGHT_PX

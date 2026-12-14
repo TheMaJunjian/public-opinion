@@ -405,7 +405,7 @@ export default function FeedPage({ guest = false, owner }: { guest?: boolean; ow
         <Preview key={update.id} item={update} update root={item.id}
           parent={update.relation ? { relation: update.relation, message: item } : undefined} />)}</div>}
       <footer><Link to={discussionPath(item.id)} state={{ fromFeed: true }}>进入讨论 <span aria-hidden="true">→</span></Link>
-        {!guest && <><Link to={graphPath(item.id)}>查看关系图</Link>
+        {!guest && <><Link to={graphPath(item.id)}>打开消息图</Link>
           <button type="button" disabled={saving !== null} onClick={() => void hide(item)}>减少此讨论</button></>}</footer>
     </article>)}</div>
     {loading && <div role="status" className="feed-loading">{items.length ? '正在加载更多讨论…' : '正在为你准备讨论…'}

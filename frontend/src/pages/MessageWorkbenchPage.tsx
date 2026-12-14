@@ -30,6 +30,9 @@ import { useWorkbenchViewport } from './workbench/useWorkbenchViewport';
 import { useBulkMessageSelection } from './workbench/useBulkMessageSelection';
 import { useBrowsingHistory } from './workbench/useBrowsingHistory';
 import { useWorkbenchData, VIEWER_USERNAME_KEY } from './workbench/useWorkbenchData';
+import { ReaderGraphContext, type ReaderPreview } from '../context/ReaderGraphContext';
+import { readerPreviewRows } from './workbench/projections/readerPreview';
+import './workbench/ui/reader-graph.css';
 import { useDiscussionView } from './workbench/useDiscussionView';
 import { copyDiscussionView } from '../utils/discussionView';
 import { readTerrainMode, saveTerrainMode, type DiscussionTerrainMode } from '../utils/terrainMode';
@@ -118,6 +121,7 @@ import { flushSync } from 'react-dom';
 import WorkbenchActivityIndicator from '../components/WorkbenchActivityIndicator';
 import { useWorkbenchDrawingCommit, useWorkbenchDrawingFailure, useWorkbenchDrawingTask } from '../context/WorkbenchDrawingContext';
 const WorkbenchPanel = lazy(() => import('../components/WorkbenchPanel'));
+const GraphEditor = lazy(() => import('./discussion/GraphEditor'));
 const ZhihuReplyEditor = lazy(() => import('../components/ZhihuReplyEditor'));
 import useStakeCalculation from '../hooks/useStakeCalculation';
 import type { MessageStakes, Relation, TargetRef } from '../types';
@@ -228,9 +232,17 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   const [notificationFocusIds,setNotificationFocusIds] = useState<string[]>([]);
   const navigate = useNavigate();
   const { user, logout, loading: authLoading } = useAuth();
+  const readerTrip = React.useContext(ReaderGraphContext);
+  const [readerMode, setReaderMode] = useState(!!readerTrip);
+  const [showReaderDraft, setShowReaderDraft] = useState(false);
+  const [readerPreview, setReaderPreview] = useState<ReaderPreview | null>(null);
+  const previewReaderDraft = useCallback((preview: ReaderPreview | null) => {
+    setReaderPreview(preview);
+    if (preview) setShowReaderDraft(false);
+  }, []);
   const {
-    scope, messages:loadedMessages, setMessages, edges:loadedEdges, setEdges,
-    edgesRef, relations:loadedRelations, setRelations, attentionUsersByTarget, loadError,
+    scope, messages:baseMessages, setMessages, edges:baseEdges, setEdges,
+    edgesRef, relations:baseRelations, setRelations, attentionUsersByTarget, loadError,
     showUnauthenticatedNotice, setShowUnauthenticatedNotice, showRegistrationGuide, setShowRegistrationGuide, stakeCounts,
     setStakeCounts, messageBettorCounts, setMessageBettorCounts, authorStakes, setAuthorStakes,
     refreshLeaderboard, registeredUsers, isPreloaded, viewerUser, setViewerUser,
@@ -242,6 +254,21 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     discussionPage, loadMoreDiscussion, refreshDiscussion,
     captureTransient, showSendPreview, clearSendPreview, confirmSendPreview, liveSequence, sendPreviewPages, sendPreviewMessageIds,
   } = useWorkbenchData({ user, authLoading, scopeMessageId, navigate, viewMode });
+  const readerRows = useMemo(() => {
+    if (!readerMode || !readerPreview || !readerTrip || user?.id !== readerTrip.owner ||
+        readerPreview.target !== readerTrip.id) return;
+    return readerPreviewRows(readerPreview, user);
+  }, [readerMode, readerPreview, readerTrip, user?.id, user?.username]);
+  const overlay = readerRows && baseMessages.some(row => row.id === readerPreview?.target &&
+    !row.restricted && (row.revision ?? 1) === readerPreview.revision) ? readerRows : undefined;
+  const loadedMessages = useMemo(() => {
+    if (!overlay) return baseMessages;
+    const base = overlay.stance ? baseMessages.map(row => row.id === readerPreview?.target
+      ? { ...row, previewStance: overlay.stance } : row) : baseMessages;
+    return [...base, ...overlay.messages];
+  }, [baseMessages, overlay, readerPreview]);
+  const loadedEdges = useMemo(() => overlay ? [...baseEdges, ...overlay.edges] : baseEdges, [baseEdges, overlay]);
+  const loadedRelations = useMemo(() => overlay ? [...baseRelations, ...overlay.relations] : baseRelations, [baseRelations, overlay]);
   const [currentRecordCategory,setRecordCategory]=useState<{targetId:string;label:string;recordIds:string[];revision?:number}|null>(null);
   // Preview the destination without changing the draft's sending scope or the
   // browsing state that must return when the rehearsal is cancelled.
@@ -1685,8 +1712,9 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     () => collectExclusiveRelationMsgIds(graphHiddenTextIds, graphOwnedRelationIds),
     [edges, msgMap, graphHiddenTextIds, graphOwnedRelationIds]
   );
-  const { leftPanelRef, rightPanelRef, viewModeScrollRef, TOTAL_FLEX, MIN_LEFT_PX, MIN_RIGHT_PX, MAX_RIGHT_PX, leftFlex, effectiveContainerWidth, splitterActive, panelContainerRef, handleSplitterPointerDown, handleLeftPanelTouchStart, handleLeftPanelTouchMove, handleLeftPanelTouchEnd } = useWorkbenchViewport({ loading });
-  useReadingViewportAnchor(leftPanelRef,readingAnchorId);
+  const { leftPanelRef, rightPanelRef, viewModeScrollRef, TOTAL_FLEX, MIN_LEFT_PX, MIN_RIGHT_PX, MAX_RIGHT_PX, leftFlex, effectiveContainerWidth, availableWidth, splitterActive, panelContainerRef, handleSplitterPointerDown, handleLeftPanelTouchStart, handleLeftPanelTouchMove, handleLeftPanelTouchEnd } = useWorkbenchViewport({ loading, reader: readerMode });
+  const compactReader = !!readerTrip && readerMode && availableWidth < MIN_LEFT_PX + 400;
+  useReadingViewportAnchor(leftPanelRef, overlay ? null : readingAnchorId);
   const handleLoadMoreDiscussion = useCallback((messageId: string) => {
     const panel = leftPanelRef.current;
     const bounds = panel?.getBoundingClientRect();
@@ -1899,6 +1927,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   const browsingHistoryKey = useMemo(() => ({ scopeMessageId, document:viewerDocument, username: displayUser?.username }),
     [scopeMessageId, viewerDocument, displayUser?.username]);
   const browsingHistory = useBrowsingHistory(browsingHistoryKey, captureBrowsingSnapshot, restoreBrowsingSnapshot, { browser: true, routeState });
+  const returnToReader = () => navigate(-1 - browsingHistory.routeDepth);
   function recordBrowsingNavigation(url?: string): void { if (!loading) browsingHistory.record(url); }
   const readingHistory = useBrowsingHistory(browsingHistoryKey, captureSnapshot, restoreBrowsingSnapshot);
   function recordReadingNavigation():void {if(!loading&&traceEntries.length&&readingFocusId)readingHistory.record();}
@@ -2498,6 +2527,8 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   }
 
   const sendPreview = useSendPreview({ composer, owner: user?.id ?? '', scope: compositionParentId, liveSequence,
+    readerPreview: overlay && readerPreview
+      ? { ids: overlay.ids, target: readerPreview.target, viewMode, compact: compactReader } : undefined,
     canPrepare: () => canSubmitDraft && containerPreviewId === null && !sentMessagePlacementRef.current?.active,
     reviewContext:compositionReviewContext,
     sendInFlightRef, viewport:leftPanelRef, captureTransient, showSendPreview, clearSendPreview,
@@ -2602,6 +2633,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
 
   // Restore saved scroll position after view mode switch so switching does not auto-scroll to top.
   useEffect(() => {
+    if (overlay) return; // The current reply owns positioning in both views.
     const saved = viewModeScrollRef.current[viewMode];
     if (saved !== null) {
       cancelScrollRafs();
@@ -3609,7 +3641,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     visibleRows,
     edgesToRender, onDemand && !isPreloaded && !comparisonReviewed && !containerPreview && traceEntries.length === 0,
     JSON.stringify([scopeMessageId, activePageParent, viewMode, cleanFilters, homeFilterMode, msgFilter, comparisonMode]),
-    [lastClickedMessageId ?? '', ...sendPreview.ids, ...draftUnits.map(unit => unit.messageId), ...sourceUnits.map(unit => unit.messageId), ...targetUnits.map(unit => unit.messageId)],
+    [lastClickedMessageId ?? '', ...(overlay?.pins ?? sendPreview.ids), ...draftUnits.map(unit => unit.messageId), ...sourceUnits.map(unit => unit.messageId), ...targetUnits.map(unit => unit.messageId)],
     !comparisonReviewed && !containerPreview && traceEntries.length === 0,'time',
     viewerBodyPage ? { ...viewerBodyPage, loadMore: loadMoreViewerBodies } : undefined);
   const readingScope=traceScopeIds;
@@ -3783,6 +3815,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
       <div style={{ padding: 16, background: "var(--surface-101010)", color: "var(--ink-eee)", height: "100%" }}>
         <div style={{ fontWeight: 700, marginBottom: 8 }}>加载失败</div>
         <pre style={{ whiteSpace: "pre-wrap", color: "var(--ink-ff8080)" }}>{loadError}</pre>
+        {readerTrip && <button type="button" onClick={returnToReader}>返回讨论</button>}
         {discussionPage && <div style={{display:'flex',gap:12}}><button disabled={discussionPage.loading} onClick={() => void refreshDiscussion().catch(() => {})}>重试讨论</button>
           <button onClick={() => navigate(fullWorkbenchPath(location, discussionPage.focusId))}>打开完整工作台</button></div>}
         {isViewerRoute && <button onClick={() => window.dispatchEvent(new Event('open-export-viewer'))}>选择阅览文件</button>}
@@ -3843,26 +3876,36 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
       windowState={displayHintWindow} currentContainerId={hintContainerId} versionHistory={readingVersionHistory}>
       <AuthoredReadingBackfill enabled={!discussionPage&&!sendPreview.active&&!isPreloaded&&!loading&&readingState.ready} userId={user?.id}/>
       <ErrorBoundary onError={reportDrawingFailure}>
-        <div className="workbench-shell" style={{ flex: "1 0 auto", width: effectiveContainerWidth, minWidth: MIN_LEFT_PX + MIN_RIGHT_PX + 12, margin: 0, display: "flex", flexDirection: "column", background: "var(--surface-101010)", color: "var(--ink-eee)", fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, sans-serif", overflowX: "visible" }}>
+        <div className="workbench-shell" data-compact-reader={compactReader ? showReaderDraft ? 'editor' : 'canvas' : undefined}
+          style={{ flex: "1 0 auto", width: readerMode ? availableWidth : effectiveContainerWidth, minWidth: compactReader ? 0 : MIN_LEFT_PX + MIN_RIGHT_PX + 12, margin: 0, display: "flex", flexDirection: "column", background: "var(--surface-101010)", color: "var(--ink-eee)", fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, sans-serif", overflowX: "visible" }}>
           <DeferredWorkbench label="关系工具栏" blocksDrawing><RelationToolbar barRef={relationBarRef} leftControlsRef={relationLeftControlsRef} rightControlsRef={relationRightControlsRef}
             top={0} springWidth={relationSpringWidth} rightOffset={relationControlsRightOffset} viewer={isPreloaded && !localMessageData}
             localMode={localRelationMode}
             knownIds={knownMessageIds} onJump={confirmMessageIdNavigation}
             composer={{ meeting: replyOnlyMeeting, relationType, secondaryRelationType, newMessageContent, subType, setRelationType, setSecondaryRelationType, setNewMessageContent, lastTagSecondaryRef, lastDelegationSecondaryRef, savedTextOnTypeSwitchRef, subTypeCustomBufferRef, guideTargetIdRef }} /></DeferredWorkbench>
 
+          {readerTrip && <div className="reader-graph-bar" style={{ maxWidth: availableWidth }}>
+            <button type="button" onClick={returnToReader}><span aria-hidden="true">← </span>返回讨论</button>
+            {readerPreview && <span role="status">{overlay ? compactReader ? '尚未发布' : '预览中 · 尚未发布' : '原文版本或可见范围已变，请刷新讨论'}</span>}
+            {compactReader && <button type="button" className="reader-switch-pane" onClick={() => setShowReaderDraft(value => !value)}>
+              {showReaderDraft ? '查看消息图' : '查看草稿'}</button>}
+            {(!compactReader || showReaderDraft) && <button type="button" disabled={sendPreview.phase !== 'idle' || !readerMode && sendPreview.active}
+              onClick={() => setReaderMode(value => !value)}>{readerMode ? '使用工作台编辑器' : '参与原讨论'}</button>}
+          </div>}
+
           {/* 两侧内容必须自然展开，不得给内容层添加 height/maxHeight 等高度上限。
               滚动由独立悬浮视口承接，并跟随手机缩放后的实际可见范围，不能用 vh/dvh 截短内容。
               两侧独立滚动；当前侧到边界后只向整页传递剩余距离，不带动另一侧。
               保留页面边界传递和快捷符入口。 */}
-          <div ref={panelContainerRef} className="workbench-panels" style={{ display: "flex", flex: "1 0 auto", width: "100%", minWidth: 0 }}>
-            <div className="workbench-message-pane" data-workbench-panel-surface="true" style={{ flex: leftFlex, display: "flex", flexDirection: "column", minWidth: MIN_LEFT_PX, alignSelf: 'flex-start', position: 'sticky', top: panelStickyTop, overflow: "visible", paddingBottom: 8 }}>
+          <div ref={panelContainerRef} className="workbench-panels" style={{ display: compactReader ? 'grid' : 'flex', flex: "1 0 auto", width: "100%", minWidth: 0 }}>
+            <div className="workbench-message-pane" data-workbench-panel-surface="true" style={{ flex: leftFlex, display: "flex", flexDirection: "column", minWidth: compactReader ? 0 : MIN_LEFT_PX, alignSelf: 'flex-start', position: 'sticky', top: panelStickyTop, overflow: "visible", paddingBottom: 8 }}>
               <DeferredWorkbench label="视图工具栏" blocksDrawing><WorkbenchViewToolbar top={panelStickyTop}
                 onJump={confirmMessageIdNavigation}
                 multiSelect={allowMultiSelect ? { active: !!bulkSelection, toggle: multiSelect.toggle, notice: multiSelect.notice } : undefined}
                 history={browsingHistory}
                 scopeHeader={!containerPreview && !comparisonReviewed ? classificationHeader : undefined}
                 discussionStatus={!isPreloaded && <DiscussionStatusControl state={discussionPage}
-                  onOpenReader={discussionPage?.readerAvailable && !discussionPage.restricted && !discussionPage.error && !discussionPage.loading
+                  onOpenReader={!readerTrip && discussionPage?.readerAvailable && !discussionPage.restricted && !discussionPage.error && !discussionPage.loading
                     ? () => navigate(discussionPath(discussionPage.focusId)) : undefined}
                   onLoadMore={!containerPreview && !comparisonReviewed && !recordCategory && !comparisonMode && headerMessageId
                     && headerMessageId === (discussionPage?.classificationId ?? discussionPage?.focusId) ? handleLoadMoreDiscussion : undefined}
@@ -3952,6 +3995,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                   <DeferredWorkbench label="消息列表" blocksDrawing>
                   <WorkbenchMessageList
                     bulkSelection={bulkSelection}
+                    pendingMessageIds={overlay?.pins ?? (sendPreview.active ? sendPreview.ids : undefined)}
                     highlightedMessageIds={viewTargetMessageIds}
                     relatedEdges={containerPreview?.context.relatedEdges??relatedEdges} onRelatedRelationView={viewRelatedRelation}
                     onRelatedNavigate={viewRelatedContainer} standaloneMessageIds={recordCategoryCardIds??comparisonViewIds??correctionTemporaryViewIds??standaloneMessageIds}
@@ -3983,7 +4027,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                     getMemberCounts={(containerPreview?.effect.ownership??containerEffect.ownership).memberCounts}
                     discussionView={recordCategory?.label==='审核'?{...discussion.value,mode:'discussion'}:discussion.value} onDiscussionViewChange={discussion.onChange}
                     onDiscussionBranchCollapse={scrollMsgToCenter}
-                    pendingMessageIds={sendPreview.ids}
+                    pendingMessageIds={overlay?.pins ?? sendPreview.ids}
                     relatedEdges={containerPreview?.context.relatedEdges??relatedEdges} onRelatedRelationView={viewRelatedRelation}
                     relatedMessages={containerPreview?.allMessages??containerEffect.messages}
                     comparisonScopeHeader={correctionPreviewId||comparisonReviewed&&!containerPreview?undefined:classificationHeader}
@@ -4082,10 +4126,18 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
               </div>}
             </div>
 
-            <WorkbenchSplitter active={splitterActive} onPointerDown={handleSplitterPointerDown} />
+            {!compactReader && <WorkbenchSplitter active={splitterActive} onPointerDown={handleSplitterPointerDown} />}
 
 
-            <DeferredWorkbench label="发言操作" blocksDrawing><WorkbenchPanel
+            {readerTrip && readerMode ? <WorkbenchScrollViewport ref={rightPanelRef} className="workbench-right-panel"
+              data-workbench-scroll-panel="true" data-workbench-panel-surface="true"
+              style={{ flex: TOTAL_FLEX - leftFlex, minWidth: compactReader ? 0 : MIN_RIGHT_PX, maxWidth: MAX_RIGHT_PX,
+                alignSelf: 'flex-start', position: 'sticky', top: panelStickyTop }}>
+              <DeferredWorkbench label="讨论草稿" blocksDrawing>
+                <GraphEditor trip={readerTrip} onPreview={previewReaderDraft} mismatch={!!readerPreview && !overlay}
+                  refresh={() => void refreshDiscussion().catch(error => showAlert(error.message))} />
+              </DeferredWorkbench>
+            </WorkbenchScrollViewport> : <DeferredWorkbench label="发言操作" blocksDrawing><WorkbenchPanel
               relationChoices={<RelationChoices placement="desk" localMode={localRelationMode} composer={{ meeting: replyOnlyMeeting, relationType, secondaryRelationType, newMessageContent, subType, setRelationType, setSecondaryRelationType, setNewMessageContent, lastTagSecondaryRef, lastDelegationSecondaryRef, savedTextOnTypeSwitchRef, subTypeCustomBufferRef, guideTargetIdRef }} />}
               rightPanelRef={rightPanelRef}
               leftPanelRef={leftPanelRef}
@@ -4257,7 +4309,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
               onComparisonVote={handleComparisonVote}
               onReturnToComparisonCategory={returnToComparisonChooser}
               onExitComparison={exitComparison}
-            /></DeferredWorkbench>
+            /></DeferredWorkbench>}
           </div>
         </div>
       </ErrorBoundary>

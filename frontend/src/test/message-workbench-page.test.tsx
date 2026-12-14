@@ -3,6 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode, useState } from 'react';
 import { afterAll, describe, beforeEach, expect, it, vi } from 'vitest';
 import MessageWorkbenchPage from '../pages/MessageWorkbenchPage';
+import DiscussionPage from '../pages/DiscussionPage';
+import RetainedAppRoutes from '../components/RetainedAppRoutes';
+import { publishReaderPoints } from '../components/readerPoints';
+import { DEFAULT_RULES } from '@gonglun/core';
 import { prepareCommandBatch, queueCommand } from '../api/commandBatch';
 import type { ExportData } from '../api/client';
 import * as notificationApi from '../api/client';
@@ -47,6 +51,8 @@ const { mockApi, mockNavigate, mockGraphView, graphRendering, viewerRoute } = vi
     getAllMessages: vi.fn(),
     getWorkbenchSnapshot: vi.fn(),
     getDiscussionSnapshot: vi.fn(),
+    getDiscussion: vi.fn(),
+    withDiscussionBatch: vi.fn(),
     getMessageContext: vi.fn(),
     subscribeChanges: vi.fn(() => ({ close: vi.fn(), onmessage: null, onopen: null, onerror: null })),
     withCommandBatch: vi.fn<(work: () => Promise<unknown>, onCommitted?: (count: number) => void) => Promise<unknown>>(),
@@ -1440,6 +1446,123 @@ describe('rejected child container boundaries and single-side comparison',()=>{
       expect(screen.getByRole('button',{name:stance})).toHaveAttribute('aria-pressed','true');
       expect(mockApi.createRelation).not.toHaveBeenCalled();
     }finally{view.unmount();geometry.mockRestore();graphRendering.actual=false;}
+  });
+  it.each(['desktop', 'compact'])('draws the reader reply as pending in the real graph, drops it on edit and returns in one Back (%s)', async device => {
+    const previous = window.location.href;
+    const originalRules = mockApi.getCurrentRules.getMockImplementation()!;
+    const message = { id: 'msg-1', kind: '讨论', revision: 1, author: participant, content: '待讨论的原文',
+      excerpt: '待讨论的原文', createdAt: '', updatedAt: '', hasCorrections: false };
+    mockApi.getDiscussion.mockResolvedValue({ message, terms: DEFAULT_RULES, responses: [], nextCursor: null, value: null });
+    mockApi.getCurrentRules.mockResolvedValue({ version: 1, parameters: DEFAULT_RULES });
+    mockApi.getScope.mockResolvedValue({ messageId: null, title: '讨论' });
+    mockApi.getMessages.mockResolvedValue({ data: [{ ...receivedMessage(message.id, message.content), revision: 1 }] });
+    mockApi.getRelations.mockResolvedValue({ data: [] });
+    publishReaderPoints({ owner: 'user-1', available: 100, failed: false, timer: null });
+    window.history.replaceState(null, '', '/discussion?msg=msg-1');
+    graphRendering.actual = viewerRoute.nativeRouter = true;
+    const geometry = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.hasAttribute('data-reader-preview') && this.closest('[data-virtual-message-list]')) {
+          const panel = this.closest<HTMLElement>('[data-workbench-left-panel]');
+          return new DOMRect(8, 910 - (panel?.scrollTop ?? 0), 820, 80);
+        }
+        return new DOMRect(0, 120, device === 'compact' ? 390 : 1280, 540);
+      });
+    const view = render(<BrowserRouter><RetainedAppRoutes>
+      <Route path="/discussion" element={<DiscussionPage />} />
+      <Route path="/messages" element={<MessageWorkbenchPage />} />
+    </RetainedAppRoutes></BrowserRouter>);
+    const graph = () => view.container.querySelector('[data-workbench-left-panel]');
+    const click = async (name: string) => fireEvent.click(await screen.findByRole('button', { name }));
+    try {
+      await click('回复');
+      fireEvent.change(screen.getByRole('textbox', { name: '正文' }), { target: { value: '仅在消息图预演' } });
+      await click('预览回复');
+      fireEvent.click(screen.getByRole('link', { name: '在消息图中预览' }));
+      await waitFor(() => expect(graph()).toHaveTextContent('仅在消息图预演'), { timeout: 5000 });
+      expect(graph()).toHaveAttribute('data-send-preview-scene', 'true');
+      expect(within(graph() as HTMLElement).getByRole('group', { name: '待发布的消息' })).toHaveTextContent('待发布');
+      expect(graph()).not.toHaveTextContent('preview:');
+      expect(graph()!.querySelector('[title*="preview:"], [aria-label*="preview:"]')).toBeNull();
+      const scene = mockGraphView.mock.calls.at(-1)![0];
+      const reply = scene.messages.find((row: { content: string }) => row.content === '仅在消息图预演');
+      expect(scene.pendingMessageIds).toContain(reply.id);
+      expect(scene.edges).toContainEqual(expect.objectContaining({ from: expect.objectContaining({ messageId: reply.id }),
+        to: expect.objectContaining({ messageId: 'msg-1' }), relationType: 'reply' }));
+      expect(screen.getByRole('button', { name: '返回讨论' })).toBeVisible();
+      if (device === 'compact') {
+        expect(view.container.querySelector('[data-compact-reader="canvas"]')).toBeTruthy();
+        await click('查看草稿');
+        expect(view.container.querySelector('[data-compact-reader="editor"]')).toBeTruthy();
+      } else {
+        await click('切换为消息表');
+        await waitFor(() => expect(graph()!.querySelectorAll('[data-reader-preview]')).toHaveLength(2));
+        await waitFor(() => expect(graph()!.scrollTop).toBeGreaterThan(400));
+        expect(graph()).not.toHaveTextContent('preview:');
+        expect(graph()!.querySelector('[title*="preview:"], [aria-label*="preview:"]')).toBeNull();
+        expect(graph()).toHaveTextContent('本次草稿');
+        expect(graph()!.querySelector('[data-reader-preview] [title="真假仲裁"], [data-reader-preview] [title="价值仲裁"]')).toBeNull();
+        await click('切换为消息图');
+      }
+      await click('继续编辑');
+      await waitFor(() => expect(graph()).not.toHaveTextContent('仅在消息图预演'));
+      fireEvent.change(screen.getByRole('textbox', { name: '正文' }), { target: { value: '第二次图上预演' } });
+      await click('预览回复');
+      await waitFor(() => expect(graph()).toHaveTextContent('第二次图上预演'));
+      if (device === 'compact') {
+        expect(view.container.querySelector('[data-compact-reader="canvas"]')).toBeTruthy();
+        await act(async () => window.history.back());
+      } else await click('返回讨论');
+      await screen.findByRole('link', { name: '打开消息图' });
+      expect(screen.getByText('第二次图上预演')).toBeVisible();
+      expect(window.location.pathname).toBe('/discussion');
+      expect(graph()).toBeNull();
+      expect(mockApi.withDiscussionBatch).not.toHaveBeenCalled();
+      expect(mockApi.createMessage).not.toHaveBeenCalled();
+      expect(mockApi.createRelation).not.toHaveBeenCalled();
+      if (device === 'compact') return;
+      fireEvent.click(screen.getByRole('link', { name: '打开消息图' }));
+      await waitFor(() => expect(graph()).toHaveTextContent('第二次图上预演'));
+      await click('继续编辑');
+      await click('支持');
+      fireEvent.change(screen.getByRole('textbox', { name: /支持投入/ }), { target: { value: '5' } });
+      fireEvent.click(screen.getByRole('checkbox', { name: /一并发布理由/ }));
+      await click('预览表态');
+      await waitFor(() => expect(graph()).toHaveTextContent('待发布 · 支持 5 点'));
+      expect(view.container).not.toHaveTextContent('第二次图上预演');
+      await click('切换为消息表');
+      await waitFor(() => expect(graph()).toHaveTextContent('待发布 · 支持 5 点'));
+      expect(graph()).not.toHaveTextContent('第二次图上预演');
+      mockApi.withDiscussionBatch.mockImplementationOnce((_owner: string, submit: () => Promise<string>) => submit());
+      mockApi.createRelation.mockResolvedValueOnce({ id: 'approved' });
+      await click('确认发布 · 6 点');
+      await waitFor(() => expect(screen.getByText(/已公开发布。本次支持/)).toBeVisible());
+      expect(mockApi.createRelation).toHaveBeenCalledTimes(1);
+      expect(mockApi.createRelation).toHaveBeenCalledWith('root', expect.objectContaining({
+        relationType: 'AGREE', wager: 5, expectedRuleVersion: 1, targetRefs: [expect.objectContaining({
+          messageId: 'msg-1', reference: expect.objectContaining({ revision: 1 }),
+        })],
+      }));
+      expect(mockApi.createMessage).not.toHaveBeenCalled();
+      expect(graph()).not.toHaveTextContent('待发布');
+      await click('返回讨论');
+      await screen.findByRole('link', { name: '打开消息图' });
+      expect(screen.getByText(/已公开发布。本次支持/)).toBeVisible();
+      expect(screen.queryByRole('button', { name: /确认发布/ })).toBeNull();
+      fireEvent.click(screen.getByRole('link', { name: '打开消息图' }));
+      await click('回复');
+      expect(screen.getByRole('textbox', { name: '正文' })).toHaveValue('第二次图上预演');
+      await click('返回讨论');
+      await screen.findByRole('link', { name: '打开消息图' });
+      expect(screen.queryByText(/已公开发布。本次支持/)).toBeNull();
+      expect(screen.getByRole('textbox', { name: '正文' })).toHaveValue('第二次图上预演');
+      expect(mockApi.createRelation).toHaveBeenCalledTimes(1);
+    } finally {
+      view.unmount(); geometry.mockRestore(); graphRendering.actual = viewerRoute.nativeRouter = false;
+      sessionStorage.removeItem('gonglun:discussion-draft:["user-1","msg-1"]');
+      mockApi.getCurrentRules.mockImplementation(originalRules); publishReaderPoints(null);
+      window.history.replaceState(null, '', previous);
+    }
   });
   it('folds only isolated masked messages on the home canvas and keeps the exact source review accessible', async () => {
     const address = { messageId: 'hidden-source', revision: 3 };

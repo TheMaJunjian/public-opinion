@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { api } from '../api';
 import { prepareCommandBatch, queueCommand } from '../api/commandBatch';
@@ -11,11 +11,13 @@ beforeEach(()=>{
   vi.spyOn(api,'previewCommandBatch').mockImplementation(async prepared=>({snapshots:[],messageIds:prepared.envelope.commands.map(command=>command.id),baseSequence:1}));
   vi.spyOn(api,'confirmCommandPreview').mockResolvedValue({snapshots:[{scope:{messageId:null,title:'公论'},messages:[],relations:[],users:[],stakes:{},tagCounts:{},attentionUsers:{},sequence:3}]});
 });
-function setup() {
+function setup(reader?: { viewport: HTMLElement; mode: 'list' | 'graph'; compact: boolean }) {
   const show=vi.fn(),clear=vi.fn(),promote=vi.fn(),error=vi.fn(),canPrepare=vi.fn(()=>true);
   const view=renderHook(({scope,sequence})=>{
     const composer=useWorkbenchComposer();
     const preview=useSendPreview({composer,owner:'u',scope,liveSequence:sequence,sendInFlightRef:{current:false},canPrepare,
+      viewport: reader && { current: reader.viewport },
+      readerPreview: reader && { ids: ['draft'], target: 'original', viewMode: reader.mode, compact: reader.compact },
       captureTransient:async work=>{await work();},showSendPreview:show,clearSendPreview:clear,confirmSendPreview:promote,error,
       work:async()=>{queueCommand('/messages',{method:'POST',body:JSON.stringify({content:composer.newMessageContent})});composer.setNewMessageContent('');},
     });
@@ -24,6 +26,47 @@ function setup() {
   act(()=>view.result.current.composer.setNewMessageContent('待发送内容'));
   return {view,show,clear,promote,error,canPrepare};
 }
+it('frames a discussion reply with its original, favoring the reply if they no longer fit after switching views', async () => {
+  const viewport = document.createElement('section');
+  viewport.getBoundingClientRect = () => new DOMRect(100, 100, 820, 300);
+  const original = document.createElement('div'), draft = document.createElement('div');
+  original.dataset.msgid = 'original';
+  original.getBoundingClientRect = () => new DOMRect(350, 200, 320, 100);
+  draft.dataset.msgid = 'draft';
+  draft.getBoundingClientRect = () => new DOMRect(790, 200, 320, 100);
+  viewport.append(original, draft);
+  const reader = { viewport, mode: 'graph' as 'graph' | 'list', compact: false };
+  const { view } = setup(reader);
+  await waitFor(() => expect(viewport.scrollLeft).toBe(220));
+  reader.mode = 'list';
+  viewport.scrollLeft = 0;
+  // The lazy scene can retain the old preview until its replacement is ready.
+  const list = document.createElement('div'), row = document.createElement('div');
+  list.dataset.virtualMessageList = 'true';
+  row.dataset.msgid = 'draft';
+  viewport.append(list);
+  list.append(row);
+  let mounted = false;
+  row.getBoundingClientRect = () => {
+    if (mounted) return new DOMRect(790, 750, 320, 100);
+    mounted = true;
+    return new DOMRect();
+  };
+  view.rerender({ scope: 'root', sequence: 1 });
+  await waitFor(() => expect(viewport.scrollTop).toBe(550));
+  reader.mode = 'graph';
+  viewport.scrollLeft = 0;
+  viewport.scrollTop = 0;
+  draft.getBoundingClientRect = () => new DOMRect(1200, 200, 320, 100);
+  view.rerender({ scope: 'root', sequence: 1 });
+  await waitFor(() => expect(viewport.scrollLeft).toBe(616));
+  reader.compact = true;
+  viewport.scrollLeft = 0;
+  viewport.getBoundingClientRect = () => new DOMRect(100, 100, 390, 600);
+  view.rerender({ scope: 'root', sequence: 1 });
+  await waitFor(() => expect(viewport.scrollLeft).toBe(1046));
+  expect(api.previewCommandBatch).not.toHaveBeenCalled();
+});
 it('does not prepare or replace a preview when the current send is blocked',async()=>{
   const {view,canPrepare,show}=setup();
   canPrepare.mockReturnValue(false);

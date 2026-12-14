@@ -175,7 +175,9 @@ export function renderRelationContentWithTargets(dependencies: RenderRelationCon
       {contentLabel && !getMessageTypeDetails(message).length && <div style={{ flexBasis: '100%', minWidth: 0, order: 3, fontSize: 12, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{contentLabel}</div>}
       {nativeContent}
       {legacyContent && <div style={{ flexBasis: '100%', minWidth: 0, order: 3, fontSize: 12, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{legacyContent}</div>}
-      {renderReferences(sourceIds, '来源')}
+      {message.readerPreview && sourceIds.length > 0
+        ? <span style={{ fontSize: 12, order: 1 }}>来源 · 本次草稿</span>
+        : renderReferences(sourceIds, '来源')}
       {renderReferences(targetIds, '目标')}
     </div>
   );

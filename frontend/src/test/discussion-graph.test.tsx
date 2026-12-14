@@ -53,6 +53,21 @@ function expectContained(outer:{x:number;y:number;width:number;height:number},in
 }
 
 describe('discussion graph with native cards and selection',()=>{
+  it('labels pending references without implying a read history or exposing temporary IDs', async () => {
+    const draft = connection('preview:link', 'reference', 'preview:text', 'root');
+    draft.edge.relationLabel = '引用';
+    draft.record.readerPreview = true;
+    const ui = scene([], [draft], { messages: [message('root'), { ...message('preview:text'), readerPreview: true }, draft.record] });
+    const link = await waitFor(() => {
+      const edge = ui.container.querySelector('[data-directed-edge-label="preview:link"]');
+      expect(edge).toBeInTheDocument();
+      return edge!;
+    });
+    expect(link).toHaveAttribute('aria-label', '待发布的引用');
+    expect(link).toHaveAttribute('title', '待发布的引用');
+    expect(link.querySelector('[data-edge-label-entry]')).toBeNull();
+  });
+
   it.each(['question','answer'].flatMap(label=>[false,true].map(structural=>({label,structural}))))('includes $label in the reply summary without a label card or duplicate text count (structural=$structural)',async({label,structural})=>{
     const reply:Relation={id:'reply-label',relationType:'REPLY',sourceMessageId:'child',targetRefs:[{kind:'message',messageId:'root'}],
       payload:{label},createdAt:'',createdBy:{id:'u',username:'甲',createdAt:''},

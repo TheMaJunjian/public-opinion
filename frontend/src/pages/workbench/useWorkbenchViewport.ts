@@ -11,6 +11,7 @@ import type { LeftPanelTouchGesture } from './actions/panelGestures';
 
 export interface WorkbenchViewportInput {
   loading: boolean;
+  reader?: boolean;
 }
 
 // clientWidth rounds to an integer. At browser zoom that can add a fraction of
@@ -19,7 +20,7 @@ const getViewportWidth = () => document.documentElement.getBoundingClientRect().
   || document.documentElement.clientWidth || window.innerWidth;
 
 /** Owns panel sizing, scrollbars and pointer/touch gestures; selections and view history stay outside. */
-export function useWorkbenchViewport({ loading }: WorkbenchViewportInput) {
+export function useWorkbenchViewport({ loading, reader = false }: WorkbenchViewportInput) {
   const interfaceZoom = useInterfaceZoom();
   const [viewportWidth, setViewportWidth] = useState(getViewportWidth);
   const leftPanelRef = useRef<HTMLDivElement | null>(null);
@@ -54,6 +55,7 @@ export function useWorkbenchViewport({ loading }: WorkbenchViewportInput) {
     : defaultLeftFlex;
 
   const [leftFlex, setLeftFlex] = useState(initialLeftFlex);
+  const [readerWidth, setReaderWidth] = useState(400);
 
   const MOBILE_DEFAULT_WIDTH = 1240;
 
@@ -91,9 +93,9 @@ export function useWorkbenchViewport({ loading }: WorkbenchViewportInput) {
 
   useEffect(() => () => splitterCleanupRef.current?.(), []);
 
-  useEffect(() => { localStorage.setItem('workbenchWidth', String(containerWidth)); }, [containerWidth]);
+  useEffect(() => { if (!reader) localStorage.setItem('workbenchWidth', String(containerWidth)); }, [reader, containerWidth]);
 
-  useEffect(() => { localStorage.setItem(SAVED_LEFT_FLEX_KEY, String(leftFlex)); }, [leftFlex]);
+  useEffect(() => { if (!reader) localStorage.setItem(SAVED_LEFT_FLEX_KEY, String(leftFlex)); }, [reader, leftFlex]);
 
   useLayoutEffect(() => {
     const syncContainerWidth = () => {
@@ -108,7 +110,8 @@ export function useWorkbenchViewport({ loading }: WorkbenchViewportInput) {
 
   function handleSplitterPointerDown(e: React.PointerEvent<HTMLDivElement>): void {
     if (splitterDragRef.current) return;
-    splitterCleanupRef.current = runHandleSplitterPointerDown({ setSplitterActive, panelContainerRef, splitterDragRef, MIN_LEFT_PX, MIN_RIGHT_PX, MAX_RIGHT_PX, BASE_WIDTH, getMinimumContainerWidth, setContainerWidth, setLeftFlex, TOTAL_FLEX }, e);
+    splitterCleanupRef.current = runHandleSplitterPointerDown({ setSplitterActive, panelContainerRef, splitterDragRef, MIN_LEFT_PX, MIN_RIGHT_PX, MAX_RIGHT_PX, BASE_WIDTH, getMinimumContainerWidth, setContainerWidth, setLeftFlex, TOTAL_FLEX,
+      setReaderWidth: reader ? setReaderWidth : undefined }, e);
   }
 
   function handleLeftPanelTouchStart(e: React.TouchEvent<HTMLDivElement>): void {
@@ -143,5 +146,9 @@ export function useWorkbenchViewport({ loading }: WorkbenchViewportInput) {
     };
   }, [loading]);
 
-  return { leftPanelRef, rightPanelRef, viewModeScrollRef, TOTAL_FLEX, MIN_LEFT_PX, MIN_RIGHT_PX, MAX_RIGHT_PX, leftFlex, effectiveContainerWidth, splitterActive, panelContainerRef, handleSplitterPointerDown, handleLeftPanelTouchStart, handleLeftPanelTouchMove, handleLeftPanelTouchEnd };
+  const paneWidth = Math.max(MIN_LEFT_PX + MIN_RIGHT_PX, getAvailableWidth() - 12);
+  const readerFlex = TOTAL_FLEX * Math.max(MIN_LEFT_PX, paneWidth - readerWidth) / paneWidth;
+  return { leftPanelRef, rightPanelRef, viewModeScrollRef, TOTAL_FLEX, MIN_LEFT_PX, MIN_RIGHT_PX, MAX_RIGHT_PX,
+    leftFlex: reader ? readerFlex : leftFlex, effectiveContainerWidth, availableWidth: getAvailableWidth(),
+    splitterActive, panelContainerRef, handleSplitterPointerDown, handleLeftPanelTouchStart, handleLeftPanelTouchMove, handleLeftPanelTouchEnd };
 }

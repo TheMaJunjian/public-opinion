@@ -20,7 +20,10 @@ vi.mock('../context/AuthContext', () => ({
   AuthProvider: ({ children }: { children: ReactNode }) => children,
   useAuth: () => ({ user: auth.user, loading: false }), useOptionalAuth: () => null,
 }));
-vi.mock('../api', () => ({ api: { getFeed: vi.fn(async () => ({ mode: 'recommended', items: [], nextCursor: null })) } }));
+vi.mock('../api', () => ({ api: {
+  getFeed: vi.fn(async (mode: string) => ({ mode, items: [], nextCursor: null })),
+  getPublicFeed: vi.fn(async () => ({ mode: 'latest', items: [], nextCursor: null })),
+} }));
 vi.mock('../components/Navbar', () => ({ default: () => <nav><AboutLink>介绍</AboutLink><AboutLink href="/about.html#guide-selection">暂存区帮助</AboutLink></nav> }));
 vi.mock('../components/AppUpdateNotice', () => ({ default: () => null }));
 vi.mock('../components/OperationFeedback', () => ({ default: () => null }));
@@ -182,6 +185,36 @@ it.each([false, true])('工作台链接新增访问，前进后退逐步经过�
   expect(screen.getByRole('textbox', { name: '消息输入' })).toBe(input);
   expect(mounted).toHaveBeenCalledTimes(1);
   expect(unmounted).not.toHaveBeenCalled();
+});
+
+it.each([false, true])('从上手指南直达我的发言，后退返回介绍（生产模式：%s）', async production => {
+  vi.stubEnv('PROD', production);
+  window.history.replaceState(null, '', production ? '/#/messages' : '/messages');
+  render(<App />);
+  await screen.findByRole('textbox', { name: '消息输入' });
+  fireEvent.click(screen.getByRole('link', { name: '介绍' }));
+  const frame = screen.getByTitle('公论介绍与文档') as HTMLIFrameElement;
+  const doc = writeFrame(frame, '<a href="/#/?feed=mine">我的发言</a>');
+  fireEvent.click(doc.querySelector('a')!);
+  expect(await screen.findByRole('heading', { name: '我发布的讨论与回应' })).toBeVisible();
+  expect(screen.queryByRole('dialog', { name: '公论介绍' })).toBeNull();
+  await traverseHistory(-1);
+  expect(screen.getByRole('dialog', { name: '公论介绍' })).toBeVisible();
+  await traverseHistory(-1);
+  expect(await screen.findByRole('textbox', { name: '消息输入' })).toBeVisible();
+});
+
+it('访客在介绍里打开我的发言，登录入口保留所选栏目', async () => {
+  auth.user = null;
+  window.history.replaceState(null, '', '/');
+  render(<App />);
+  await screen.findByRole('heading', { name: '最新公开讨论' });
+  fireEvent.click(screen.getByRole('link', { name: '介绍' }));
+  const frame = screen.getByTitle('公论介绍与文档') as HTMLIFrameElement;
+  const doc = writeFrame(frame, '<a href="/#/?feed=mine">我的发言</a>');
+  fireEvent.click(doc.querySelector('a')!);
+  expect(await screen.findByRole('link', { name: '登录查看我的发言' })).toHaveAttribute('href', '/login');
+  expect(window.location.search).toBe('?feed=mine');
 });
 
 it.each([false, true])('公论标志进入首页，浏览器逐步返回文档和原工作台（生产模式：%s）', async production => {

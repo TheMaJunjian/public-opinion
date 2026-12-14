@@ -170,7 +170,9 @@ export default function AboutViewer({ appRoot, onDocumentKeyDown }: {
         setOpen(false);
         const pathname = route.pathname === '/index.html' ? '/' : route.pathname;
         const current = locationRef.current;
-        const state = pathname === '/' ? { [ABOUT_HOME_STATE_KEY]: true }
+        // Only the general home link opens the welcome screen. A feed link
+        // already selects a destination, even when the visitor must sign in.
+        const state = pathname === '/' ? { [ABOUT_HOME_STATE_KEY]: !route.searchParams.has('feed') }
           : pathname === current.pathname ? current.state : undefined;
         // A link adds a visit, including when it returns to the retained workbench.
         navigate(pathname + route.search + route.hash, { state });

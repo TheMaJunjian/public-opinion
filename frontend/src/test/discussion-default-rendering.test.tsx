@@ -168,6 +168,13 @@ describe('existing graph behavior with the discussion layout enabled', () => {
         view.rerender(<GraphView {...props} visibleMessageIds={visible(limit)} />);
         expect(renderedBodyCount()).toBe(limit * 3);
         expect(positions()).toEqual(before);
+        // Card heights are known before the drawing surface has a measurable
+        // screen height. A label must still have a usable SVG position.
+        const labels = view.container.querySelectorAll('text.graph-edge-label-text');
+        expect(labels.length).toBeGreaterThan(0);
+        for (const label of labels) {
+          expect(Number.isFinite(Number.parseFloat(label.getAttribute('y') ?? ''))).toBe(true);
+        }
       }
       fireEvent.click(view.container.querySelector('[data-directed-edge-label="ref-0-1"]')!);
       expect(props.onEdgeLabelSingleClick).toHaveBeenCalledWith(expect.anything(), 'ref-0-1', 'ref-0-1');

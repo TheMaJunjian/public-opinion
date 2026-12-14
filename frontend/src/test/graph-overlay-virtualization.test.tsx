@@ -16,8 +16,11 @@ it('keeps dependent edge geometry when scrolling unmounts and remounts its label
     colOf:{a:1,b:0,c:2},layout:{a:{x:400,y:0,width:240,height:100},b:{x:0,y:200,width:240,height:100},c:{x:800,y:0,width:240,height:100}},
     isTraceWindow:false,anonCorrectedRelMsgIds:new Set(),finalFrameRects:{},traceExpandedFrameIds:new Set(),edgesByRelMsg:new Map(edges.map(link=>[link.id,[link]])),
     comparisonSuppressedRelIds:new Set(),correctedEdgeIdsByRelMsg:new Map()};
+  let labelWidth = 40;
   const bounds=vi.spyOn(Element.prototype,'getBoundingClientRect').mockImplementation(function(this:Element){
-    if(this.tagName==='text')return new DOMRect(Number(this.getAttribute('x'))-20,Number(this.getAttribute('y'))-5,40,10);
+    if(this.tagName==='text')return labelWidth
+      ? new DOMRect(Number(this.getAttribute('x'))-labelWidth/2,Number(this.getAttribute('y'))-5,labelWidth,10)
+      : new DOMRect();
     return new DOMRect(0,0,1200,1000);
   });
   function Harness({shown,top}:{shown:boolean;top:number}){
@@ -33,6 +36,17 @@ it('keeps dependent edge geometry when scrolling unmounts and remounts its label
     expect(JSON.parse(initial!).labels).toHaveProperty('ref');
     view.rerender(<Harness shown={false} top={800}/>);
     expect(view.getByRole('status').textContent).toBe(initial);
+    view.rerender(<Harness shown top={0}/>);
+    expect(view.getByRole('status').textContent).toBe(initial);
+    // A mounted label can briefly have no dimensions. Keep its last measurement
+    // and still accept the first valid measurement after it becomes visible.
+    labelWidth = 0;
+    view.rerender(<Harness shown top={20}/>);
+    expect(view.getByRole('status').textContent).toBe(initial);
+    labelWidth = 52;
+    view.rerender(<Harness shown top={40}/>);
+    expect(JSON.parse(view.getByRole('status').textContent!).labels.ref.width).toBe(52);
+    labelWidth = 40;
     view.rerender(<Harness shown top={0}/>);
     expect(view.getByRole('status').textContent).toBe(initial);
     // Real scene updates still reroute the graph, including cached labels.

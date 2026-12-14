@@ -4,6 +4,7 @@ import { emptyGraphOverlays, measureGraphOverlays } from '../utils/graphOverlays
 import type { GraphOverlayInput } from '../utils/graphOverlays';
 import type { Rect } from '../utils/layout';
 import { LABEL_BBOX_STABILITY_THRESHOLD } from '../utils/graphPresentationGeometry';
+import { labelRectApprox } from '../utils/graphEdgeGeometry';
 import { reportWorkbenchDrawingDuration } from '../utils/workbenchActivity';
 import { useWorkbenchDrawingTask } from '../context/WorkbenchDrawingContext';
 import type { GraphAnchorCache } from '../utils/graphAnchorCache';
@@ -68,16 +69,21 @@ export function useGraphOverlays(input: Omit<GraphOverlayInput, 'labelBboxes'> &
       const next: Record<string,LabelBbox>={};
       for (const pe of positionedEdges) {
         const t=textRefs.current[pe.drawId];
-        if(t){
+        // A retained or just-revealed view can have a layout size but no
+        // screen extent yet. Keep its last usable label until it can be measured.
+        if (t && scaleX > 0 && scaleY > 0) {
           const r=t.getBoundingClientRect();
-          labelMetrics.current.set(pe.drawId,{text:pe.edgeLabelText,
-            x:(r.left-canvasRect.left)/scaleX-pe.labelX,
-            y:(r.top-canvasRect.top)/scaleY-pe.labelY,width:r.width/scaleX,height:r.height/scaleY});
+          if (r.width > 0 && r.height > 0) {
+            labelMetrics.current.set(pe.drawId,{text:pe.edgeLabelText,
+              x:(r.left-canvasRect.left)/scaleX-pe.labelX,
+              y:(r.top-canvasRect.top)/scaleY-pe.labelY,width:r.width/scaleX,height:r.height/scaleY});
+          }
         }
         // Virtual scrolling may remove the label DOM. Retain its metrics and
         // project them at the routed position so dependent edges stay anchored.
         const metric=labelMetrics.current.get(pe.drawId);
         if(metric?.text===pe.edgeLabelText)next[pe.drawId]={x:pe.labelX+metric.x,y:pe.labelY+metric.y,width:metric.width,height:metric.height};
+        else if (t) next[pe.drawId] = labelRectApprox(pe.labelX, pe.labelY, pe.edgeLabelText);
       }
       const active=new Set(positionedEdges.map(edge=>edge.drawId));
       for(const id of labelMetrics.current.keys())if(!active.has(id))labelMetrics.current.delete(id);

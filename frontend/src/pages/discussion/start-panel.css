@@ -30,7 +30,6 @@
 .start-caption { gap: 2px; font-size: 14px; }
 .start-caption > button { display: none; }
 .start-editor textarea { display: block; margin: 0 0 8px; min-height: 160px; }
-.start-editor textarea::placeholder { color: color-mix(in srgb, var(--text-secondary) 82%, var(--surface-card)); }
 .start-editor .reader-submit { padding-top: 14px; border-top: var(--rule); gap: 8px; }
 .start-examples dl { margin: 22px 12px 0 16px; font-size: 13px; }
 .start-examples dt { font-weight: 600; margin: 14px 0 3px; font-size: 14px; }

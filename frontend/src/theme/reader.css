@@ -162,6 +162,7 @@
   padding: 12px 14px; font: inherit; font-size: 16px; line-height: 1.75; outline-color: var(--fragment-accent);
 }
 .reader-form textarea { width: 100%; resize: vertical; margin: 12px 0 0; }
+.reader-form textarea::placeholder { color: var(--text-muted); opacity: 1; }
 .reader-draft-choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; margin-top: 16px; }
 .reader-draft-choice section { display: flex; flex-direction: column; padding: 14px; background: var(--soft); border-radius: 8px; min-width: 0; }
 .reader-draft-choice textarea { margin: 8px 0 12px; }

@@ -1,0 +1,17 @@
+.masked-home {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  padding: 2px 12px;
+  background: var(--surface-panel);
+  border-bottom: 1px solid var(--border-default);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.masked-home > span { margin-right: auto; }
+.masked-home button { color: var(--fragment-accent); min-height: 34px; font: inherit; }
+.masked-home button:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (pointer: coarse) {
+  .masked-home button { min-height: 44px; }
+}

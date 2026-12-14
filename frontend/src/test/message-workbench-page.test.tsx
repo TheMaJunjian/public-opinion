@@ -1441,6 +1441,48 @@ describe('rejected child container boundaries and single-side comparison',()=>{
       expect(mockApi.createRelation).not.toHaveBeenCalled();
     }finally{view.unmount();geometry.mockRestore();graphRendering.actual=false;}
   });
+  it('folds only isolated masked messages on the home canvas and keeps the exact source review accessible', async () => {
+    const address = { messageId: 'hidden-source', revision: 3 };
+    const summary = { ...address, caseId: 'case-3', status: 'rejected' as const, fee: 6, deposit: 10, pass: 0,
+      reject: 30, reviewerCount: 3, releaseAt: null, finalized: true };
+    const masked = (id: string) => ({ ...receivedMessage(id, ''), revision: 1, restricted: true,
+      restrictedReviewTargets: [address], restrictedReviewSummaries: [summary] });
+    const target = { ...receivedMessage(address.messageId, ''), revision: 3, restricted: true, moderation: summary, parts: [] };
+    mockApi.getScope.mockResolvedValue({ messageId: null, title: '首页' });
+    mockApi.getMessages.mockResolvedValue({ data: [masked('a'), masked('b'), masked('msg-1'), receivedMessage('msg-2', '保持连线')] });
+    mockApi.getRelations.mockResolvedValue({ data: [receivedRelation()] });
+    mockApi.getReview.mockResolvedValue({ summary, target, records: [], canReview: false, canSettle: false, canAppeal: false,
+      policy: DEFAULT_MODERATION_POLICY });
+    const previous = window.location.href;
+    window.history.replaceState(null, '', '/messages');
+    graphRendering.actual = viewerRoute.nativeRouter = true;
+    const geometry = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 120, 600, 400));
+    const view = render(<BrowserRouter><Routes><Route path="/messages" element={<MessageWorkbenchPage />} /></Routes></BrowserRouter>);
+    const card = (id: string) => view.container.querySelector(`[data-workbench-left-panel] [data-msgid="${id}"]`);
+    const group = () => within(screen.getByRole('group', { name: '审核遮挡的消息' }));
+    try {
+      await screen.findByPlaceholderText('输入一条新文本消息（支持自由换行）');
+      await waitForWorkbenchIdle();
+      expect(card('msg-1')).toBeInTheDocument();
+      expect(card('a')).toBeNull();
+      expect(card('b')).toBeNull();
+      expect(group().getByText(/来源审核未通过/)).toHaveTextContent('2 条');
+      fireEvent.click(group().getByRole('button', { name: '展开消息' }));
+      await waitFor(() => expect(card('b')).toBeInTheDocument());
+      fireEvent.click(screen.getByRole('button', { name: '切换为消息表' }));
+      await waitFor(() => expect(card('a')).toBeInTheDocument());
+      fireEvent.click(group().getByRole('button', { name: '收起消息' }));
+      await waitFor(() => expect(card('a')).toBeNull());
+      expect(card('msg-1')).toBeInTheDocument();
+      fireEvent.click(group().getByRole('button', { name: '查看审核记录' }));
+      await waitFor(() => expect(mockApi.getReview).toHaveBeenCalledWith(address.messageId, expect.any(AbortSignal), address.revision));
+      expect(screen.queryByRole('group', { name: '审核遮挡的消息' })).toBeNull();
+      expect(mockApi.createRelation).not.toHaveBeenCalled();
+    } finally {
+      view.unmount(); geometry.mockRestore(); graphRendering.actual = viewerRoute.nativeRouter = false;
+      window.history.replaceState(null, '', previous);
+    }
+  });
   it.each(['graph','list'])('opens a restricted original from its %s cover to read vote facts and independently moderated reasons',async mode=>{
     const scope={messageId:'hidden-original',revision:1};
     const summary={...scope,caseId:'original-case',round:1,status:'rejected' as const,fee:6,deposit:10,pass:0,reject:12,reviewerCount:1,releaseAt:null,finalized:true};

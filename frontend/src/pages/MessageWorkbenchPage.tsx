@@ -94,6 +94,8 @@ import { deriveGraphMessagesToRender } from './workbench/projections/graphMessag
 import { comparisonViewMessageIds, hasComparisonDisplayEffect } from './workbench/projections/comparisonViewScope';
 import { deriveHiddenInGraphView } from './workbench/projections/hiddenInGraphView';
 import { deriveHomeFilterResult } from './workbench/projections/homeFilterResult';
+import { maskedHomeMessages } from './workbench/projections/maskedHomeMessages';
+import MaskedHomeSummary from './workbench/ui/MaskedHomeSummary';
 import { normalizeHomeFilter } from './workbench/model/homeFilter';
 import { useHomeFilterReadingMarks } from '../hooks/useHomeFilterReadingMarks';
 import { deriveMessagesToShow } from './workbench/projections/messagesToShow';
@@ -3587,8 +3589,24 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   const reviewDiscussionEdges=useMemo(()=>recordCategory?.label==='审核'?projectReviewDiscussionEdges(edgesToRender,relations,graphMessagesFinal):edgesToRender,[recordCategory?.label,edgesToRender,relations,graphMessagesFinal]);
   const reviewedCardIds=useMemo(()=>recordCategory?.label==='审核'?new Set([recordCategory.targetId]):undefined,[recordCategory?.label,recordCategory?.targetId]);
   const reviewStandaloneIds=useMemo(()=>reviewedCardIds?new Set([...reviewedCardIds,...graphMessagesFinal.filter(message=>!isReviewRecord(message)&&isCardMessage(message)).map(message=>message.id)]):undefined,[reviewedCardIds,graphMessagesFinal]);
+  const [showMasked, setShowMasked] = useState(false);
+  const canvasRows = viewMode === 'list' ? previewMessages ?? messagesToRenderFiltered : graphMessagesFinal;
+  const homeCanvas = scopeMessageId === 'root' && !isPreloaded && !discussionPage && !isInsideClassify && !traceEntries.length &&
+    !recordCategory && !joinFilterTargetId && !correctionFilterTargetId && !containerPreview && !comparisonMode &&
+    !comparisonReviewed && !homeFilterMode && !cleanMode && !sendPreview.active && !globalFilterPending;
+  const masked = useMemo(() => {
+    if (!homeCanvas) return;
+    const pins = new Set([...viewTargetMessageIds, ...temporaryReadingIds, ...readingMessageIds, ...sentMessageTargets]);
+    for (const id of [lastClickedMessageId, restoringMessageId, readingAnchorId, readingFocusId, activeTextSelectId,
+      messagePulse?.messageId, searchParams.get('msg')]) if (id) pins.add(id);
+    for (const units of [draftUnits, sourceUnits, targetUnits]) for (const unit of units) pins.add(unit.messageId);
+    return maskedHomeMessages(canvasRows, msgMap, edges, edgesToRender, pins, canvasHideMessageIds);
+  }, [homeCanvas, canvasRows, msgMap, edges, edgesToRender, canvasHideMessageIds, viewTargetMessageIds, temporaryReadingIds,
+    readingMessageIds, lastClickedMessageId, restoringMessageId, readingAnchorId, readingFocusId, activeTextSelectId,
+    messagePulse, searchParams, draftUnits, sourceUnits, targetUnits, sentMessageTargets]);
+  const visibleRows = masked && !showMasked ? masked.rows : canvasRows;
   const messageWindow = useMessageWindow(
-    viewMode === 'list' ? previewMessages ?? messagesToRenderFiltered : graphMessagesFinal,
+    visibleRows,
     edgesToRender, onDemand && !isPreloaded && !comparisonReviewed && !containerPreview && traceEntries.length === 0,
     JSON.stringify([scopeMessageId, activePageParent, viewMode, cleanFilters, homeFilterMode, msgFilter, comparisonMode]),
     [lastClickedMessageId ?? '', ...sendPreview.ids, ...draftUnits.map(unit => unit.messageId), ...sourceUnits.map(unit => unit.messageId), ...targetUnits.map(unit => unit.messageId)],
@@ -3886,6 +3904,8 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                 correctionFilterTargetId={correctionFilterTargetId} onLeaderboard={openLeaderboard} /></DeferredWorkbench>
 
               {loadedExport && (zhihuData || isNativeZhihuView(loadedExport)) && <ZhihuDirectorySync data={loadedExport} onUpdate={persistPreloadedExport} />}
+              {masked && <MaskedHomeSummary group={masked} expanded={showMasked} toggle={() => setShowMasked(value => !value)}
+                open={openReviewSummary} />}
               <WorkbenchScrollViewport ref={leftPanelRef}
                 data-workbench-left-panel="true"
                 data-send-preview-scene={sendPreview.active ? 'true' : undefined}
@@ -3976,7 +3996,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                     standaloneMessageIds={reviewStandaloneIds??recordCategoryCardIds??standaloneMessageIds}
                     forceCardMessageIds={reviewedCardIds}
                     showJoinRecords={joinFilterTargetId!==null||recordCategory!==null}
-                    messages={!containerPreview&&comparisonReviewed ? comparisonGraphMessages : graphMessagesFinal} edges={!containerPreview&&comparisonReviewed ? (comparisonAgreeGraph?.edges ?? temporaryEdgesToRender) : reviewDiscussionEdges} invalidCorrectionIds={containerPreview?.suppressed??invalidCorrectionIds} correctionVersions={containerPreview?.corrections??visibleCorrectionVersions} cardWidths={containerPreview?.widths} draftUnits={draftUnits}
+                    messages={!containerPreview&&comparisonReviewed ? comparisonGraphMessages : visibleRows} edges={!containerPreview&&comparisonReviewed ? (comparisonAgreeGraph?.edges ?? temporaryEdgesToRender) : reviewDiscussionEdges} invalidCorrectionIds={containerPreview?.suppressed??invalidCorrectionIds} correctionVersions={containerPreview?.corrections??visibleCorrectionVersions} cardWidths={containerPreview?.widths} draftUnits={draftUnits}
                     visibleMessageIds={messageWindow.enabled ? messageWindow.visibleIds : undefined}
                     visibleEdgeIds={messageWindow.enabled ? messageWindow.edgeIds : undefined}
                     structureOrder={messageWindow.enabled ? messageWindow.structureOrder : undefined}

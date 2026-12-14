@@ -7,6 +7,15 @@
   border: var(--rule); border-radius: 6px;
 }
 .reader-publication { margin-top: 0; padding: 10px var(--gutter) 14px; }
-.reader-publication > .reader-row { gap: 0 10px; flex-wrap: nowrap; }
+.reader-publication > .reader-row { gap: 0 10px; }
+.reader-publication > .reader-row:first-child { flex-wrap: nowrap; }
+.reader .reader-publication a { padding-block: 10px; color: var(--fragment-accent); font-size: 13px; }
 .reader-publication .reader-quiet { flex-shrink: 0; }
 .reader-publication .reader-share { margin-top: 4px; }
+@media (max-width: 380px) {
+  .reader-original-links:has(.reader-share + .reader-share) {
+    display: grid; grid-template-columns: 1fr 1fr; row-gap: 0;
+  }
+  .reader-original-links .reader-share[data-expanded=true] { grid-column: 1 / -1; }
+  .reader-original-links .reader-follow { justify-self: start; }
+}

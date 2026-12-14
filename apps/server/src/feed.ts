@@ -2,13 +2,13 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { FeedItem, FeedMode, FeedPage, FeedPreview, ReducedFeedPage } from '@gonglun/core';
 import { DomainError, type Store } from './db.js';
-import { inaccessibleMessages } from './moderation-visibility.js';
+import { inaccessibleMessages, withModerationViewer } from './moderation-visibility.js';
 import { retiredOrganizationIds } from './retired-organizations.js';
 import { recommendedAncestors } from './recommended-memberships.js';
 import { FeedSessions } from './feed-sessions.js';
 import { edgeSql, type Edge } from './discussion-links.js';
 
-export const feedQuerySchema = z.object({ mode: z.enum(['recommended', 'following', 'latest']).default('recommended'),
+export const feedQuerySchema = z.object({ mode: z.enum(['recommended', 'following', 'latest', 'mine']).default('recommended'),
   limit: z.coerce.number().int().min(1).max(30).default(20), cursor: z.string().max(1000).optional() }).strict();
 export const feedRefreshSchema = feedQuerySchema.omit({ cursor: true }).extend({
   limit: z.number().int().min(1).max(400).default(20), retain: z.array(z.string().min(1).max(200)).max(400).default([]),
@@ -90,12 +90,18 @@ async function signals(store: Store, userId: string | undefined, rows: Entry[], 
 const follows = (row: Entry, state: Signals) => state.followed.has(row.id);
 const relevant = (row: Entry, state: Signals) => state.related.has(row.id) || state.related.has(row.groupId);
 const excluded = (row: Entry, state: Signals) => [row.id, row.groupId, ...state.ancestors.get(row.id) ?? []].some(id => state.hidden.has(id));
+// Authors can inspect restricted content in the workbench. The public texts on
+// the writer's tab must also pass anonymous access, including their dependencies.
+const publicRestrictions = (store: Store, ids: string[]) =>
+  withModerationViewer(undefined, () => inaccessibleMessages(store, ids));
+
 /** Recheck all edges and their endpoints before attaching a preview to another card. */
 export async function visiblePreviews(store: Store, userId: string | undefined, ids: string[], edges: string[] = [],
-  purpose: 'preview' | 'direct' = 'preview') {
+  purpose: 'preview' | 'direct' | 'published' = 'preview') {
   const rows = await loadEntries(store, [...new Set(ids)]);
-  const state = await signals(store, userId, rows, edges, purpose);
-  const blocked = await inaccessibleMessages(store, [...new Set([...ids, ...edges])], userId);
+  const state = await signals(store, userId, rows, edges, purpose === 'published' ? 'preview' : purpose);
+  const all = [...new Set([...ids, ...edges])];
+  const blocked = await (purpose === 'published' ? publicRestrictions(store, all) : inaccessibleMessages(store, all, userId));
   for (const id of state.hidden) blocked.add(id);
   const previews = new Map(rows.filter(row => !blocked.has(row.id) && !excluded(row, state)).map(row => [row.id, preview(row)]));
   return { previews, blocked, hidden: state.hidden, followed: state.followed, reduced: state.reduced };
@@ -103,9 +109,9 @@ export async function visiblePreviews(store: Store, userId: string | undefined, 
 const reasons = (row: Entry, state: Signals) =>
   [follows(row, state) ? '你关注的消息或分类' : relevant(row, state) ? '与你的参与有关' : '近期讨论，发现新的内容'];
 
-/** Rank followed subjects by recent readable activity. Bound the work per subject
- * and never move a subject up on the strength of a hidden relation or source. */
-async function followingActivity(store: Store, userId: string, ids: string[]) {
+/** Only visible replies may affect a followed subject's rank. For a writer's
+ * own posts show responses from other people without changing post order. */
+async function recentActivity(store: Store, userId: string, ids: string[], mine = false) {
   const result = new Map<string, { sequence: number; updates: FeedItem['updates'] }>();
   if (!ids.length) return result;
   const rows = await store.db.prepare(`SELECT * FROM (
@@ -113,10 +119,11 @@ async function followingActivity(store: Store, userId: string, ids: string[]) {
     FROM (${edgeSql('target')}) edges
   ) ranked WHERE position<=6 ORDER BY sequence DESC,id DESC`).all<Edge>(ids);
   if (!rows.length) return result;
-  const { previews, blocked } = await visiblePreviews(store, userId, rows.map(row => row.source), rows.map(row => row.id));
+  const { previews, blocked } = await visiblePreviews(store, userId, rows.map(row => row.source), rows.map(row => row.id),
+    mine ? 'published' : 'preview');
   for (const row of rows) {
     const source = previews.get(row.source);
-    if (!source || blocked.has(row.id)) continue;
+    if (!source || blocked.has(row.id) || mine && source.author.id === userId) continue;
     const entry = result.get(row.target) ?? { sequence: row.sequence, updates: [] };
     if (entry.updates.length >= 2 || entry.updates.some(update => update.id === source.id)) continue;
     entry.updates.push({ ...source, relation: row.relation });
@@ -162,7 +169,7 @@ async function createSession(store: Store, userId: string, mode: FeedMode, retai
     const score = (follows(row, state) ? 60 : 0) + (relevant(row, state) ? 30 : 0) + (!state.read.has(row.id) ? 8 : 0) + 14 / (1 + (Number.isFinite(age) ? age : 0));
     groups.set(row.id, { id: row.id, score, sequence: row.sequence, authorId: row.authorId });
   }
-  const activity = mode === 'following' ? await followingActivity(store, userId, [...groups.keys()]) : undefined;
+  const activity = mode === 'following' ? await recentActivity(store, userId, [...groups.keys()]) : undefined;
   if (activity) {
     const explicit = new Map(followed.map(row => [row.id, row.followedAt]));
     for (const group of groups.values()) {
@@ -184,6 +191,13 @@ async function createSession(store: Store, userId: string, mode: FeedMode, retai
 
 export async function feedPage(store: Store, userId: string, query: Query): Promise<FeedPage> {
   if (query.mode === 'latest') return latestPage(store, userId, query);
+  if (query.mode === 'mine') {
+    const { rows, nextCursor } = await chronologicalPage(store, userId, query, 'mine');
+    const activity = await recentActivity(store, userId, rows.map(row => row.id), true);
+    return { mode: 'mine', items: rows.map(row => ({
+      ...preview(row), reasons: [], updates: activity.get(row.id)?.updates ?? [],
+    })), nextCursor };
+  }
   let cache = sessions.get(store);
   if (!cache) sessions.set(store,cache=new FeedSessions());
   const items: FeedItem[] = [];
@@ -221,7 +235,7 @@ export async function feedPage(store: Store, userId: string, query: Query): Prom
     }
   }
   if (query.mode === 'following') {
-    const activity = await followingActivity(store, userId, items.map(item => item.id));
+    const activity = await recentActivity(store, userId, items.map(item => item.id));
     for (const item of items) item.updates = activity.get(item.id)?.updates ?? [];
   }
   return { mode: query.mode, items, nextCursor: offset < ids.length ? match[1]+':'+offset : null };
@@ -256,21 +270,27 @@ export async function reducedPage(store: Store, userId: string, query: PageQuery
   return { items: rows.map(preview), nextCursor };
 }
 
-async function chronologicalPage(store: Store, userId: string | undefined, query: PageQuery, source: 'latest' | 'reduced') {
+async function chronologicalPage(store: Store, userId: string | undefined, query: PageQuery, source: 'latest' | 'reduced' | 'mine') {
+  const mine = source === 'mine', reduced = source === 'reduced';
+  if (source !== 'latest' && !userId) throw new DomainError('请先登录', 401);
+  // A cursor is a position, never authority to select an author. Scope it to
+  // this tab and account even though the index scan uses only the session ID.
+  const schema = mine ? latestCursor.extend({ writer: z.literal(userId!) }) : latestCursor;
   let cursor: z.infer<typeof latestCursor>;
-  try { cursor = query.cursor ? latestCursor.parse(JSON.parse(Buffer.from(query.cursor, 'base64url').toString('utf8')))
-    : { through: await store.latestSequence(), sequence: Number.MAX_SAFE_INTEGER, id: '' }; }
+  try { cursor = query.cursor ? schema.parse(JSON.parse(Buffer.from(query.cursor, 'base64url').toString('utf8')))
+    : { through: await store.latestSequence(), sequence: Number.MAX_SAFE_INTEGER, id: '', ...(mine && { writer: userId }) }; }
   catch { throw new DomainError('分页游标无效'); }
   const items: Entry[] = [];
   let more = false;
-  const reduced = source === 'reduced';
   const scope = reduced ? 'JOIN feed_hidden h ON h."messageId"=e.id AND h."userId"=$4' : '';
+  const author = mine ? `AND e."authorId"=$4 AND e.kind='讨论'` : '';
   // Bounded scans also cope with batches of rejected, blocked or hidden content.
   for (let scan = 0; scan < 5 && items.length < query.limit; scan++) {
-    const rows = entries(await store.db.prepare(`${select} ${scope} WHERE e.sequence<=$1 AND (e.sequence,e.id)<($2,$3)
-      ORDER BY e.sequence DESC,e.id DESC LIMIT 80`).all(cursor.through, cursor.sequence, cursor.id, ...(reduced ? [userId] : [])));
+    const rows = entries(await store.db.prepare(`${select} ${scope} WHERE e.sequence<=$1 AND (e.sequence,e.id)<($2,$3) ${author}
+      ORDER BY e.sequence DESC,e.id DESC LIMIT 80`).all(cursor.through, cursor.sequence, cursor.id, ...(source === 'latest' ? [] : [userId])));
     const state = await signals(store, userId, rows, [], reduced ? 'direct' : 'preview');
-    const blocked = await inaccessibleMessages(store, rows.map(row => row.id), userId);
+    const ids = rows.map(row => row.id);
+    const blocked = await (mine ? publicRestrictions(store, ids) : inaccessibleMessages(store, ids, userId));
     more = rows.length === 80;
     for (let index = 0; index < rows.length; index++) {
       const row = rows[index]!; cursor = { ...cursor, sequence: row.sequence, id: row.id };

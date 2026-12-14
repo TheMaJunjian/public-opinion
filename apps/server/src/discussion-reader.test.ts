@@ -227,6 +227,73 @@ it('checks the viewer’s current follow decision before charging, even for conc
   expect((await feed()).items).toEqual([]);
 });
 
+it('pages only the signed-in writer’s public texts, with readable context and responses, for free', async () => {
+  const { app, member, store } = await meeting();
+  const alice = await member('alice'), bob = await member('bob');
+  const own = await alice.say('周末是否开放阅览室？');
+  const parent = await bob.say('图书角要搬家吗？');
+  const mine = await alice.say('建议保留在一楼');
+  await alice.link(parent, mine);
+  await alice.vote(parent, 1);
+  const answer = await bob.say('我可以值班');
+  await bob.link(own, answer);
+  const endpoint = '/api/ui/feed';
+  const query = { mode: 'mine', limit: 1 };
+  await request(app).get(endpoint).query(query).expect(401);
+  await request(app).get('/api/ui/public-feed').query(query).expect(400);
+  await alice.agent.get(endpoint).query({ ...query, authorId: bob.user.id }).expect(400);
+  const credit = await store.account(alice.user.id);
+  const sequence = await store.latestSequence();
+  const first: FeedPage = (await alice.agent.get(endpoint).query(query).expect('Cache-Control', /private, no-store/).expect(200)).body;
+  expect(first.mode).toBe('mine');
+  expect(first.items).toMatchObject([{ id: mine, inReplyTo: { message: { id: parent }, relation: 'reply' }, updates: [] }]);
+  expect(first.nextCursor).toBeTruthy();
+  expect(await store.account(alice.user.id)).toEqual(credit);
+  expect(await store.latestSequence()).toBe(sequence);
+  const cursor = first.nextCursor;
+  await bob.agent.get(endpoint).query({ ...query, cursor }).expect(400);
+  await alice.agent.get(endpoint).query({ mode: 'latest', cursor }).expect(400);
+  const added = await alice.say('新问题');
+  const second: FeedPage = (await alice.agent.get(endpoint).query({ ...query, cursor }).expect(200)).body;
+  expect(second.items).toMatchObject([{ id: own, updates: [{ id: answer, relation: 'reply' }] }]);
+  expect(second.nextCursor).toBeNull();
+  const refreshed: FeedPage = (await alice.agent.post(endpoint + '/refresh')
+    .send({ mode: 'mine', limit: 20, retain: [parent, answer, mine] }).expect(200)).body;
+  expect(refreshed.items.map(row => row.id)).toEqual([added, mine, own]);
+  expect(refreshed.items.every(row => row.author.id === alice.user.id)).toBe(true);
+  const other: FeedPage = (await bob.agent.get(endpoint).query({ mode: 'mine' }).expect(200)).body;
+  expect(other.items.map(row => row.id)).toEqual([answer, parent]);
+});
+
+it('removes restricted and reduced cards, contexts and recent responses from a writer’s live window', async () => {
+  const { member, store } = await meeting();
+  const alice = await member('alice'), bob = await member('bob');
+  const topic = await alice.say('请谈谈你的看法');
+  const note = await alice.say('我补充一句');
+  await alice.link(topic, note);
+  const other = await bob.say('另一篇讨论');
+  const response = await alice.say('另一个答复');
+  await alice.link(other, response);
+  const answer = await bob.say('真实的回应');
+  await bob.link(topic, answer);
+  const first: FeedPage = (await alice.agent.get('/api/ui/feed?mode=mine').expect(200)).body;
+  expect(first.items).toMatchObject([{ id: response }, { id: note }, { id: topic, updates: [{ id: answer }] }]);
+  const refresh = async (): Promise<FeedPage> => (await alice.agent.post('/api/ui/feed/refresh').send({
+    mode: 'mine', retain: first.items.map(item => item.id), versions: first.items.map(item => item.version),
+  }).expect(200)).body;
+  expect(await refresh()).toMatchObject({ unchanged: true, items: [] });
+  await alice.hide(other);
+  await store.transaction(async () => {
+    await store.db.prepare("UPDATE moderation_cases SET status='rejected' WHERE \"messageId\"=ANY($1::text[])").run([note, answer]);
+  });
+  const next = await refresh();
+  expect(next.order).toEqual([topic]);
+  expect(next.items).toMatchObject([{ id: topic, updates: [] }]);
+  expect(JSON.stringify(next)).not.toMatch(/我补充一句|另一篇讨论|另一个答复|真实的回应/);
+  await alice.hide(topic);
+  expect((await refresh()).order).toEqual([]);
+});
+
 it('refreshes followed cards with visible direct replies and drops hidden and rejected previews', async () => {
   const { member, store } = await meeting();
   const alice = await member('alice'), bob = await member('bob');

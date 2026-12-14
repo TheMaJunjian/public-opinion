@@ -639,6 +639,7 @@ it('keeps a new receipt above a long original and only copies its public title a
   enter('尚未核对的本地文字');
   click('预览讨论'); click('确认发布 · 18 点');
   const notice = await screen.findByText(/讨论已发布.*18 点/);
+  expect(screen.getByRole('link', { name: /查看我的发言/ })).toHaveAttribute('href', '/?feed=mine');
   const title = await screen.findByRole('heading', { name: '是谁在照看图书角？' });
   expect(notice.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(copy).not.toHaveBeenCalled();

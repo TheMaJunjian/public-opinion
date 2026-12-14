@@ -35,6 +35,7 @@
 .feed-explanation { color: var(--text-secondary); font-size: 12px; margin: 0 0 20px; line-height: 1.8; }
 .feed-explanation summary { cursor: pointer; width: fit-content; }
 .feed-explanation p { margin: 8px 0 0; max-width: 72ch; }
+.feed-explanation a { color: var(--fragment-accent); }
 .feed-list { display: grid; gap: 16px; }
 .feed-card { background: var(--surface-card); border: 1px solid var(--border-default); border-radius: 12px; padding: 22px 24px 12px; min-width: 0; }
 .feed-reason { color: var(--text-secondary); font-size: 12px; margin-bottom: 16px; }
@@ -45,6 +46,12 @@
 .feed-live-stack .feed-live-notice { margin: 0; }
 .feed-meta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; color: var(--text-secondary); font-size: 12px; margin-bottom: 9px; }
 .feed-meta span:first-child { border: 1px solid var(--border-default); border-radius: 4px; padding: 1px 5px; }
+.reader .feed-context {
+  display: flex; gap: 12px; align-items: center; margin-bottom: 10px; padding: 9px 12px; background: var(--soft);
+  border-radius: 6px; font-size: 13px; color: var(--text-secondary);
+}
+.feed-context strong { max-width: 42%; flex-shrink: 0; font-weight: 550; }
+.feed-context > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .feed-update[data-kind='agree'] .feed-meta span:first-child { color: var(--positive); }
 .feed-update[data-kind='disagree'] .feed-meta span:first-child { color: var(--negative); }
 .feed-meta > a { text-decoration: underline; text-underline-offset: 3px; }
@@ -75,6 +82,8 @@
 .feed-skeleton span { display: block; height: 12px; margin: 14px 0; background: var(--border-default); border-radius: 4px; }
 .feed-skeleton span:first-child { width: 30%; }.feed-skeleton span:last-child { width: 70%; }
 @media (max-width: 640px) {
+  .feed-tabs { gap: clamp(8px, 4vw, 24px); }
+  .feed-navigation > button { min-height: 44px; min-width: 40px; }
   .feed-page { padding: 28px 16px 48px; }
   .feed-header { flex-direction: column; align-items: flex-start; gap: 20px; margin-bottom: 20px; }
   .feed-card { padding: 18px 16px 10px; }

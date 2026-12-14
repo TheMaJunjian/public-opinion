@@ -83,7 +83,10 @@ function Topic({ id }: { id: string }) {
         <span role="status">{receipt}</span>
         <button type="button" className="reader-quiet" aria-label="关闭发布提示" onClick={() => setReceipt('')}>关闭</button>
       </div>
-      {invite && <Suspense><DiscussionShare id={id} title={invite} primary /></Suspense>}
+      <div className="reader-row">
+        {invite && <Suspense><DiscussionShare id={id} title={invite} primary /></Suspense>}
+        <Link to="/?feed=mine">查看我的发言 →</Link>
+      </div>
     </div>}
     {error && <div role="alert" className="reader-card reader-alert">
       <p>{error}</p>

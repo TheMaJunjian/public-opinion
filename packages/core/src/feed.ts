@@ -1,7 +1,7 @@
 import type { DiscussionTerms } from './discussion-participation.js';
 
 /** Lightweight discovery views; reading a preview never confirms a message as read. */
-export type FeedMode = 'recommended' | 'following' | 'latest';
+export type FeedMode = 'recommended' | 'following' | 'latest' | 'mine';
 export interface ClassificationPathEntry { id: string; title: string }
 export interface FeedPreview {
   id: string;

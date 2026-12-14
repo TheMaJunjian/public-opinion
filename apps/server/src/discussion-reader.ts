@@ -17,7 +17,7 @@ export const discussionQuery = publicFeedQuery.extend({ id: identifier, filter: 
 const cursorSchema = z.object({ subject: identifier, filter: responseFilter, revision: z.number().int().positive(),
   sequence: z.number().int().nonnegative().safe(), id: identifier }).strict();
 
-async function parentsFor(store: Store, viewer: string | undefined, ids: string[]) {
+async function parentsFor(store: Store, viewer: string | undefined, ids: string[], published = false) {
   const result = { parents: new Map<string, DiscussionParent>(), suppressed: new Set<string>(), reduced: new Set<string>() };
   if (!ids.length) return result;
   // Choose the first authored link deterministically. Never infer a parent
@@ -25,7 +25,8 @@ async function parentsFor(store: Store, viewer: string | undefined, ids: string[
   const links = await store.db.prepare(`SELECT DISTINCT ON (source) * FROM (${edgeSql('source')}) links
     ORDER BY source,sequence,id`).all<Edge>(ids);
   if (!links.length) return result;
-  const { previews, blocked, hidden, reduced } = await visiblePreviews(store, viewer, links.map(link => link.target), links.map(link => link.id));
+  const { previews, blocked, hidden, reduced } = await visiblePreviews(store, viewer, links.map(link => link.target), links.map(link => link.id),
+    published ? 'published' : 'preview');
   for (const link of links) {
     if (blocked.has(link.id)) continue;
     if (hidden.has(link.target)) result.suppressed.add(link.source);
@@ -57,9 +58,9 @@ async function feedStances(store: Store, messages: FeedPreview[]) {
 }
 
 export async function withDiscussionParents(store: Store, viewer: string | undefined, page: FeedPage): Promise<FeedPage> {
-  const { parents, suppressed } = await parentsFor(store, viewer, page.items.map(item => item.id));
+  const { parents, suppressed } = await parentsFor(store, viewer, page.items.map(item => item.id), page.mode === 'mine');
   const items = page.items.filter(item => !suppressed.has(item.id));
-  const subjects = page.mode === 'following' ? items : items.map(item => parents.get(item.id)?.message ?? item);
+  const subjects = page.mode === 'following' || page.mode === 'mine' ? items : items.map(item => parents.get(item.id)?.message ?? item);
   const stances = await feedStances(store, subjects);
   function annotated<T extends FeedPreview>(message: T) {
     const stance = stances.get(message.id);

@@ -4,8 +4,9 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { FeedItem, FeedPage as Page } from '@gonglun/core';
 import FeedPage from '../pages/FeedPage';
 
-const { getFeed, setFeedHidden, getReducedFeed } = vi.hoisted(() => ({ getFeed: vi.fn(), setFeedHidden: vi.fn(), getReducedFeed: vi.fn() }));
-vi.mock('../api', () => ({ api: { getFeed, setFeedHidden, getReducedFeed } }));
+const { getFeed, getPublicFeed, setFeedHidden, getReducedFeed } = vi.hoisted(() =>
+  ({ getFeed: vi.fn(), getPublicFeed: vi.fn(), setFeedHidden: vi.fn(), getReducedFeed: vi.fn() }));
+vi.mock('../api', () => ({ api: { getFeed, getPublicFeed, setFeedHidden, getReducedFeed } }));
 const item = (id: string): FeedItem => ({ id, revision: 1, excerpt: `讨论正文 ${id}`, kind: '讨论', author: { id: 'bob', username: 'bob' },
   createdAt: '2026-11-11T01:00:00Z', updatedAt: '2026-11-11T01:00:00Z', hasCorrections: false, reasons: ['你关注的消息或分类'], updates: [] });
 const page = (items: FeedItem[], nextCursor: string | null = null): Page => ({ mode: 'recommended', items, nextCursor });
@@ -23,6 +24,60 @@ it('loads only a light first page, preserves explicit message links and appends 
   expect(await screen.findByText('讨论正文 two')).toBeVisible();
   expect(screen.getAllByText('讨论正文 one')).toHaveLength(1);
   expect(getFeed).toHaveBeenLastCalledWith('recommended', 'next', expect.any(AbortSignal));
+});
+
+it('keeps my own responses as independent cards with visible context and recent replies, without following', async () => {
+  const parent = { ...item('parent'), author: { id: 'other', username: '林然' } };
+  const mine: FeedItem = { ...item('reply'), reasons: [], inReplyTo: { message: parent, relation: 'reply' },
+    updates: [{ ...item('answer'), author: parent.author, relation: 'reference' }] };
+  render(<MemoryRouter><FeedPage owner="bob" /></MemoryRouter>);
+  await screen.findByText('讨论正文 one');
+  const tab = screen.getByRole('link', { name: '我的发言' });
+  expect(tab).toHaveAttribute('href', '/?feed=mine');
+  getFeed.mockResolvedValueOnce({ ...page([mine], 'mine2'), mode: 'mine' });
+  fireEvent.click(tab);
+  expect(await screen.findByText('讨论正文 reply')).toHaveAttribute('href', '/discussion?msg=reply');
+  expect(tab).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('link', { name: '进入讨论' })).toHaveAttribute('href', '/discussion?msg=reply');
+  expect(screen.getByRole('link', { name: /上文.*林然.*讨论正文 parent/ })).toHaveAttribute('href', '/discussion?msg=parent');
+  expect(screen.getByText('讨论正文 answer')).toHaveAttribute('href', '/discussion?msg=answer');
+  expect(screen.getByText('最近收到的回应')).toBeVisible();
+  expect(getFeed).toHaveBeenLastCalledWith('mine', undefined, expect.any(AbortSignal));
+  getFeed.mockResolvedValueOnce({ ...page([item('older')]), mode: 'mine' });
+  fireEvent.click(screen.getByRole('button', { name: '加载更多' }));
+  await screen.findByText('讨论正文 older');
+  expect(screen.getAllByRole('article')).toHaveLength(2);
+  expect(getFeed).toHaveBeenLastCalledWith('mine', 'mine2', expect.any(AbortSignal));
+  expect(setFeedHidden).not.toHaveBeenCalled();
+  expect(getReducedFeed).not.toHaveBeenCalled();
+});
+
+it('does not request private posts for a guest opening a saved link to my posts', async () => {
+  getPublicFeed.mockResolvedValue({ ...page([item('guest')]), mode: 'latest' });
+  render(<MemoryRouter initialEntries={['/?feed=mine']}><FeedPage guest /></MemoryRouter>);
+  await screen.findByText('讨论正文 guest');
+  expect(screen.queryByRole('link', { name: '我的发言' })).toBeNull();
+  expect(screen.getByRole('link', { name: '登录查看我的发言' })).toHaveAttribute('href', '/login');
+  expect(getFeed).not.toHaveBeenCalled();
+});
+
+it('clears the personal list if refresh belongs to another account or loses authentication', async () => {
+  getFeed.mockResolvedValueOnce({ ...page([item('my-post')]), mode: 'mine' })
+    .mockResolvedValueOnce({ ...page([{ ...item('other-post'), author: { id: 'other', username: 'other' } }]), mode: 'mine' })
+    .mockResolvedValueOnce({ ...page([item('retry')]), mode: 'mine' })
+    .mockRejectedValueOnce(Object.assign(new Error('请登录后重试'), { status: 401 }));
+  render(<MemoryRouter initialEntries={['/?feed=mine']}><FeedPage owner="bob" /></MemoryRouter>);
+  await screen.findByText('讨论正文 my-post');
+  fireEvent.click(screen.getByRole('button', { name: '刷新' }));
+  await screen.findByRole('alert');
+  expect(screen.queryByText('讨论正文 my-post')).toBeNull();
+  expect(screen.queryByText('讨论正文 other-post')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '重试' }));
+  await screen.findByText('讨论正文 retry');
+  fireEvent.click(screen.getByRole('button', { name: '刷新' }));
+  await screen.findByText('请登录后重试');
+  expect(screen.queryByText('讨论正文 retry')).toBeNull();
+  expect(getFeed.mock.calls.every(([mode]) => mode === 'mine')).toBe(true);
 });
 
 it('keeps a followed reply as the subject of its own updates and identifies the original author', async () => {

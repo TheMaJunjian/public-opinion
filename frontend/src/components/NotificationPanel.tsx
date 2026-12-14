@@ -77,8 +77,14 @@ export default function NotificationPanel({revision,onClose,owner}:{revision:num
     catch(cause){if(alive.current)setError(cause instanceof Error?cause.message:'保存失败，请重试');}
     finally{if(alive.current)setBusy(false);}
   },[]);
-  const open = (item:NotificationItem) => { if(!currentPage)return;navigate(notificationPath(item,location.pathname,location.search));onClose(); };
   const reader = location.pathname === '/' || location.pathname === '/discussion';
+  const open = (item: NotificationItem) => {
+    if (!currentPage) return;
+    navigate(notificationPath(item, location.pathname, location.search), {
+      state: { notificationEntry: { id: item.id, reader, seen: !!item.seenAt } },
+    });
+    onClose();
+  };
   function read(item: NotificationItem) {
     if (!currentPage || !owner || !item.discussionReply) return;
     const readerNotice: ReplyNotice | undefined = item.seenAt ? undefined : {

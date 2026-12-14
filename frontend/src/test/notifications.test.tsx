@@ -157,6 +157,29 @@ it('keeps type sections in newest-first order and retains their expansion when a
   expect(markNotificationsSeen).not.toHaveBeenCalled();
 });
 
+it.each([null, '2026-12-14'])('uses the reader’s existing navigation for workbench location with seenAt=%s', async seenAt => {
+  const notification = item(10, { seenAt, discussionReply: { id: 'answer', revision: 1, targetRevision: 2 } });
+  vi.mocked(getNotifications).mockResolvedValue(page([notification]));
+  const locate = vi.fn(), highlight = vi.fn();
+  function ReaderEntry() {
+    const { pathname, search } = useLocation();
+    useNotificationNavigation({ ready: pathname === '/messages', navigate: locate, openSettlement: vi.fn(),
+      onError: vi.fn(), onLocated: highlight });
+    return <><output aria-label="当前地址">{pathname}{search}</output>
+      {pathname === '/' && <NotificationPanel owner="me" revision={0} onClose={vi.fn()} />}</>;
+  }
+  render(<MemoryRouter initialEntries={['/?feed=mine']}><ReaderEntry /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: '工作台定位' }));
+  await waitFor(() => expect(locate).toHaveBeenCalledTimes(1));
+  expect(locate).toHaveBeenCalledWith('reply-10', expect.objectContaining({ select: false, recordHistory: false }));
+  expect(markNotificationsSeen).not.toHaveBeenCalled();
+  await act(async () => locate.mock.calls[0][1].onComplete(true));
+  expect(highlight).toHaveBeenCalledWith('reply-10', 'target');
+  expect(screen.getByLabelText('当前地址').textContent).toBe('/messages');
+  if (seenAt) expect(markNotificationsSeen).not.toHaveBeenCalled();
+  else expect(markNotificationsSeen).toHaveBeenCalledExactlyOnceWith({ through: 10, ids: [10] });
+});
+
 it('preserves the composer and marks a clicked notification only after successful location',async()=>{
   let complete:((located:boolean,cancelled?:boolean)=>void)|undefined;
   const highlight=vi.fn();
@@ -170,6 +193,7 @@ it('preserves the composer and marks a clicked notification only after successfu
   render(<MemoryRouter initialEntries={['/messages/category?sender=alice&notificationRound=stale']}><Harness/></MemoryRouter>);
   fireEvent.click(await screen.findByText('新回复 10'));
   await waitFor(()=>expect(locate).toHaveBeenCalledWith('reply-10',expect.objectContaining({select:false})));
+  expect(locate.mock.calls[0][1]).not.toHaveProperty('recordHistory');
   expect(markNotificationsSeen).not.toHaveBeenCalled();
   expect(highlight).not.toHaveBeenCalled();
   expect(screen.getByLabelText('草稿')).toHaveValue('保留我的草稿');

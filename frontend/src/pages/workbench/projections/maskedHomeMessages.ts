@@ -54,11 +54,15 @@ export function maskedHomeMessages(rows: DemoMessage[], catalog: ReadonlyMap<str
     }
   }
   if (candidates.size < 2) return;
-  const sources = new Map<string, ReviewContext>();
+  const sources = new Map<string, ReviewContext & { count: number }>();
   let direct = 0;
   for (const [id, source] of candidates) {
     if (id === source.messageId) direct++;
-    sources.set(JSON.stringify([source.messageId, source.revision]), source);
+    const key = JSON.stringify([source.messageId, source.revision]);
+    const previous = sources.get(key);
+    if (previous) previous.count++;
+    else sources.set(key, { messageId: source.messageId, revision: source.revision, count: 1 });
   }
-  return { rows: rows.filter(row => !candidates.has(row.id)), count: candidates.size, direct, sources: [...sources.values()] };
+  return { rows: rows.filter(row => !candidates.has(row.id)), count: candidates.size, direct,
+    sources: [...sources.values()].sort((a, b) => b.count - a.count) };
 }

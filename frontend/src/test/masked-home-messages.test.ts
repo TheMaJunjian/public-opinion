@@ -29,7 +29,7 @@ describe('home message masks', () => {
     const extra = card('child', { restrictedReviewTargets: [source], restrictedReviewSummaries: [rejected('x', 2)] });
     const all = [...rows, extra];
     expect(maskedHomeMessages(all, index(all), [], [], new Set())).toEqual({
-      rows: rows.slice(1), count: 2, direct: 1, sources: [{ messageId: 'only', revision: 1 }, source],
+      rows: rows.slice(1), count: 2, direct: 1, sources: [{ messageId: 'only', revision: 1, count: 1 }, { ...source, count: 1 }],
     });
   });
   it('protects linked, selected and already hidden cards independently of the viewport', () => {
@@ -47,7 +47,7 @@ describe('home message masks', () => {
       restrictedReviewTargets: [{ messageId: 'source', revision }], restrictedReviewSummaries: [rejected('source', revision)],
     }));
     expect(maskedHomeMessages(rows, index(rows), [], [], new Set())).toEqual({
-      rows: [], count: 3, direct: 0, sources: [{ messageId: 'source', revision: 1 }, { messageId: 'source', revision: 2 }],
+      rows: [], count: 3, direct: 0, sources: [{ messageId: 'source', revision: 1, count: 2 }, { messageId: 'source', revision: 2, count: 1 }],
     });
   });
 });

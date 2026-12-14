@@ -346,6 +346,31 @@ it('pages only the signed-in writer’s public texts, with readable context and 
   expect(other.items.map(row => row.id)).toEqual([answer, parent]);
 });
 
+it('keeps received replies on the writer’s card after a series of author updates', async () => {
+  const { member, read } = await meeting();
+  const alice = await member('alice'), bob = await member('bob');
+  const topic = await alice.say('周末谁能来帮忙？');
+  const saturday = await bob.say('周六下午可以'), sunday = await bob.say('周日上午也行');
+  await bob.link(topic, saturday);
+  await bob.link(topic, sunday);
+  const notes: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    const note = await alice.say(`第${i + 1}次进展`);
+    await alice.link(topic, note, 'REPLY', i === 5);
+    notes.unshift(note);
+  }
+  const page: FeedPage = (await alice.agent.get('/api/ui/feed').query({ mode: 'mine' }).expect(200)).body;
+  expect(page.items.map(item => item.id)).toEqual([...notes, topic]);
+  expect(page.items.at(-1)?.updates.map(item => item.id)).toEqual([sunday, saturday]);
+  const article = await read(topic);
+  expect(article.responses.map(item => item.id)).toEqual(notes.slice(0, 2));
+  expect(article.latestRecap?.id).toBe(notes[0]);
+  await alice.hide(sunday);
+  const refresh: FeedPage = (await alice.agent.post('/api/ui/feed/refresh').send({ mode: 'mine',
+    retain: page.items.map(item => item.id), versions: page.items.map(item => item.version) }).expect(200)).body;
+  expect(refresh.items).toMatchObject([{ id: topic, updates: [{ id: saturday }] }]);
+});
+
 it('removes restricted and reduced cards, contexts and recent responses from a writer’s live window', async () => {
   const { member, store } = await meeting();
   const alice = await member('alice'), bob = await member('bob');

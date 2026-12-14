@@ -6,7 +6,7 @@ export interface Edge { id: string; sequence: number; source: string; target: st
 // refs indexes both ends. Only a source author's explicit, unambiguous link
 // between current whole messages may turn a standalone feed card into a reply.
 // Partial quotes, historical versions and review threads stay in the workbench.
-export function edgeSql(direction: 'source' | 'target' | 'relation') {
+export function edgeSql(direction: 'source' | 'target' | 'relation', { otherAuthorsOnly = false } = {}) {
   return `WITH links AS MATERIALIZED (
     SELECT r."targetId" AS anchor,m.id,m."authorId",m.sequence,m.body,${primaryRelationSql('m')} AS action
     FROM refs r JOIN messages m ON m.id=r."sourceId"
@@ -26,6 +26,7 @@ export function edgeSql(direction: 'source' | 'target' | 'relation') {
   JOIN feed_entries s ON s.id=a.src->>'messageId' AND s."authorId"=l."authorId"
   JOIN feed_entries t ON t.id=a.dst->>'messageId' AND t.id<>s.id
   WHERE l.anchor=${direction === 'source' ? 's' : 't'}.id
+    ${otherAuthorsOnly ? 'AND s."authorId"<>t."authorId"' : ''}
     AND l.action->>'relation' IN ('reply','reference','annotation','agree','disagree')
     AND jsonb_array_length(l.action #> '{roles,source}')=1 AND jsonb_array_length(l.action #> '{roles,target}')=1
     AND (a.src->>'revision' IS NULL OR a.src->>'revision'=s.revision::text)

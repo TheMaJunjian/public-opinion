@@ -114,16 +114,18 @@ const reasons = (row: Entry, state: Signals) =>
 async function recentActivity(store: Store, userId: string, ids: string[], mine = false) {
   const result = new Map<string, { sequence: number; updates: FeedItem['updates'] }>();
   if (!ids.length) return result;
+  // Exclude the writer’s own follow-ups before the per-topic limit, so a
+  // series of notes cannot displace all of the replies they received.
   const rows = await store.db.prepare(`SELECT * FROM (
     SELECT *, row_number() OVER (PARTITION BY target ORDER BY sequence DESC,id DESC) AS position
-    FROM (${edgeSql('target')}) edges
+    FROM (${edgeSql('target', { otherAuthorsOnly: mine })}) edges
   ) ranked WHERE position<=6 ORDER BY sequence DESC,id DESC`).all<Edge>(ids);
   if (!rows.length) return result;
   const { previews, blocked } = await visiblePreviews(store, userId, rows.map(row => row.source), rows.map(row => row.id),
     mine ? 'published' : 'preview');
   for (const row of rows) {
     const source = previews.get(row.source);
-    if (!source || blocked.has(row.id) || mine && source.author.id === userId) continue;
+    if (!source || blocked.has(row.id)) continue;
     const entry = result.get(row.target) ?? { sequence: row.sequence, updates: [] };
     if (entry.updates.length >= 2 || entry.updates.some(update => update.id === source.id)) continue;
     entry.updates.push({ ...source, relation: row.relation });

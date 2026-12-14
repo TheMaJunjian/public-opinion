@@ -188,7 +188,7 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
         if (keepReason) storeDraft(key, next);
       } catch { stored = false; }
       const notice = action === 'recap' ? '发起人小结已发布。' : action === 'start' ?
-        `讨论已发布，本次共占用 ${cost.total} 点。可以复制链接邀请他人参与。` :
+        `讨论已发布，本次共占用 ${cost.total} 点。` :
         `已公开发布。本次${label}${vote ? ` ${cost.wager} 点` : ''}，共占用 ${cost.total} 点。`;
       const receipt = notice + (keepReason ? '理由未发布。' : '') + (!stored ? '草稿未能更新，请勿重复发布。' :
         keepReason ? '可在「回复」中继续编辑，另行发布时计费。' : '');

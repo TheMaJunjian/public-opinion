@@ -1,0 +1,42 @@
+import { useState } from 'react';
+import { useHref } from 'react-router-dom';
+import { discussionPath } from '../../utils/discussionRoutes';
+import './discussion-share.css';
+
+export function shareAddress(href: string, current: string) {
+  const url = new URL(href, current);
+  // In a hash build useHref can inherit the outer document's query string.
+  // Only the fragment contains the discussion route there.
+  if (url.hash) url.search = '';
+  url.username = url.password = '';
+  return url.href;
+}
+
+function Copy({ value, invite, primary }: { value: string; invite?: boolean; primary?: boolean }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'manual'>('idle');
+  const [show, setShow] = useState(false);
+  async function copy() {
+    try { await navigator.clipboard.writeText(value); setState('copied'); }
+    catch { setState('manual'); setShow(true); }
+  }
+  return <div className="reader-share" data-expanded={show}>
+    <button className={primary ? 'reader-primary' : 'reader-quiet'} type="button" onClick={() => void copy()}
+      title={invite ? '复制公开标题和链接' : undefined} aria-live="polite">
+      {invite ? state === 'copied' ? '邀请已复制' : '复制邀请' : state === 'copied' ? '链接已复制' : '复制分享链接'}
+    </button>
+    {(primary || show) && <button type="button" className="reader-quiet" aria-expanded={show}
+      onClick={() => setShow(!show)}>{show ? '收起' : '预览邀请'}</button>}
+    {show && <label>
+      {state === 'manual' ? invite ? '手动复制邀请' : '复制此链接' : '邀请内容'}
+      <textarea readOnly rows={invite ? 4 : 2} value={value} onFocus={event => event.target.select()} />
+    </label>}
+  </div>;
+}
+
+export default function DiscussionShare({ id, title, primary }: { id: string; title?: string; primary?: boolean }) {
+  const url = shareAddress(useHref(discussionPath(id)), window.location.href);
+  return <>
+    {!primary && <Copy value={url} />}
+    {title && <Copy key={title} primary={primary} invite value={`邀请你一起讨论「${title}」\n${url}`} />}
+  </>;
+}

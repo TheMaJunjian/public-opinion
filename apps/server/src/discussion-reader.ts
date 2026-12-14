@@ -5,6 +5,7 @@ import { DomainError, type Store } from './db.js';
 import { edgeSql, type Edge } from './discussion-links.js';
 import { visiblePreviews } from './feed.js';
 import { feedContent } from './feed-index.js';
+import { inaccessibleReferences } from './moderation-visibility.js';
 import { valueSubjects } from './value-subjects.js';
 
 const identifier = z.string().min(1).max(200);
@@ -179,7 +180,13 @@ export async function readDiscussion(store: Store, viewer: string | undefined, q
     latestRecap = (await replies(store, viewer, id, preview.revision, 'recap', 1)).responses[0];
   }
   const { version, protocolFee, moderation, settlementDelayMs } = await store.rules();
+  // Authors may still inspect rejected material. Check the entire dependency
+  // chain anonymously before allowing its title to be used in an invitation.
+  const own = viewer === preview.author.id;
+  const publiclyReadable = own && (!moderation?.enabled ||
+    !(await inaccessibleReferences(store, [{ id, revision: preview.revision }])).size);
   return { message: { ...preview, content: readable.content }, ...(inReplyTo && { inReplyTo }),
+    ...(own && { publiclyReadable }),
     terms: { version, protocolFee, settlementDelayMs, ...(moderation && {
       moderation: { enabled: moderation.enabled, fee: moderation.fee, deposit: moderation.deposit },
     }) },

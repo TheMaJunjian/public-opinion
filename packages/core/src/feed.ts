@@ -67,6 +67,8 @@ export interface DiscussionBalance {
 export interface DiscussionPage {
   message: FeedPreview & { content: string };
   terms?: DiscussionTerms;
+  /** Author only. Reading one's own text does not imply it is safe to invite guests. */
+  publiclyReadable?: boolean;
   /** Only sent to the current member. A closer decision overrides an inherited follow. */
   followState?: DiscussionFollowState;
   /** Personal discovery preference. No other item's ID is disclosed here. */

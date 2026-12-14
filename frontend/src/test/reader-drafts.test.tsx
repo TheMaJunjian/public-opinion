@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_RULES, type DiscussionPage as Page, type FeedItem } from '@gonglun/core';
@@ -6,6 +7,7 @@ import { publishReaderPoints } from '../components/readerPoints';
 import type { CommandEnvelope } from '../api/commandBatch';
 import RetainedAppRoutes from '../components/RetainedAppRoutes';
 import DiscussionPage from '../pages/DiscussionPage';
+import { shareAddress } from '../pages/discussion/DiscussionShare';
 import FeedPage from '../pages/FeedPage';
 
 const { api, auth } = vi.hoisted(() => ({
@@ -615,6 +617,74 @@ it('can save an unedited minimum vote explicitly while waiting, and keeps a diff
   click('关闭点数提醒');
   expect(screen.queryByText('已设置点数提醒')).toBeNull();
   expect(button('我的草稿 2')).toBeVisible();
+});
+
+function ownArticle(id: string, content: string, publiclyReadable = true): Page {
+  const source = page(id);
+  return { ...source, publiclyReadable, message: { ...source.message, author: actor, content } };
+}
+
+it('keeps the deployed hash prefix but discards document parameters and draft intents when sharing', () => {
+  const current = 'https://host.example/community/?local=1#/discussion?msg=one&resume=1&intent=follow';
+  expect(shareAddress('#/discussion?msg=one', current)).toBe('https://host.example/community/#/discussion?msg=one');
+  expect(shareAddress('/community/discussion?msg=one', current)).toBe('https://host.example/community/discussion?msg=one');
+});
+
+it('keeps a new receipt above a long original and only copies its public title and canonical address on request', async () => {
+  userEvent.setup();
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  api.getDiscussion.mockResolvedValue(ownArticle('response', '是谁在照看图书角？\n' + '志愿者轮班。\n'.repeat(150)));
+  mount('/discussion?new=1&resume=1');
+  await screen.findByText('发布需 18 点');
+  enter('尚未核对的本地文字');
+  click('预览讨论'); click('确认发布 · 18 点');
+  const notice = await screen.findByText(/讨论已发布.*18 点/);
+  const title = await screen.findByRole('heading', { name: '是谁在照看图书角？' });
+  expect(notice.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(copy).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole('button', { name: '复制邀请' }));
+  await screen.findByText('邀请已复制');
+  const address = new URL('/discussion?msg=response', location.href).href;
+  expect(copy).toHaveBeenCalledExactlyOnceWith('邀请你一起讨论「是谁在照看图书角？」\n' + address);
+  click('关闭发布提示');
+  expect(screen.queryByText(/讨论已发布/)).toBeNull();
+  click('复制分享链接');
+  await screen.findByText('链接已复制');
+  expect(copy).toHaveBeenLastCalledWith(address);
+  expect(api.withDiscussionBatch).toHaveBeenCalledTimes(1);
+});
+
+it('lets authors copy an invitation manually on return and removes the invitation on loss of guest access', async () => {
+  userEvent.setup();
+  vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
+  api.getDiscussion.mockResolvedValueOnce(ownArticle('one', '一'.repeat(90) + '\n正文'))
+    .mockResolvedValueOnce(ownArticle('one', '不公开的原文', false));
+  mount('/discussion?msg=one&resume=1&intent=follow');
+  fireEvent.click(await screen.findByRole('button', { name: '复制邀请' }));
+  const area = await screen.findByLabelText('手动复制邀请');
+  expect(area).toHaveValue('邀请你一起讨论「林然 的讨论」\n' + new URL('/discussion?msg=one', location.href).href);
+  expect(screen.queryByText('邀请已复制')).toBeNull();
+  click('刷新讨论');
+  await screen.findByRole('heading', { name: '不公开的原文' });
+  expect(screen.queryByLabelText('手动复制邀请')).toBeNull();
+  expect(screen.queryByRole('button', { name: /复制邀请|复制分享链接/ })).toBeNull();
+  expect(screen.getByText(/暂不对访客开放/)).toBeVisible();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it('shows the actual publication outcome even if the new permalink fails to load', async () => {
+  api.getDiscussion.mockRejectedValueOnce(new Error('网络中断'));
+  mount('/discussion?new=1');
+  await screen.findByText('发布需 18 点');
+  enter('给社区增加读书日');
+  click('预览讨论'); click('确认发布 · 18 点');
+  await screen.findByText('网络中断');
+  expect(screen.getByText(/讨论已发布.*18 点/)).toBeVisible();
+  expect(screen.queryByRole('button', { name: /复制邀请|确认发布/ })).toBeNull();
+  click('重新加载');
+  await screen.findByRole('heading', { name: '原文 response' });
+  expect(screen.queryByRole('button', { name: '复制邀请' })).toBeNull();
+  expect(api.withDiscussionBatch).toHaveBeenCalledTimes(1);
 });
 
 it('reports a completed new discussion on the current feed without moving the reader or exposing the draft', async () => {

@@ -1,0 +1,12 @@
+.reader-share { display: flex; align-items: center; gap: 0 16px; flex-wrap: wrap; max-width: 100%; }
+.reader-share[data-expanded=true] { width: 100%; }
+.reader-share label { flex-basis: 100%; min-width: 0; color: var(--text-secondary); font-size: 13px; }
+.reader-share textarea {
+  display: block; width: 100%; margin-block: 6px; padding: 8px; box-sizing: border-box;
+  resize: vertical; font: inherit; color: var(--text-primary); background: var(--surface-card);
+  border: var(--rule); border-radius: 6px;
+}
+.reader-publication { margin-top: 0; padding: 10px var(--gutter) 14px; }
+.reader-publication > .reader-row { gap: 0 10px; flex-wrap: nowrap; }
+.reader-publication .reader-quiet { flex-shrink: 0; }
+.reader-publication .reader-share { margin-top: 4px; }

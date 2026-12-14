@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
-import { Link, useHref, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { discussionFilters, type DiscussionFilter, type DiscussionResponse, type FeedPreview } from '@gonglun/core';
 import { useAuth } from '../context/AuthContext';
 import { discussionDate, discussionLinks, discussionPath, graphPath } from '../utils/discussionRoutes';
@@ -13,27 +13,12 @@ import { useDiscussion } from './discussion/useDiscussion';
 import '../theme/reader.css';
 
 const ExampleDiscussion = lazy(() => import('./discussion/ExampleDiscussion'));
+const DiscussionShare = lazy(() => import('./discussion/DiscussionShare'));
 
 function GraphLink({ id, children }: { id: string; children: string }) {
   const { user } = useAuth();
   const to = graphPath(id);
   return user ? <Link to={to}>{children}</Link> : <Link to="/login" state={{ returnTo: to }}>登录后{children}</Link>;
-}
-
-function Share({ id }: { id: string }) {
-  const href = useHref(discussionPath(id));
-  const [state, setState] = useState<'idle' | 'copied' | 'manual'>('idle');
-  const url = new URL(href, window.location.href).href;
-  async function copy() {
-    try { await navigator.clipboard.writeText(url); setState('copied'); }
-    catch { setState('manual'); }
-  }
-  return <div className="reader-share">
-    <button className="reader-quiet" type="button" onClick={() => void copy()} aria-live="polite">
-      {state === 'copied' ? '链接已复制' : '复制分享链接'}
-    </button>
-    {state === 'manual' && <label>复制此链接<input readOnly value={url} onFocus={event => event.target.select()} /></label>}
-  </div>;
 }
 
 function Byline({ message, label }: { message: FeedPreview; label: string }) {
@@ -63,14 +48,20 @@ function Topic({ id }: { id: string }) {
   const { page, loading, error, load, filter, switching } = useDiscussion(id);
   const { state } = useLocation();
   const { user } = useAuth();
-  const [notice, setNotice] = useState(user && state?.publishedBy === user.id && typeof state.published === 'string' ? state.published : '');
+  // History state survives a reload. An old receipt is not a new payment.
+  const [receipt, setReceipt] = useState(user && state?.visit === performance.timeOrigin && state.publishedBy === user.id &&
+    typeof state.published === 'string' ? state.published : '');
+  const [notice, setNotice] = useState('');
   const [localFilter, setLocalFilter] = useState<DiscussionFilter>('all');
   function sent(_id: string, receipt: string) {
+    setReceipt('');
     setNotice(receipt);
     setLocalFilter('all');
     void load(false, 'all');
   }
   const message = page?.message;
+  const article = message && discussionText(message.content, message.author.username, message.kind);
+  const invite = !loading && !error && page?.publiclyReadable && user?.id === message?.author.id ? article?.title : undefined;
   const responses = page?.responses ?? [];
   const recap = page?.latestRecap;
   // A complete timeline can be filtered instantly. With partial data, only
@@ -87,13 +78,20 @@ function Topic({ id }: { id: string }) {
   }
   return <>
     {user && <PublicationNotice owner={user.id} current={id} onSent={sent} />}
+    {receipt && <div className="reader-success reader-publication">
+      <div className="reader-row">
+        <span role="status">{receipt}</span>
+        <button type="button" className="reader-quiet" aria-label="关闭发布提示" onClick={() => setReceipt('')}>关闭</button>
+      </div>
+      {invite && <Suspense><DiscussionShare id={id} title={invite} primary /></Suspense>}
+    </div>}
     {error && <div role="alert" className="reader-card reader-alert">
       <p>{error}</p>
       <button type="button" className="reader-quiet" onClick={() => void load()}>重新加载</button>
       <GraphLink id={id}>在工作台打开</GraphLink>
     </div>}
     {!page && loading && <p className="reader-card" role="status">正在读取原文和回应…</p>}
-    {page && message && <div className="discussion-grid">
+    {page && message && article && <div className="discussion-grid">
       <article className="discussion-original reader-card">
         {page.inReplyTo?.message.excerpt && <Link className="reader-parent" state={{ fromDiscussion: true }}
           to={discussionPath(page.inReplyTo.message.id)}>
@@ -101,7 +99,7 @@ function Topic({ id }: { id: string }) {
           <span>{page.inReplyTo.message.excerpt}</span>
         </Link>}
         <Byline message={message} label={page.inReplyTo ? discussionLinks[page.inReplyTo.relation] : message.kind} />
-        <DiscussionText {...discussionText(message.content, message.author.username, message.kind)} />
+        <DiscussionText {...article} />
         {message.hasCorrections && <p className="reader-correction">这里展示第 {message.revision} 版原文，有更正记录。<GraphLink id={id}>查看版本对照</GraphLink></p>}
         {recap && <Link className="reader-recap" to={discussionPath(recap.id)} state={{ fromDiscussion: true }}>
           <span className="reader-row"><strong>发起人小结</strong><time dateTime={recap.createdAt}>{discussionDate(recap.createdAt)}</time></span>
@@ -110,14 +108,15 @@ function Topic({ id }: { id: string }) {
         </Link>}
         <DiscussionFollow key={message.revision} target={message} terms={page.terms} state={page.followState}
           reduction={page.feedReduction} refresh={() => void load()}>
-          <Share id={id} />
+          {page.publiclyReadable === false ? <span>这条发言暂不对访客开放</span>
+            : <Suspense><DiscussionShare id={id} title={receipt ? undefined : invite} /></Suspense>}
           <GraphLink id={id}>打开关系图</GraphLink>
         </DiscussionFollow>
       </article>
       <aside className="discussion-aside"><ParticipationPanel page={page} /></aside>
       <div className="reader-card discussion-body-area">
         <DiscussionComposer key={message.revision} target={message} terms={page.terms} stance={page.stance}
-          hasNotice={!!notice} onSent={sent} onStart={() => setNotice('')}
+          hasNotice={!!notice || !!receipt} onSent={sent} onStart={() => { setReceipt(''); setNotice(''); }}
           onOriginalChanged={() => { setNotice('原文已更新。请核对新版原文和草稿后重新预览。'); void load(); }} />
         {notice && <p role="status" className="reader-success">{notice}</p>}
         <section aria-label="回应" aria-busy={loading}>
@@ -149,7 +148,9 @@ export default function DiscussionPage() {
   const { state } = useLocation();
   const id = params.get('msg')?.trim();
   function created(messageId: string, receipt: string) {
-    navigate(discussionPath(messageId), { replace: true, state: { fromFeed: !!state?.fromFeed, publishedBy: user?.id, published: receipt } });
+    navigate(discussionPath(messageId), { replace: true, state: {
+      fromFeed: !!state?.fromFeed, publishedBy: user?.id, published: receipt, visit: performance.timeOrigin,
+    } });
   }
   return <section className="reader discussion-page" aria-label="讨论详情">
     <nav aria-label="讨论导航" className="reader-row reader-navigation">

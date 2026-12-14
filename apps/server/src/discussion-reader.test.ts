@@ -176,6 +176,22 @@ async function meeting() {
   return { app, store, member, read };
 }
 
+it('distinguishes a public invitation from an author-only reading of a restricted discussion', async () => {
+  const { app, member, store, read } = await meeting();
+  const alice = await member('alice'), bob = await member('bob');
+  const id = await alice.say('下次会议在哪开？\n可以考虑图书馆。');
+  const own = async () => (await alice.agent.get('/api/ui/discussion').query({ id })
+    .expect('Cache-Control', /no-store/).expect(200)).body;
+  expect(await own()).toMatchObject({ publiclyReadable: true });
+  expect(await read(id)).not.toHaveProperty('publiclyReadable');
+  expect((await bob.agent.get('/api/ui/discussion').query({ id }).expect(200)).body).not.toHaveProperty('publiclyReadable');
+  await store.transaction(async () => {
+    await store.db.prepare("UPDATE moderation_cases SET status='rejected' WHERE \"messageId\"=$1").run(id);
+  });
+  await request(app).get('/api/ui/discussion').query({ id }).expect(404);
+  expect(await own()).toMatchObject({ message: { id }, publiclyReadable: false });
+});
+
 it('checks the viewer’s current follow decision before charging, even for concurrent confirmations and retries', async () => {
   const { member, store, read } = await meeting();
   const alice = await member('alice'), bob = await member('bob');

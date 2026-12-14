@@ -16,6 +16,6 @@ export default function NotificationBell({userId,periodic=false}:{userId:string;
       {summary.unseenCount>0&&<span className="notification-count">{summary.unseenCount>99?'99+':summary.unseenCount}</span>}
       {error&&<span aria-hidden="true">!</span>}
     </button>
-    {open&&<Suspense fallback={<span role="status">正在打开通知…</span>}><NotificationPanel key={userId} revision={revision} onClose={()=>setOpen(false)}/></Suspense>}
+    {open&&<Suspense fallback={<span role="status">正在打开通知…</span>}><NotificationPanel key={userId} owner={userId} revision={revision} onClose={()=>setOpen(false)}/></Suspense>}
   </>;
 }

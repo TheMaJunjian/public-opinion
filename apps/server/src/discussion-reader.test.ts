@@ -227,6 +227,87 @@ it('checks the viewer’s current follow decision before charging, even for conc
   expect((await feed()).items).toEqual([]);
 });
 
+it('resolves a reply notification to its actual visible text while leaving its recorded relation and seen state intact', async () => {
+  const { member, store } = await meeting();
+  const alice = await member('alice'), bob = await member('bob');
+  const id = await alice.say('周末能否开门？');
+  const answer = await bob.say('我能在周六上午值班。');
+  const edge = await bob.link(id, answer);
+  const notices = async () => (await alice.agent.get('/api/ui/notifications?category=direct').expect(200)).body.items;
+  const before = await store.db.prepare('SELECT * FROM notifications WHERE "userId"=$1').all(alice.user.id);
+  const item = (await notices()).find((row: { sourceId: string }) => row.sourceId === edge);
+  expect(item).toMatchObject({ targetId: id, seenAt: null, excerpt: '我能在周六上午值班。',
+    excerptReference: { messageId: answer, revision: 1 }, discussionReply: { id: answer, revision: 1, targetRevision: 1 } });
+  const article = await alice.agent.get('/api/ui/discussion').query({ id: answer }).expect(200);
+  expect(article.body.inReplyTo).toMatchObject({ relationId: edge, relationRevision: 1, message: { id, revision: 1 } });
+  expect(await store.db.prepare('SELECT * FROM notifications WHERE "userId"=$1').all(alice.user.id)).toEqual(before);
+  await alice.hide(answer);
+  expect(JSON.stringify(await notices())).not.toMatch(/我能在周六|discussionReply/);
+  await store.transaction(async () => {
+    await store.db.prepare('DELETE FROM feed_hidden WHERE "messageId"=$1').run(answer);
+    await store.db.prepare("UPDATE moderation_cases SET status='rejected' WHERE \"messageId\"=$1").run(answer);
+  });
+  expect(JSON.stringify(await notices())).not.toMatch(/我能在周六|discussionReply/);
+});
+
+it('keeps an unauthored link or a restricted parent out of reader shortcuts', async () => {
+  const { member, store } = await meeting();
+  const alice = await member('alice'), bob = await member('bob'), chris = await member('chris');
+  const question = await alice.say('哪天开门？');
+  const answer = await bob.say('周六开门');
+  const borrowed = await chris.say('周日闭馆');
+  const valid = await bob.link(question, answer);
+  const unrelated = await bob.link(question, borrowed);
+  const list = async () => (await alice.agent.get('/api/ui/notifications?category=direct').expect(200)).body.items as
+    { sourceId: string; discussionReply?: unknown }[];
+  const first = await list();
+  expect(first.find(row => row.sourceId === valid)?.discussionReply).toMatchObject({ id: answer });
+  expect(first.find(row => row.sourceId === unrelated)).toBeDefined();
+  expect(first.find(row => row.sourceId === unrelated)).not.toHaveProperty('discussionReply');
+  await alice.hide(question);
+  expect((await list()).some(row => row.discussionReply)).toBe(false);
+  await store.transaction(async () => {
+    await store.db.prepare('DELETE FROM feed_hidden WHERE "messageId"=$1').run(question);
+    await store.db.prepare("UPDATE moderation_cases SET status='rejected' WHERE \"messageId\"=$1").run(question);
+  });
+  expect((await list()).some(row => row.discussionReply)).toBe(false);
+});
+
+it('can reply to a message with an emoji straddling the notification excerpt limit', async () => {
+  const { member } = await meeting();
+  const alice = await member('alice'), bob = await member('bob');
+  const id = await alice.say('甲'.repeat(179) + '📖书单');
+  const response = await bob.say('乙'.repeat(179) + '📖补充书单');
+  await bob.link(id, response);
+  const { items } = (await alice.agent.get('/api/ui/notifications?category=direct').expect(200)).body;
+  expect(items).toMatchObject([{ targetExcerpt: '甲'.repeat(179), excerpt: '乙'.repeat(179), discussionReply: { id: response } }]);
+});
+
+it('never routes a fragment, superseded relationship or different parent through a reply shortcut', async () => {
+  const { member, store } = await meeting();
+  const alice = await member('alice'), bob = await member('bob');
+  const first = await alice.say('第一组的时间安排');
+  const other = await alice.say('第二组的时间安排');
+  const text = await bob.say('建议换到周三');
+  await bob.link(first, text);
+  const second = await bob.link(other, text);
+  const partial = await bob.send('/relations', { relationType: 'REPLY', sourceMessageId: text,
+    targetRefs: [{ kind: 'text-fragment', messageId: first, text: '时间安排' }], recommendation: 1 });
+  const records = async () => (await alice.agent.get('/api/ui/notifications').expect(200)).body.items as
+    { id: number; sourceId: string; discussionReply?: unknown }[];
+  const items = await records();
+  expect(items.filter(row => row.discussionReply)).toHaveLength(1);
+  for (const sourceId of [partial, second]) {
+    const item = items.find(row => row.sourceId === sourceId);
+    expect(item).toBeDefined();
+    expect(item).not.toHaveProperty('discussionReply');
+  }
+  await store.transaction(async () => {
+    await store.db.prepare(`UPDATE notifications SET body=jsonb_set(body,'{sourceRevision}','2') WHERE "userId"=$1`).run(alice.user.id);
+  });
+  expect((await records()).some(row => row.discussionReply)).toBe(false);
+});
+
 it('pages only the signed-in writer’s public texts, with readable context and responses, for free', async () => {
   const { app, member, store } = await meeting();
   const alice = await member('alice'), bob = await member('bob');

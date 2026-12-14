@@ -1,6 +1,7 @@
 import { relations, textOf, RELATION_LABELS, REVIEW_RECORD_RELATIONS, correctionTargetReference, messageCorrectionSummary, type Change, type Message, type NotificationContent, type NotificationItem } from '@gonglun/core';
 import type { Store } from './db.js';
 import { primaryRelation } from './ui-projections.js';
+import { boundedExcerpt } from './excerpt.js';
 
 const dataOf=(message:Message):Record<string,unknown>=>Object.assign({},...message.parts.flatMap(part=>part.type==='data'&&part.value&&typeof part.value==='object'&&!Array.isArray(part.value)?[part.value]:[]));
 
@@ -12,7 +13,7 @@ function describeTarget(message:Message,correctionTarget?:Message):Pick<Notifica
     :message.parts.some(part=>part.type==='code')?'代码':message.parts.some(part=>part.type==='web')?'网页':'文本';
   const title=['classify','summary','merge','arrange'].includes(relation??'')&&typeof data.title==='string'?data.title.trim():'';
   const summary=messageCorrectionSummary(message,correctionTarget)||title||textOf(message)||[data.content,data.customLabel,data.label].find(value=>typeof value==='string'&&value.trim())||'';
-  return {targetMessageType,targetExcerpt:String(summary).slice(0,180)};
+  return {targetMessageType,targetExcerpt:boundedExcerpt(String(summary),180)};
 }
 
 const referenceKey=(reference:{messageId:string;revision?:number})=>JSON.stringify([reference.messageId,reference.revision]);
@@ -69,7 +70,7 @@ export async function recordReviewNotifications(store:Store,change:Change){
       if(!financial.length&&await store.db.prepare('SELECT 1 FROM notification_preferences WHERE "userId"=$1 AND "targetId"=$2 AND muted').get(userId,target.id))continue;
       const entries=financial.filter(entry=>entry.userId===userId);
       const body:NotificationContent={actorName:system?'公论审核':names.get(message.authorId)??message.authorId,
-        action:event.action,excerpt:system?'':textOf(message).slice(0,180),...describeTarget(target,corrected?correctionTargets.get(referenceKey(corrected)):undefined),
+        action:event.action,excerpt:system?'':boundedExcerpt(textOf(message),180),...describeTarget(target,corrected?correctionTargets.get(referenceKey(corrected)):undefined),
         sourceRevision:message.revision,excerptReference:{messageId:message.id,revision:message.revision},
         targetExcerptReference:reviewTarget,references:[reviewTarget],reviewTarget,navigationId:target.id,
         ...(typeof data.reviewRound==='number'?{reviewRound:data.reviewRound}:{}),

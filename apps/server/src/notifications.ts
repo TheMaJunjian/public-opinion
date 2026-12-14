@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { DomainError, type Store } from './db.js';
 import {membershipNotifications,type MembershipNotification} from './notification-memberships.js';
 import {recordReviewNotifications,describeReviewNotificationTargets} from './review-notifications.js';
+import { boundedExcerpt } from './excerpt.js';
 
 const safeInteger = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 export const notificationQuerySchema = z.object({
@@ -33,7 +34,7 @@ const directActions: Record<string, string> = {
 const quietRelations = new Set(['follow', 'unfollow', 'block', 'unblock', 'read', 'unread', 'archive', 'unarchive']);
 const highFrequency = new Set(['agree', 'disagree', 'recommend', 'tag']);
 const priority: Record<NotificationCategory, number> = { following: 0, direct: 1, financial: 2, review: 1 };
-const excerpt = (message: Message) => textOf(message).replace(/\s+/g, ' ').slice(0, 180);
+const excerpt = (message: Message) => boundedExcerpt(textOf(message).replace(/\s+/g, ' '), 180);
 function dataOf(message: Message): Record<string, unknown> {
   const data = message.parts.find(part => part.type === 'data');
   return data?.type === 'data' && data.value && typeof data.value === 'object' && !Array.isArray(data.value) ? data.value : {};

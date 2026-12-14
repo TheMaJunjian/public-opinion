@@ -1,5 +1,26 @@
 import type {NotificationItem} from '@gonglun/core';
 
+/** Transient router state, never part of a permalink or shared invitation. */
+export type ReplyNotice = {
+  owner: string; id: number; relation: string; relationRevision: number; target: string;
+  reply: NonNullable<NotificationItem['discussionReply']>; visit: number;
+};
+
+// A visited discussion can stay mounted behind a different history entry.
+// Target the active entry only, preserving its composer and its Back destination.
+type Reveal = (notice?: ReplyNotice) => void;
+const readers = new Map<string, Reveal>();
+export function registerReplyReader(key: string, reveal: Reveal) {
+  readers.set(key, reveal);
+  return () => { if (readers.get(key) === reveal) readers.delete(key); };
+}
+export function revealCurrentReply(key: string, notice?: ReplyNotice) {
+  const reveal = readers.get(key);
+  if (!reveal) return false;
+  reveal(notice);
+  return true;
+}
+
 export const NOTIFICATIONS_CHANGED = 'gonglun:notifications-changed';
 export const NOTIFICATIONS_STORAGE_KEY = 'gonglun:notifications-refresh';
 export function refreshNotifications() {

@@ -13,7 +13,7 @@ import { sendSnapshot } from './snapshot-response.js';
 import { windowSnapshot } from './window-snapshot.js';
 import { discussionSnapshot } from './discussion-snapshot.js';
 import { feedPage, feedQuerySchema, feedRefreshSchema, feedHiddenSchema, feedResponse, hideFeedMessage, latestPage, reducedPage } from './feed.js';
-import { discussionQuery, publicFeedQuery, readDiscussion, withDiscussionParents } from './discussion-reader.js';
+import { discussionQuery, publicFeedQuery, readDiscussion, withDiscussionParents, withNotificationReplies } from './discussion-reader.js';
 import { measureQueries } from './query-timing.js';
 import {bodyVersionSchema} from './reference-schema.js';
 import {validateBodyVersion} from './validation.js';
@@ -86,7 +86,8 @@ export function createUiRouter(store: Store, publish: () => Promise<void>) {
     });
     get('/notifications',async(req,res)=>{
         const session=await requireSession(store,req);
-        res.set('Cache-Control','private, no-store').json(await notificationPage(store,session.user.id,notificationQuerySchema.parse(req.query)));
+        const page=await notificationPage(store,session.user.id,notificationQuerySchema.parse(req.query));
+        res.set('Cache-Control','private, no-store').json(await withNotificationReplies(store,session.user.id,page));
     });
     get('/notifications/summary',async(req,res)=>{
         const session=await requireSession(store,req);

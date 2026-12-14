@@ -25,6 +25,8 @@ export interface NotificationContent {
   lockedDelta?: number;
 }
 export interface NotificationItem extends NotificationContent {
+  /** Read-time destination for an unambiguous, visible whole-message reply. Never stored. */
+  discussionReply?: { id: string; revision: number; targetRevision: number };
   id: number;
   sourceId: string;
   targetId: string;

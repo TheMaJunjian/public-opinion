@@ -15,6 +15,7 @@
 .notification-loading{height:20px;flex:none;padding:0 16px;font-size:11px;line-height:20px;color:var(--text-muted,#64748b)}.notification-list[data-switching=true] button:disabled{opacity:1}
 .notification-item{border:1px solid var(--dialog-border,#ddd);border-radius:6px;margin:0 0 6px;background:var(--surface-card,#fff);overflow:hidden;line-height:1.35}
 .notification-item.is-unseen{border-left:3px solid var(--button-primary-bg,#2768bc)}
+.notification-read-reply { color: var(--fragment-accent); font-weight: 550; font-size: 12px; padding-block: 3px; }
 .notification-panel .notification-open{display:flex;flex-direction:column;gap:3px;width:100%;text-align:left;border:0;border-radius:0;padding:7px 9px 5px;background:transparent;color:inherit;overflow-wrap:anywhere;line-height:1.35}
 .notification-item-title{font-weight:600;font-size:13px}.notification-dot{display:inline-block;vertical-align:middle;width:6px;height:6px;border-radius:50%;background:var(--button-primary-bg,#2768bc);margin-right:7px}
 .notification-excerpt{font-size:13px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.notification-target{font-size:11px;opacity:.75;border-left:2px solid var(--dialog-border,#ddd);padding-left:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
@@ -27,3 +28,11 @@
 .notification-error{font-size:12px;padding:10px 16px;background:var(--surface-card,#fff);border-block:1px solid var(--dialog-border,#ddd)}
 .notification-panel footer{border-top:1px solid var(--dialog-border,#ddd);padding:10px 16px max(12px,env(safe-area-inset-bottom));font-size:11px;opacity:.65}
 @media(max-width:600px){.notification-panel{width:100%;border-left:0}.notification-panel nav button{min-height:40px}.notification-actions button{min-height:32px}.notification-bell>span:not(.notification-count){display:none}}
+@media (max-width: 374px) {
+  .notification-actions:has(> :nth-child(4)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .notification-actions:has(> :nth-child(4)) button { min-height: 36px; font-size: 12px; }
+}

@@ -1,5 +1,5 @@
 import { discussionFilters, referenceKey, type DiscussionBalance, type DiscussionFilter, type DiscussionPage, type DiscussionParent,
-  type DiscussionResponse, type FeedPage, type FeedPreview, type Reference, type Round } from '@gonglun/core';
+  type DiscussionResponse, type FeedPage, type FeedPreview, type NotificationPage, type Reference, type Round } from '@gonglun/core';
 import { z } from 'zod';
 import { DomainError, type Store } from './db.js';
 import { edgeSql, type Edge } from './discussion-links.js';
@@ -7,6 +7,7 @@ import { visiblePreviews } from './feed.js';
 import { feedContent } from './feed-index.js';
 import { inaccessibleReferences } from './moderation-visibility.js';
 import { valueSubjects } from './value-subjects.js';
+import { boundedExcerpt } from './excerpt.js';
 
 const identifier = z.string().min(1).max(200);
 export const publicFeedQuery = z.object({
@@ -18,12 +19,13 @@ const cursorSchema = z.object({ subject: identifier, filter: responseFilter, rev
   sequence: z.number().int().nonnegative().safe(), id: identifier }).strict();
 
 async function parentsFor(store: Store, viewer: string | undefined, ids: string[], published = false) {
-  const result = { parents: new Map<string, DiscussionParent>(), suppressed: new Set<string>(), reduced: new Set<string>() };
+  const result = { parents: new Map<string, DiscussionParent>(), links: new Map<string, Edge & { revision: number }>(),
+    suppressed: new Set<string>(), reduced: new Set<string>() };
   if (!ids.length) return result;
   // Choose the first authored link deterministically. Never infer a parent
   // from the writer's stance on a separate message or from posting times.
   const links = await store.db.prepare(`SELECT DISTINCT ON (source) * FROM (${edgeSql('source')}) links
-    ORDER BY source,sequence,id`).all<Edge>(ids);
+    ORDER BY source,sequence,id`).all<Edge & { revision: number }>(ids);
   if (!links.length) return result;
   const { previews, blocked, hidden, reduced } = await visiblePreviews(store, viewer, links.map(link => link.target), links.map(link => link.id),
     published ? 'published' : 'preview');
@@ -32,9 +34,40 @@ async function parentsFor(store: Store, viewer: string | undefined, ids: string[
     if (hidden.has(link.target)) result.suppressed.add(link.source);
     if (reduced.has(link.target)) result.reduced.add(link.source);
     const message = previews.get(link.target);
-    if (message) result.parents.set(link.source, { message, relation: link.relation });
+    if (message) {
+      result.parents.set(link.source, { message, relation: link.relation });
+      result.links.set(link.source, link);
+    }
   }
   return result;
+}
+
+/** A notification points at the relation, whose text can be empty. Only offer
+ * the reader when it will actually show this edge and both current endpoints.
+ * Do the work for the open inbox page, never on badge refresh or publication. */
+export async function withNotificationReplies(store: Store, viewer: string, page: NotificationPage): Promise<NotificationPage> {
+  const candidates = page.items.filter(item => (item.category === 'direct' || item.category === 'following') &&
+    ['reply', 'reference', 'annotation', 'agree', 'disagree'].includes(item.kind) && !item.roundId && !item.reviewTarget);
+  if (!candidates.length) return page;
+  const edges = await store.db.prepare(edgeSql('relation')).all<Edge & { revision: number }>(candidates.map(item => item.sourceId));
+  if (!edges.length) return page;
+  const byId = new Map(edges.map(edge => [edge.id, edge]));
+  const ids = [...new Set(edges.map(edge => edge.source))];
+  const context = await parentsFor(store, viewer, ids, true);
+  const { previews } = await visiblePreviews(store, viewer, ids, [], 'published');
+  for (const item of candidates) {
+    const edge = byId.get(item.sourceId);
+    if (!edge || edge.revision !== item.sourceRevision || edge.target !== item.targetId ||
+        (edge.relation === 'recap' ? 'reply' : edge.relation) !== item.kind ||
+        context.links.get(edge.source)?.id !== edge.id) continue;
+    const answer = previews.get(edge.source), parent = context.parents.get(edge.source)?.message;
+    if (!answer || answer.author.id !== item.actorId || !parent || parent.id !== item.targetExcerptReference?.messageId ||
+        parent.revision !== item.targetExcerptReference.revision) continue;
+    item.excerpt = boundedExcerpt(answer.excerpt.replace(/\s+/g, ' '), 180);
+    item.excerptReference = { messageId: answer.id, revision: answer.revision };
+    item.discussionReply = { id: answer.id, revision: answer.revision, targetRevision: parent.revision };
+  }
+  return page;
 }
 
 /** One batch over indexed contract keys, without loading voters or full round receipts. */
@@ -172,6 +205,7 @@ export async function readDiscussion(store: Store, viewer: string | undefined, q
   const target = { messageId: id, revision: preview.revision };
   const context = await parentsFor(store, viewer, [id]);
   const inReplyTo = context.parents.get(id);
+  const link = context.links.get(id);
   const feedReduction = reduced.has(id) ? 'self' : reduced.size || context.reduced.has(id) ? 'context' : undefined;
   const window = await replies(store, viewer, id, preview.revision, filter, limit, cursor);
   const canUseWindow = !cursor && (filter === 'all' || filter === 'recap');
@@ -186,7 +220,8 @@ export async function readDiscussion(store: Store, viewer: string | undefined, q
   const own = viewer === preview.author.id;
   const publiclyReadable = own && (!moderation?.enabled ||
     !(await inaccessibleReferences(store, [{ id, revision: preview.revision }])).size);
-  return { message: { ...preview, content: readable.content }, ...(inReplyTo && { inReplyTo }),
+  return { message: { ...preview, content: readable.content },
+    ...(inReplyTo && link && { inReplyTo: { ...inReplyTo, relationId: link.id, relationRevision: link.revision } }),
     ...(own && { publiclyReadable }),
     terms: { version, protocolFee, settlementDelayMs, ...(moderation && {
       moderation: { enabled: moderation.enabled, fee: moderation.fee, deposit: moderation.deposit },

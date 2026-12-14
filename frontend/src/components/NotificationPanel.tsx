@@ -3,15 +3,16 @@ import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type {NotificationFilter,NotificationItem,NotificationPage} from '@gonglun/core';
 import { getNotifications, markNotificationsSeen, muteNotifications, deleteNotifications } from '../api/client';
-import { groupNotifications, notificationPath, notificationTypeLabel, refreshNotifications } from '../data/notifications';
+import { groupNotifications, notificationPath, notificationTypeLabel, refreshNotifications, revealCurrentReply, type ReplyNotice } from '../data/notifications';
 import { Z_INDEX } from '../constants/zIndex';
 import MessageReferenceControl from './MessageReferenceControl';
+import { discussionPath } from '../utils/discussionRoutes';
 
 const categories: Array<[NotificationFilter,string]> = [['all','全部'],['direct','与我相关'],['following','关注动态'],['review','审核'],['financial','资金与委托']];
 const timestamp = (value:string) => new Date(value).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const delta = (value:number) => `${value>0?'+':''}${value}`;
 
-export default function NotificationPanel({revision,onClose}:{revision:number;onClose:()=>void}) {
+export default function NotificationPanel({revision,onClose,owner}:{revision:number;onClose:()=>void;owner?:string}) {
   const navigate = useNavigate(), location = useLocation();
   const [category,setCategory] = useState<NotificationFilter>('all');
   const [unread,setUnread] = useState(false);
@@ -77,32 +78,52 @@ export default function NotificationPanel({revision,onClose}:{revision:number;on
     finally{if(alive.current)setBusy(false);}
   },[]);
   const open = (item:NotificationItem) => { if(!currentPage)return;navigate(notificationPath(item,location.pathname,location.search));onClose(); };
+  const reader = location.pathname === '/' || location.pathname === '/discussion';
+  function read(item: NotificationItem) {
+    if (!currentPage || !owner || !item.discussionReply) return;
+    const readerNotice: ReplyNotice | undefined = item.seenAt ? undefined : {
+      owner, id: item.id, relation: item.sourceId, relationRevision: item.sourceRevision,
+      target: item.targetId, reply: item.discussionReply, visit: performance.timeOrigin,
+    };
+    const same = location.pathname === '/discussion' && new URLSearchParams(location.search).get('msg') === item.discussionReply.id;
+    if (!same || !revealCurrentReply(location.key, readerNotice)) {
+      const origin = same ? location.state : { fromFeed: location.pathname === '/', fromDiscussion: location.pathname === '/discussion' };
+      navigate(discussionPath(item.discussionReply.id), { replace: same, state: { ...origin, readerNotice } });
+    }
+    onClose();
+  }
   const renderCategory=(key:NotificationFilter,label:string)=>{
     const unseen=key==='all'?0:page?.unseenByCategory?.[key]??0;
     return <button key={key} type="button" aria-label={label} aria-pressed={category===key} onClick={()=>setCategory(key)}>{label}
       {!!unseen&&<span> · {unseen} 未查看</span>}
     </button>;
   };
-  const renderItem = (item:NotificationItem) => <article key={item.id} className={`notification-item${item.seenAt?'':' is-unseen'}`} data-notification-id={item.id}>
-    <button type="button" className="notification-open" disabled={!currentPage} onClick={()=>open(item)}>
-      <span className="notification-item-title">{!item.seenAt&&<span className="notification-dot" aria-label="未查看"/>}{item.actorName} · {item.action}</span>
-      {(item.category!=='review'||item.excerpt)&&<span className="notification-excerpt" title={item.excerpt}>{item.excerpt||'查看消息详情'}</span>}
-      {item.category!=='review'&&item.targetExcerpt&&item.targetExcerpt!==item.excerpt&&<span className="notification-target" title={item.targetExcerpt}>关联：{item.targetExcerpt}</span>}
-      {item.availableDelta!==undefined&&<span className="notification-money">可用 {delta(item.availableDelta)} 点{item.lockedDelta?` · 锁定 ${delta(item.lockedDelta)} 点`:''}</span>}
-    </button>
-    {item.category==='review'&&<div className="notification-reference">
-      <MessageReferenceControl messageId={item.reviewTarget?.messageId??item.targetId} type={item.targetMessageType??'消息'}
-        summary={item.targetExcerpt} initialView="summary" wholeMessage={false} disabled={!currentPage} onNavigate={()=>open(item)}/>
-    </div>}
-    <div className="notification-item-footer">
-    <span className="notification-meta" title={item.reasons.join('；')}>{timestamp(item.createdAt)} · {item.reasons.join('；')}</span>
-    <div className="notification-actions">
-      {!item.seenAt&&<button disabled={busy||!currentPage} onClick={()=>void mutate(()=>markNotificationsSeen({through:page!.through,ids:[item.id]}))}>标为已查看</button>}
-      {item.category!=='financial'&&item.kind!=='review-financial'&&<button disabled={busy||!currentPage} onClick={()=>void mutate(()=>muteNotifications(item.targetId,!item.muted))}>{item.muted?'恢复此讨论通知':'静音此讨论'}</button>}
-      <button disabled={busy||!currentPage} title="只删除这条通知，保留原消息" onClick={()=>void mutate(()=>deleteNotifications({through:page!.through,ids:[item.id]}))}>删除通知</button>
-    </div>
-    </div>
-  </article>;
+  const renderItem = (item:NotificationItem) => {
+    const reply = reader && owner && item.discussionReply && item.excerpt &&
+      (item.category === 'direct' || item.category === 'following') && !item.reviewTarget && !item.roundId;
+    return <article key={item.id} className={`notification-item${item.seenAt?'':' is-unseen'}`} data-notification-id={item.id}>
+      <button type="button" className="notification-open" disabled={!currentPage} onClick={()=>reply ? read(item) : open(item)}>
+        <span className="notification-item-title">{!item.seenAt&&<span className="notification-dot" aria-label="未查看"/>}{item.actorName} · {item.action}</span>
+        {(item.category!=='review'||item.excerpt)&&<span className="notification-excerpt" title={item.excerpt}>{item.excerpt||'查看消息详情'}</span>}
+        {item.category!=='review'&&item.targetExcerpt&&item.targetExcerpt!==item.excerpt&&<span className="notification-target" title={item.targetExcerpt}>关联：{item.targetExcerpt}</span>}
+        {item.availableDelta!==undefined&&<span className="notification-money">可用 {delta(item.availableDelta)} 点{item.lockedDelta?` · 锁定 ${delta(item.lockedDelta)} 点`:''}</span>}
+        {reply && <span className="notification-read-reply">阅读回应 <span aria-hidden="true">→</span></span>}
+      </button>
+      {item.category==='review'&&<div className="notification-reference">
+        <MessageReferenceControl messageId={item.reviewTarget?.messageId??item.targetId} type={item.targetMessageType??'消息'}
+          summary={item.targetExcerpt} initialView="summary" wholeMessage={false} disabled={!currentPage} onNavigate={()=>open(item)}/>
+      </div>}
+      <div className="notification-item-footer">
+        <span className="notification-meta" title={item.reasons.join('；')}>{timestamp(item.createdAt)} · {item.reasons.join('；')}</span>
+        <div className="notification-actions">
+          {reply && <button type="button" disabled={!currentPage} onClick={() => open(item)}>工作台定位</button>}
+          {!item.seenAt&&<button disabled={busy||!currentPage} onClick={()=>void mutate(()=>markNotificationsSeen({through:page!.through,ids:[item.id]}))}>标为已查看</button>}
+          {item.category!=='financial'&&item.kind!=='review-financial'&&<button disabled={busy||!currentPage} onClick={()=>void mutate(()=>muteNotifications(item.targetId,!item.muted))}>{item.muted?'恢复此讨论通知':'静音此讨论'}</button>}
+          <button disabled={busy||!currentPage} title="只删除这条通知，保留原消息" onClick={()=>void mutate(()=>deleteNotifications({through:page!.through,ids:[item.id]}))}>删除通知</button>
+        </div>
+      </div>
+    </article>;
+  };
   return createPortal(<div className="notification-backdrop" style={{zIndex:Z_INDEX.modal}} onClick={event=>{if(event.target===event.currentTarget)onClose();}}>
     <section ref={panel} className="notification-panel" role="dialog" aria-modal="true" aria-labelledby="notification-title">
       <header><div><h2 id="notification-title">消息通知</h2><p>{page?`${page.unseenCount} 条未查看`:'正在同步通知'}</p></div>

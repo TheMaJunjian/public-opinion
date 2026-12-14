@@ -6,15 +6,16 @@ export interface Edge { id: string; sequence: number; source: string; target: st
 // refs indexes both ends. Only a source author's explicit, unambiguous link
 // between current whole messages may turn a standalone feed card into a reply.
 // Partial quotes, historical versions and review threads stay in the workbench.
-export function edgeSql(direction: 'source' | 'target') {
+export function edgeSql(direction: 'source' | 'target' | 'relation') {
   return `WITH links AS MATERIALIZED (
     SELECT r."targetId" AS anchor,m.id,m."authorId",m.sequence,m.body,${primaryRelationSql('m')} AS action
     FROM refs r JOIN messages m ON m.id=r."sourceId"
-    WHERE r."targetId"=ANY($1::text[]) AND m."authorId"<>'system'
+    WHERE r."${direction === 'relation' ? 'sourceId' : 'targetId'}"=ANY($1::text[]) AND m."authorId"<>'system'
       AND EXISTS(SELECT 1 FROM refs other WHERE other."sourceId"=m.id AND other."targetId"<>r."targetId")
       AND NOT ${isReviewDiscussionSql('m')}
   )
   SELECT l.id,l.sequence,s.id AS source,t.id AS target,
+    ${direction !== 'target' ? `(l.body::jsonb->>'revision')::integer AS revision,` : ''}
     CASE WHEN l.action->>'relation'='reply' AND s."authorId"=t."authorId" AND EXISTS (
       SELECT 1 FROM jsonb_array_elements(l.body::jsonb->'parts') p
       WHERE p->>'type'='data' AND p #>> '{value,discussionNote}'='recap'

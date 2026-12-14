@@ -1,7 +1,8 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { discussionFilters, type DiscussionFilter, type DiscussionResponse, type FeedPreview } from '@gonglun/core';
 import { useAuth } from '../context/AuthContext';
+import { registerReplyReader, type ReplyNotice } from '../data/notifications';
 import { discussionDate, discussionLinks, discussionPath, graphPath } from '../utils/discussionRoutes';
 import DiscussionComposer from './discussion/DiscussionComposer';
 import DiscussionText, { discussionText, jumpTo, useReadingLength } from './discussion/DiscussionText';
@@ -14,6 +15,7 @@ import '../theme/reader.css';
 
 const ExampleDiscussion = lazy(() => import('./discussion/ExampleDiscussion'));
 const DiscussionShare = lazy(() => import('./discussion/DiscussionShare'));
+const NotificationArrival = lazy(() => import('./discussion/NotificationArrival'));
 
 function GraphLink({ id, children }: { id: string; children: string }) {
   const { user } = useAuth();
@@ -46,7 +48,7 @@ const filterLabels: Record<DiscussionFilter, string> = {
 
 function Topic({ id }: { id: string }) {
   const { page, loading, error, load, filter, switching } = useDiscussion(id);
-  const { state } = useLocation();
+  const { state, key } = useLocation();
   const { user } = useAuth();
   // History state survives a reload. An old receipt is not a new payment.
   const [receipt, setReceipt] = useState(user && state?.visit === performance.timeOrigin && state.publishedBy === user.id &&
@@ -62,6 +64,12 @@ function Topic({ id }: { id: string }) {
   const message = page?.message;
   const article = message && discussionText(message.content, message.author.username, message.kind);
   const original = useRef<HTMLElement>(null);
+  const [arrival, setArrival] = useState<{ notice?: ReplyNotice; attempt: number }>({ notice: state?.readerNotice, attempt: 0 });
+  useLayoutEffect(() => registerReplyReader(key, notice => {
+    setArrival(last => ({ notice, attempt: last.attempt + 1 }));
+    void load();
+    requestAnimationFrame(() => { if (original.current?.isConnected) jumpTo(original.current); });
+  }), [key, load]);
   const replies = useRef<HTMLElement>(null);
   const { paragraph, long } = useReadingLength(article?.body);
   const invite = !loading && !error && page?.publiclyReadable && user?.id === message?.author.id ? article?.title : undefined;
@@ -81,6 +89,8 @@ function Topic({ id }: { id: string }) {
   }
   return <>
     {user && <PublicationNotice owner={user.id} current={id} onSent={sent} />}
+    {user && arrival.notice && <Suspense><NotificationArrival key={arrival.attempt} owner={user.id} notice={arrival.notice}
+      page={loading || error ? undefined : page} original={original} /></Suspense>}
     {receipt && <div className="reader-success reader-publication">
       <div className="reader-row">
         <span role="status">{receipt}</span>

@@ -83,7 +83,7 @@ export interface DiscussionPage {
   followState?: DiscussionFollowState;
   /** Personal discovery preference. No other item's ID is disclosed here. */
   feedReduction?: 'self' | 'context';
-  inReplyTo?: DiscussionParent;
+  inReplyTo?: DiscussionParent & { relationId?: string; relationRevision?: number };
   /** Newest visible, author-written recap, independent of the active response window. */
   latestRecap?: DiscussionResponse;
   responses: DiscussionResponse[];

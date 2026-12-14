@@ -1,5 +1,6 @@
 import { discussionParts, hasModeratedContent, hasReviewContext, messageDisplayDependency, relationLabelPart, relations, textOf, type Message } from '@gonglun/core';
 import type { Store } from './db.js';
+import { boundedExcerpt } from './excerpt.js';
 
 const labels: Record<string, string> = { classify: '分类', summary: '总结', proposal: '提案', 'rule-change': '提案', operations: '公告', delegate: '委托', release: '代码' };
 
@@ -22,8 +23,8 @@ export function feedContent(message: Message) {
   const kind = primary ? labels[primary.relation] ?? '讨论' : message.parts.some(part => part.type === 'web') ? '网页'
     : message.parts.some(part => part.type === 'code') ? '代码' : '讨论';
   const parts = discussionParts(content, kind);
-  const excerpt = [parts.title, parts.body].map(part => part?.trim().replace(/\s+/g, ' ')).filter(Boolean)
-    .join('\n').slice(0, 420).replace(/[\uD800-\uDBFF]$/, '');
+  const summary = [parts.title, parts.body].map(part => part?.trim().replace(/\s+/g, ' ')).filter(Boolean).join('\n');
+  const excerpt = boundedExcerpt(summary, 420);
   if (!excerpt) return null;
   return { content, entry: { id: message.id, authorId: message.authorId, revision: message.revision, sequence: message.sequence,
     createdAt: message.createdAt, updatedAt: message.updatedAt, excerpt, kind,

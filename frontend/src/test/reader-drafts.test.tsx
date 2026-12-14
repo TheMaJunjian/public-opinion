@@ -289,6 +289,29 @@ it('reads another discussion while earning, then resumes the exact draft at the 
   expect(api.createMessage).toHaveBeenCalledWith('root', expect.objectContaining({ content: '先看大家的理由', expectedRuleVersion: 2 }));
 });
 
+it('keeps one editor per writer and drops a paid preview when the active account changes', async () => {
+  const diagnostics = vi.spyOn(console, 'error');
+  const editor = () => <MemoryRouter initialEntries={['/discussion?new=1']}><DiscussionPage /></MemoryRouter>;
+  const { rerender } = render(editor());
+  await screen.findByText('发布需 18 点');
+  enter('林然的周末提议');
+  click('预览讨论');
+  expect(button('确认发布 · 18 点')).toBeEnabled();
+
+  auth.user = { id: 'other', username: '陈果' };
+  rerender(editor());
+  expect(field()).toHaveValue('');
+  expect(screen.queryByText('林然的周末提议')).toBeNull();
+  enter('陈果的草稿');
+  auth.user = actor;
+  rerender(editor());
+  await screen.findByText('发布需 18 点');
+  expect(field()).toHaveValue('林然的周末提议');
+  expect(screen.queryByRole('button', { name: /确认发布/ })).toBeNull();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+  expect(diagnostics.mock.calls.some(args => String(args[0]).includes('same key'))).toBe(false);
+});
+
 it('keeps a reminder scoped to the current account and tab, and lets the user stop it without discarding the draft', async () => {
   balance(0); mount('/discussion?new=1');
   await screen.findByText('发布需 18 点');

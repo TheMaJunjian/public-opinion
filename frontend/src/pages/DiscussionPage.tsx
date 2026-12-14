@@ -182,7 +182,7 @@ export default function DiscussionPage() {
       {id && <Link to="/discussion?new=1" state={{ fromDiscussion: true }}>＋ 发起讨论</Link>}
     </nav>
     {user && !loading && !id && <PublicationNotice key={'receipt:' + user.id} owner={user.id} />}
-    {user && !loading && <DraftReminder key={user.id} owner={user.id} />}
+    {user && !loading && <DraftReminder key={'reminder:' + user.id} owner={user.id} />}
     {loading ? <p role="status">正在确认会话…</p> : id ? <Topic key={JSON.stringify([user?.id, id])} id={id} />
       : params.get('example') === '1' ? <Suspense fallback={<p role="status">正在打开互动示例…</p>}><ExampleDiscussion /></Suspense>
       : params.get('new') === '1' ? <DiscussionComposer key={user?.id ?? 'guest'} onSent={created} />

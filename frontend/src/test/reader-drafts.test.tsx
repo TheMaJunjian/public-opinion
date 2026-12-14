@@ -483,6 +483,42 @@ it('keeps an overlong first line in the preview body and updates the point meter
   expect(api.getCurrentRules).toHaveBeenCalledTimes(1);
 });
 
+it('lets a writer review the end or return to the same caret from a tall preview without authorizing payment', async () => {
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(1600);
+  mount('/discussion?new=1');
+  await screen.findByText('发布需 18 点');
+  const draft = '怎么运营图书角？\n' + '先招募志愿者。\n'.repeat(40);
+  enter(draft);
+  (field() as HTMLTextAreaElement).setSelectionRange(4, 6);
+  fireEvent.blur(field());
+  click('预览讨论');
+  click('跳到文末');
+  expect(screen.getByRole('group', { name: '预览操作' })).toHaveFocus();
+  expect(button('确认发布 · 18 点')).not.toHaveFocus();
+  click('返回修改');
+  expect(field()).toHaveFocus();
+  expect(field()).toHaveValue(draft);
+  expect((field() as HTMLTextAreaElement).selectionStart).toBe(4);
+  expect((field() as HTMLTextAreaElement).selectionEnd).toBe(6);
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it('jumps between a long original and its responses without navigating or refetching, with no controls for a short read', async () => {
+  const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(1200);
+  api.getDiscussion.mockResolvedValue({ ...page('one'), message: { ...item('one'), content: '标题\n一篇文章' } });
+  mount();
+  await screen.findByRole('heading', { name: '标题' });
+  click('跳到回应');
+  expect(screen.getByRole('region', { name: '回应' })).toHaveFocus();
+  click('回到原文');
+  expect(screen.getByRole('article')).toHaveFocus();
+  height.mockReturnValue(100);
+  fireEvent(window, new Event('resize'));
+  expect(screen.queryByRole('button', { name: '跳到回应' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '回到原文' })).toBeNull();
+  expect(api.getDiscussion).toHaveBeenCalledTimes(1);
+});
+
 it('does not promise a waiting time without a verified starting balance', async () => {
   auth.user = null;
   api.getCurrentRules.mockResolvedValue({ version: 3, parameters: { ...DEFAULT_RULES, initialGrant: undefined } });
@@ -685,6 +721,24 @@ it('shows the actual publication outcome even if the new permalink fails to load
   click('重新加载');
   await screen.findByRole('heading', { name: '原文 response' });
   expect(screen.queryByRole('button', { name: '复制邀请' })).toBeNull();
+  expect(api.withDiscussionBatch).toHaveBeenCalledTimes(1);
+});
+
+it('keeps a new draft locked if Back reopens its editor before a confirmed request finishes', async () => {
+  let finish!: (id: string) => void;
+  api.withDiscussionBatch.mockReturnValueOnce(new Promise<string>(resolve => { finish = resolve; }));
+  mount('/discussion?new=1');
+  await screen.findByText('发布需 18 点');
+  enter('正在发送的提议');
+  click('预览讨论'); click('确认发布 · 18 点');
+  await goHome();
+  click('后退');
+  await screen.findByText('发布需 18 点');
+  expect(field()).toHaveValue('正在发送的提议');
+  expect(field()).toBeDisabled();
+  expect(screen.getByRole('button', { name: '正在发布…' })).toBeDisabled();
+  await act(async () => finish('new-topic'));
+  expect(await screen.findByText(/讨论已发布.*18 点/)).toBeVisible();
   expect(api.withDiscussionBatch).toHaveBeenCalledTimes(1);
 });
 

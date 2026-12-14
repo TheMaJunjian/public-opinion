@@ -26,8 +26,6 @@
 .start-panel .reader-guest-entry { margin-top: 4px; }
 .start-panel .reader-guest-entry > div { column-gap: 12px; }
 .start-editor { min-width: 0; }
-.start-editor .discussion-original { scroll-margin-top: 16px; }
-.start-editor .discussion-original:focus-visible { outline: 2px solid var(--fragment-accent); outline-offset: 6px; }
 .start-editor .reader-form { margin: 0; }
 .start-caption { gap: 2px; font-size: 14px; }
 .start-caption > button { display: none; }

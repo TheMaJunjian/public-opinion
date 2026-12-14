@@ -1,10 +1,10 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { discussionFilters, type DiscussionFilter, type DiscussionResponse, type FeedPreview } from '@gonglun/core';
 import { useAuth } from '../context/AuthContext';
 import { discussionDate, discussionLinks, discussionPath, graphPath } from '../utils/discussionRoutes';
 import DiscussionComposer from './discussion/DiscussionComposer';
-import DiscussionText, { discussionText } from './discussion/DiscussionText';
+import DiscussionText, { discussionText, jumpTo, useReadingLength } from './discussion/DiscussionText';
 import DiscussionFollow from './discussion/DiscussionFollow';
 import DraftReminder from './discussion/DraftReminder';
 import PublicationNotice from './discussion/PublicationNotice';
@@ -61,6 +61,9 @@ function Topic({ id }: { id: string }) {
   }
   const message = page?.message;
   const article = message && discussionText(message.content, message.author.username, message.kind);
+  const original = useRef<HTMLElement>(null);
+  const replies = useRef<HTMLElement>(null);
+  const { paragraph, long } = useReadingLength(article?.body);
   const invite = !loading && !error && page?.publiclyReadable && user?.id === message?.author.id ? article?.title : undefined;
   const responses = page?.responses ?? [];
   const recap = page?.latestRecap;
@@ -95,14 +98,18 @@ function Topic({ id }: { id: string }) {
     </div>}
     {!page && loading && <p className="reader-card" role="status">正在读取原文和回应…</p>}
     {page && message && article && <div className="discussion-grid">
-      <article className="discussion-original reader-card">
+      <article className="discussion-original reader-card" ref={original} tabIndex={-1}>
         {page.inReplyTo?.message.excerpt && <Link className="reader-parent" state={{ fromDiscussion: true }}
           to={discussionPath(page.inReplyTo.message.id)}>
           <strong>查看上文 · {page.inReplyTo.message.author.username}</strong>
           <span>{page.inReplyTo.message.excerpt}</span>
         </Link>}
         <Byline message={message} label={page.inReplyTo ? discussionLinks[page.inReplyTo.relation] : message.kind} />
-        <DiscussionText {...article} />
+        <DiscussionText {...article} paragraph={paragraph}>
+          {long && <button type="button" className="reader-quiet reader-jump" onClick={() => jumpTo(replies.current)}>
+            跳到回应 <span aria-hidden="true">↓</span>
+          </button>}
+        </DiscussionText>
         {message.hasCorrections && <p className="reader-correction">这里展示第 {message.revision} 版原文，有更正记录。<GraphLink id={id}>查看版本对照</GraphLink></p>}
         {recap && <Link className="reader-recap" to={discussionPath(recap.id)} state={{ fromDiscussion: true }}>
           <span className="reader-row"><strong>发起人小结</strong><time dateTime={recap.createdAt}>{discussionDate(recap.createdAt)}</time></span>
@@ -122,8 +129,11 @@ function Topic({ id }: { id: string }) {
           hasNotice={!!notice || !!receipt} onSent={sent} onStart={() => { setReceipt(''); setNotice(''); }}
           onOriginalChanged={() => { setNotice('原文已更新。请核对新版原文和草稿后重新预览。'); void load(); }} />
         {notice && <p role="status" className="reader-success">{notice}</p>}
-        <section aria-label="回应" aria-busy={loading}>
+        <section aria-label="回应" aria-busy={loading} ref={replies} tabIndex={-1}>
           <div className="reader-row discussion-replies-heading"><h2>回应{visible.length > 0 && <span> {visible.length}{page.nextCursor && '+'}</span>}</h2>
+            {long && <button type="button" className="reader-quiet reader-jump" onClick={() => jumpTo(original.current)}>
+              回到原文 <span aria-hidden="true">↑</span>
+            </button>}
             <button type="button" className="reader-quiet" disabled={loading} onClick={() => void load()}>{loading ? '更新中…' : '刷新讨论'}</button>
           </div>
           {hasFilters && <div className="reader-filters" role="group" aria-label="筛选本版原文的全部回应">

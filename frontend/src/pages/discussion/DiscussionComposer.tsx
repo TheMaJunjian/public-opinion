@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { participationCost, type DiscussionBalance, type DiscussionTerms, type FeedPreview, type Participation } from '@gonglun/core';
 import { useAuth } from '../../context/AuthContext';
 import ReaderPrice from './ReaderPrice';
-import DraftChoice from './DraftChoice';
 import GuestEntry from './GuestEntry';
 import { useParticipationQuote } from './useParticipationQuote';
 import { discussionSignInPath } from '../../utils/discussionRoutes';
@@ -13,6 +12,7 @@ import { useResumePanel } from './useResumePanel';
 import { draftKey, readDraft, reportLateResult, restoreDraft, startReminder, stopReminder, storeDraft, useDraftReminder, useDraftSubmission, useLateResult } from './draftStorage';
 
 const StartPanel = lazy(() => import('./StartPanel'));
+const DraftChoice = lazy(() => import('./DraftChoice'));
 const initial = (action: Participation): Draft => ({ action, content: '', points: '1' });
 const recapHeadings = ['【已有共识】', '【仍有分歧】', '【下一步】'];
 const recapOutline = recapHeadings.join('\n\n\n') + '\n';
@@ -211,9 +211,13 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
   }
   if (draftChoice && visitorDraft) return <section className={target ? 'discussion-composer' : 'reader-card'} ref={panel} aria-label="核对两份草稿">
     {!target && <h1>发起讨论</h1>}
-    <DraftChoice visitor={visitorDraft} account={draft} choose={value => { setDraft(value); setDraftChoice(false); }} />
+    <Suspense fallback={<p role="status">正在读取两份草稿…</p>}>
+      <DraftChoice visitor={visitorDraft} account={draft} choose={value => { setDraft(value); setDraftChoice(false); }} />
+    </Suspense>
   </section>;
   const label = actionNames[action];
+  const previewLabel = !target ? '预览讨论' : vote ? '预览表态'
+    : action === 'reference' ? '预览依据' : action === 'recap' ? '预览小结' : '预览回复';
   const ruleNotice = previousQuote && rules && previousQuote.version !== rules.version && cost && cost.total !== previousQuote.total &&
     <p className="reader-correction">上次预估为 {previousQuote.total} 点，收费规则已更新。请重新核对费用。</p>;
   const guest = !user && rules && cost && !invalid && !storageError &&
@@ -237,11 +241,12 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
     </> : <>
       <span>{storageError ? '草稿未保存' : content || !target ? '草稿暂存于本标签页' : '预览免费，不会发布'}</span>
       <button className="reader-primary" type="button" disabled={!ready || sending || draftChoice}
-        onClick={() => { setCheckingPrice(false); setPreview(true); }}>{action === 'start' ? '预览讨论' : vote ? '预览表态' : '预览' + (action === 'reference' ? '依据' : action === 'recap' ? '小结' : '回复')}</button>
+        onClick={() => { setCheckingPrice(false); setPreview(true); }}>{sending ? '正在发布…' : previewLabel}</button>
     </>}
   </div>;
   if (!target) return <Suspense fallback={<p className="reader-card" role="status">正在打开草稿…</p>}>
     <StartPanel content={content} author={user?.username} preview={preview} quote={quote}
+      sending={sending} edit={() => setPreview(false)}
       change={value => { setDraft({ ...draft, content: value }); setFailure(''); }}
       guest={guest} wait={wait} ruleNotice={ruleNotice} errors={errors} submit={submit} outlineOnly={outlineOnly} />
   </Suspense>;

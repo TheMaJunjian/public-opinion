@@ -85,6 +85,13 @@
 .discussion-original { padding-bottom: 12px; }
 .discussion-original h1 { margin: 18px 0 12px; text-wrap: balance; }
 .discussion-body { white-space: pre-wrap; font-size: 17px; line-height: 1.94; }
+.reader button.reader-jump { min-height: 44px; color: var(--fragment-accent); }
+.reader :is(.discussion-original, .discussion-body-area > section, .start-editor > [role=group])[tabindex="-1"] {
+  scroll-margin-top: 80px;
+}
+.reader :is(.discussion-original, .discussion-body-area > section, .start-editor > [role=group])[tabindex="-1"]:focus-visible {
+  outline: 2px solid var(--fragment-accent); outline-offset: 4px;
+}
 .reader-original-links { padding-top: 8px; margin-top: 22px; border-top: var(--rule); color: var(--text-secondary); font-size: 13px; }
 .reader-original-links > a, .reader-original-links button.reader-quiet { display: inline-flex; min-height: 44px; align-items: center; }
 .reader .reader-follow { color: var(--fragment-accent); font-weight: 600; min-height: 44px; }

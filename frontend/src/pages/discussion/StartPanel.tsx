@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import DiscussionText, { discussionText } from './DiscussionText';
+import DiscussionText, { discussionText, jumpTo, useReadingLength } from './DiscussionText';
 import ReaderPrice from './ReaderPrice';
 import type { useParticipationQuote } from './useParticipationQuote';
 import './start-panel.css';
@@ -8,6 +8,8 @@ type Props = {
   content: string;
   author?: string;
   change: (value: string) => void;
+  edit: () => void;
+  sending: boolean;
   preview: boolean;
   outlineOnly: boolean;
   quote: ReturnType<typeof useParticipationQuote>;
@@ -31,22 +33,25 @@ function Examples({ id, open }: { id: string; open: boolean }) {
   </section>;
 }
 
-export default function StartPanel({ author, content, preview, change, quote, outlineOnly,
+export default function StartPanel({ author, content, preview, change, edit, sending, quote, outlineOnly,
   ruleNotice, guest, wait, errors, submit }: Props) {
   const { cost, missing, available } = quote;
   const uid = useId();
   const [examples, setExamples] = useState(false);
   const article = useRef<HTMLElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const wasPreview = useRef(false);
   const caret = useRef<[number, number]>();
   const text = discussionText(content, author ?? '你的账号', '讨论');
+  const { paragraph, long } = useReadingLength(preview ? text.body : undefined);
   useLayoutEffect(() => {
     if (preview) {
       article.current?.focus({ preventScroll: true });
-      if (article.current && article.current.getBoundingClientRect().top < 0)
-        article.current.scrollIntoView?.({ block: 'start' });
-    } else if (wasPreview.current && document.activeElement === document.body) {
+      const top = article.current?.getBoundingClientRect().top;
+      if (top != null && (top < 0 || top > window.innerHeight - 120))
+        article.current?.scrollIntoView?.({ block: 'start' });
+    } else if (wasPreview.current && (document.activeElement === document.body || actions.current?.contains(document.activeElement))) {
       field.current?.focus();
       if (caret.current) field.current?.setSelectionRange(...caret.current);
     }
@@ -79,9 +84,16 @@ export default function StartPanel({ author, content, preview, change, quote, ou
     <div className="start-editor">
       {preview ? <article aria-label="讨论预览" className="discussion-original" tabIndex={-1} ref={article}>
         <div className="reader-byline"><strong>{author ?? '你的账号'}</strong><span>讨论</span><span>仅预览</span></div>
-        <DiscussionText {...text} />
+        <DiscussionText {...text} paragraph={paragraph}>
+          {long && <div className="reader-row">
+            <button className="reader-quiet reader-jump" type="button" disabled={sending} onClick={edit}>返回修改</button>
+            <button className="reader-quiet reader-jump" type="button" onClick={() => jumpTo(actions.current)}>
+              跳到文末 <span aria-hidden="true">↓</span>
+            </button>
+          </div>}
+        </DiscussionText>
       </article> : <div className="reader-form">
-        <textarea id={uid} aria-label="正文" value={content} rows={9} maxLength={50000} ref={field}
+        <textarea id={uid} aria-label="正文" value={content} rows={9} maxLength={50000} ref={field} disabled={sending}
           aria-describedby={uid + '-tip'} onChange={event => change(event.target.value)}
           onBlur={event => { caret.current = [event.target.selectionStart, event.target.selectionEnd]; }}
           placeholder={'例如，例会要改成隔周一次吗？\n\n你希望大家回应哪些具体问题？'} />
@@ -92,9 +104,12 @@ export default function StartPanel({ author, content, preview, change, quote, ou
         </div>
         {outlineOnly && <p className="reader-note">请在提纲下写下内容，可以删去用不到的标题。</p>}
       </div>}
-      {errors}
-      {submit}
-      {wait}
+      <div ref={actions} tabIndex={-1} role="group" aria-label={preview ? '预览操作' : '起草操作'}>
+        {preview && long && cost && <p className="reader-note">发布后公开可读。需 {cost.total} 点，其中协议费 {cost.protocol} 点。</p>}
+        {errors}
+        {submit}
+        {wait}
+      </div>
     </div>
   </section>;
 }

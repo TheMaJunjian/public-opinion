@@ -4,6 +4,7 @@ import { discussionFilters, type DiscussionFilter, type DiscussionResponse, type
 import { useAuth } from '../context/AuthContext';
 import { discussionDate, discussionLinks, discussionPath, graphPath } from '../utils/discussionRoutes';
 import DiscussionComposer from './discussion/DiscussionComposer';
+import DiscussionText, { discussionText } from './discussion/DiscussionText';
 import DiscussionFollow from './discussion/DiscussionFollow';
 import DraftReminder from './discussion/DraftReminder';
 import PublicationNotice from './discussion/PublicationNotice';
@@ -70,10 +71,6 @@ function Topic({ id }: { id: string }) {
     void load(false, 'all');
   }
   const message = page?.message;
-  const content = message?.content.trim() ?? '';
-  const first = content.split('\n', 1)[0]!;
-  const hasTitle = first.length <= 85 && message?.kind !== '代码';
-  const body = hasTitle ? content.slice(first.length).trim() : content;
   const responses = page?.responses ?? [];
   const recap = page?.latestRecap;
   // A complete timeline can be filtered instantly. With partial data, only
@@ -104,8 +101,7 @@ function Topic({ id }: { id: string }) {
           <span>{page.inReplyTo.message.excerpt}</span>
         </Link>}
         <Byline message={message} label={page.inReplyTo ? discussionLinks[page.inReplyTo.relation] : message.kind} />
-        <h1>{hasTitle ? first : `${message.author.username} 的${message.kind}`}</h1>
-        {body && <p className="discussion-body">{body}</p>}
+        <DiscussionText {...discussionText(message.content, message.author.username, message.kind)} />
         {message.hasCorrections && <p className="reader-correction">这里展示第 {message.revision} 版原文，有更正记录。<GraphLink id={id}>查看版本对照</GraphLink></p>}
         {recap && <Link className="reader-recap" to={discussionPath(recap.id)} state={{ fromDiscussion: true }}>
           <span className="reader-row"><strong>发起人小结</strong><time dateTime={recap.createdAt}>{discussionDate(recap.createdAt)}</time></span>
@@ -165,10 +161,7 @@ export default function DiscussionPage() {
     {user && !loading && <DraftReminder key={user.id} owner={user.id} />}
     {loading ? <p role="status">正在确认会话…</p> : id ? <Topic key={JSON.stringify([user?.id, id])} id={id} />
       : params.get('example') === '1' ? <Suspense fallback={<p role="status">正在打开互动示例…</p>}><ExampleDiscussion /></Suspense>
-      : params.get('new') === '1' ? <div className="reader-card discussion-new">
-        <h1>发起讨论</h1>
-        <p className="reader-note">在这里公开提出问题或建议，参与者可以逐条回应、引用和表态。</p>
-        <DiscussionComposer key={user?.id ?? 'guest'} onSent={created} />
-      </div> : <div className="reader-card"><h1>缺少讨论地址</h1><Link to="/">查看公开讨论</Link></div>}
+      : params.get('new') === '1' ? <DiscussionComposer key={user?.id ?? 'guest'} onSent={created} />
+      : <div className="reader-card"><h1>缺少讨论地址</h1><Link to="/">查看公开讨论</Link></div>}
   </section>;
 }

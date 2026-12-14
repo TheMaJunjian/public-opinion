@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { participationCost, type DiscussionBalance, type DiscussionTerms, type FeedPreview, type Participation } from '@gonglun/core';
 import { useAuth } from '../../context/AuthContext';
@@ -12,6 +12,7 @@ import { ParticipationOptions, ReasonChoice, VotePreview } from './Participation
 import { useResumePanel } from './useResumePanel';
 import { draftKey, readDraft, reportLateResult, restoreDraft, startReminder, stopReminder, storeDraft, useDraftReminder, useDraftSubmission, useLateResult } from './draftStorage';
 
+const StartPanel = lazy(() => import('./StartPanel'));
 const initial = (action: Participation): Draft => ({ action, content: '', points: '1' });
 const recapHeadings = ['【已有共识】', '【仍有分歧】', '【下一步】'];
 const recapOutline = recapHeadings.join('\n\n\n') + '\n';
@@ -208,22 +209,53 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
       setFailure(error instanceof Error ? error.message : '发送失败，请重试');
     } finally { submission.end(); }
   }
-  if (draftChoice && visitorDraft) return <section className="discussion-composer" ref={panel} aria-label="核对两份草稿">
+  if (draftChoice && visitorDraft) return <section className={target ? 'discussion-composer' : 'reader-card'} ref={panel} aria-label="核对两份草稿">
+    {!target && <h1>发起讨论</h1>}
     <DraftChoice visitor={visitorDraft} account={draft} choose={value => { setDraft(value); setDraftChoice(false); }} />
   </section>;
   const label = actionNames[action];
+  const ruleNotice = previousQuote && rules && previousQuote.version !== rules.version && cost && cost.total !== previousQuote.total &&
+    <p className="reader-correction">上次预估为 {previousQuote.total} 点，收费规则已更新。请重新核对费用。</p>;
+  const guest = !user && rules && cost && !invalid && !storageError &&
+    <GuestEntry total={cost.total} initialGrant={rules.initialGrant} preview={preview}
+      returnTo={returnTo} remember={rememberAction} />;
+  const wait = !!missing && user && ready && !storageError && !draftChoice && !sending && <div className="reader-later">
+    <button type="button" onClick={readWhileWaiting}>{reminder ? '改为提醒这份草稿' : '先去读讨论'}</button>
+    <span>{reminder ? '上一份仍保留在首页。' : '点数够了，在本标签页提醒你。'}</span>
+  </div>;
+  const errors = <>
+    {failure && <p role="alert">{failure}</p>}
+    {storageError && <p role="alert">浏览器无法暂存草稿，请先复制正文再离开。</p>}
+  </>;
+  const submit = <div className="reader-submit">
+    {preview ? <>
+      <button type="button" className="reader-quiet" disabled={sending} onClick={() => setPreview(false)}>继续编辑</button>
+      {user ? <button className="reader-primary" type="button" disabled={!ready || !rules || missing !== 0 || sending}
+        onClick={() => void send()}>{sending ? '正在发布…' : `确认发布${cost ? ` · ${cost.total} 点` : ''}`}</button> :
+        <Link className="reader-primary" to="/login" state={{ returnTo }}
+          onClick={event => { if (!rememberAction()) event.preventDefault(); }}>登录后继续</Link>}
+    </> : <>
+      <span>{storageError ? '草稿未保存' : content || !target ? '草稿暂存于本标签页' : '预览免费，不会发布'}</span>
+      <button className="reader-primary" type="button" disabled={!ready || sending || draftChoice}
+        onClick={() => { setCheckingPrice(false); setPreview(true); }}>{action === 'start' ? '预览讨论' : vote ? '预览表态' : '预览' + (action === 'reference' ? '依据' : action === 'recap' ? '小结' : '回复')}</button>
+    </>}
+  </div>;
+  if (!target) return <Suspense fallback={<p className="reader-card" role="status">正在打开草稿…</p>}>
+    <StartPanel content={content} author={user?.username} preview={preview} quote={quote}
+      change={value => { setDraft({ ...draft, content: value }); setFailure(''); }}
+      guest={guest} wait={wait} ruleNotice={ruleNotice} errors={errors} submit={submit} outlineOnly={outlineOnly} />
+  </Suspense>;
   const note = action === 'recap' ? '最新小结会显示在原文下方。小结代表发起人意见，原发言和结算保持不变。'
     : action === 'reference' ? '请写清来源和它支持或质疑的具体说法。'
-      : action === 'start' ? '第一行写清问题，换行补充背景、选项或你准备如何作决定。'
-        : vote ? `表态计入这篇原文的立场点数。${extra != null && !content.trim() ? `附上理由另需 ${extra} 点。` : ''}`
-          : '只发布文字回应，不会替你投支持或反对。';
-  return <section className="discussion-composer" ref={panel} aria-label={target ? '参与讨论' : '起草讨论'}>
-    {target && <ParticipationOptions choices={choices} active={open ? action : undefined} prices={prices} showHint={!hasNotice}
-      owner={user?.id} disabled={sending} choose={choose} />}
+      : vote ? `表态计入这篇原文的立场点数。${extra != null && !content.trim() ? `附上理由另需 ${extra} 点。` : ''}`
+        : '只发布文字回应，不会替你投支持或反对。';
+  return <section className="discussion-composer" ref={panel} aria-label="参与讨论">
+    <ParticipationOptions choices={choices} active={open ? action : undefined} prices={prices} showHint={!hasNotice}
+      owner={user?.id} disabled={sending} choose={choose} />
     {open && <div className="reader-form">
-      <div className="reader-row"><strong>{preview ? '发布前确认' : target ? label : '讨论原文'}</strong>
-        {target && <button type="button" className="reader-quiet" disabled={sending}
-          onClick={() => { setOpen(false); setPreview(false); }}>收起</button>}</div>
+      <div className="reader-row"><strong>{preview ? '发布前确认' : label}</strong>
+        <button type="button" className="reader-quiet" disabled={sending}
+          onClick={() => { setOpen(false); setPreview(false); }}>收起</button></div>
       {changed && !draftChoice && <div className="reader-correction" role="status">
         草稿针对第 {draft.revision} 版，原文现为第 {target.revision} 版。请先核对上方原文。
         <button type="button" className="reader-quiet" onClick={() => setDraft({ ...draft, revision: target.revision })}>
@@ -231,7 +263,7 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
       </div>}
       {preview ? <div className="reader-preview">
         <p>{user?.username ?? '登录后'}将公开{label}{vote ? ` · 投入 ${points} 点` : ''}</p>
-        {target && <p>回应 {target.author.username} 的原文 · 第 {target.revision} 版</p>}
+        <p>回应 {target.author.username} 的原文 · 第 {target.revision} 版</p>
         {text && <blockquote>{text}</blockquote>}
         {vote && <VotePreview stance={stance} action={action} points={points} />}
         {keepReason && <p role="status" className="reader-correction">本次只表态，理由不会发布。文字留作本标签页的回复草稿。</p>}
@@ -242,9 +274,9 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
             onClick={insertOutline}>插入小结提纲</button>}
         </p>
         <textarea ref={input} aria-label={vote ? '理由（可选）' : '正文'} value={content} disabled={!editable}
-          rows={!target ? 7 : action === 'recap' ? 8 : vote ? 2 : 4} maxLength={50000}
+          rows={action === 'recap' ? 8 : vote ? 2 : 4} maxLength={50000}
           onChange={event => { setDraft({ ...draft, content: event.target.value, omitReason: !!event.target.value.trim() && draft.omitReason }); setFailure(''); }}
-          placeholder={vote ? '可以只表态，也可以写下理由…' : action === 'start' ? '例如，周五例会是否改为每两周一次？'
+          placeholder={vote ? '可以只表态，也可以写下理由…'
             : action === 'reference' ? '来源、时间、原始链接和你的说明…' : action === 'recap' ? '共识、分歧与下一步…' : '写下你的看法…'} />
         {vote && !!content.trim() && <div className="reader-row">
           <label className="reader-include">
@@ -260,36 +292,18 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
       </>}
       {outlineOnly && <p className="reader-note">请在提纲下写下内容，可以删去用不到的标题。</p>}
       {invalid && <p role="alert">投入须为有效正整数</p>}
-      {previousQuote && rules && previousQuote.version !== rules.version && cost && cost.total !== previousQuote.total &&
-        <p className="reader-correction">上次预估为 {previousQuote.total} 点，收费规则已更新。请重新核对费用。</p>}
+      {ruleNotice}
       <ReaderPrice quote={quote} invalid={invalid} />
-      {!user && rules && cost && !invalid && !storageError &&
-        <GuestEntry total={cost.total} initialGrant={rules.initialGrant} preview={preview}
-          returnTo={returnTo} remember={rememberAction} />}
-      {!!missing && user && ready && !storageError && !draftChoice && !sending && <div className="reader-later">
-        <button type="button" onClick={readWhileWaiting}>{reminder ? '改为提醒这份草稿' : '先去读讨论'}</button>
-        <span>{reminder ? '上一份仍保留在首页。' : '点数够了，在本标签页提醒你。'}</span>
-      </div>}
+      {guest}
+      {wait}
       {preview && rules && alone != null && ready && content.trim() && !storageError &&
         <ReasonChoice action={action} points={points} alone={alone} rules={rules} available={quote.available}
           omitted={keepReason} disabled={sending}
           change={omitReason => { setDraft({ ...draft, omitReason }); setFailure(''); setPreviousQuote(undefined); }} />}
       {vote && editable && !storageError && !invalid && !!missing &&
         <Link className="reader-try" to="/discussion?example=1" state={{ fromDraft: true }}>用模拟点数试一试</Link>}
-      {failure && <p role="alert">{failure}</p>}
-      {storageError && <p role="alert">浏览器无法暂存草稿，请先复制正文再离开。</p>}
-      <div className="reader-submit">
-        {preview ? <>
-          <button type="button" className="reader-quiet" disabled={sending} onClick={() => setPreview(false)}>继续编辑</button>
-          {user ? <button className="reader-primary" type="button" disabled={!ready || !rules || missing !== 0 || sending}
-            onClick={() => void send()}>{sending ? '正在发布…' : `确认发布${cost ? ` · ${cost.total} 点` : ''}`}</button> :
-            <Link className="reader-primary" to="/login" state={{ returnTo }}>登录后继续</Link>}
-        </> : <>
-          <span>{storageError ? '草稿未保存' : content ? '草稿暂存于本标签页' : '预览免费，不会发布'}</span>
-          <button className="reader-primary" type="button" disabled={!ready || sending || draftChoice}
-            onClick={() => { setCheckingPrice(false); setPreview(true); }}>{action === 'start' ? '预览讨论' : vote ? '预览表态' : '预览' + (action === 'reference' ? '依据' : action === 'recap' ? '小结' : '回复')}</button>
-        </>}
-      </div>
+      {errors}
+      {submit}
     </div>}
   </section>;
 }

@@ -1,0 +1,65 @@
+.start-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(308px, 33%);
+  align-items: start;
+  gap: 14px var(--gutter);
+}
+.start-panel > header { align-items: baseline; }
+.start-side {
+  grid-row: 1 / 4;
+  grid-column: 2;
+  min-width: 0;
+}
+.start-side aside {
+  padding: 18px;
+  background: var(--soft);
+  border-radius: 10px;
+}
+.start-panel .reader-price { margin: 0; padding: 0; }
+.start-panel .reader-price .reader-row { gap: 2px 12px; }
+.start-panel progress {
+  display: block; width: 100%; height: 5px; border: 0; border-radius: 6px; margin: 10px 0 5px; overflow: hidden;
+  background: var(--border-default); accent-color: var(--fragment-accent);
+}
+.start-panel progress::-webkit-progress-bar { background: var(--border-default); }
+.start-panel progress::-webkit-progress-value { background: var(--fragment-accent); }
+.start-panel .reader-guest-entry { margin-top: 4px; }
+.start-panel .reader-guest-entry > div { column-gap: 12px; }
+.start-editor { min-width: 0; }
+.start-editor .discussion-original { scroll-margin-top: 16px; }
+.start-editor .discussion-original:focus-visible { outline: 2px solid var(--fragment-accent); outline-offset: 6px; }
+.start-editor .reader-form { margin: 0; }
+.start-caption { gap: 2px; font-size: 14px; }
+.start-caption > button { display: none; }
+.start-editor textarea { display: block; margin: 0 0 8px; min-height: 160px; }
+.start-editor textarea::placeholder { color: color-mix(in srgb, var(--text-secondary) 82%, var(--surface-card)); }
+.start-editor .reader-submit { padding-top: 14px; border-top: var(--rule); gap: 8px; }
+.start-examples dl { margin: 22px 12px 0 16px; font-size: 13px; }
+.start-examples dt { font-weight: 600; margin: 14px 0 3px; font-size: 14px; }
+.start-examples dd { color: var(--text-secondary); margin: 0; }
+@media (max-width: 840px) {
+  .start-panel { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .start-side { display: contents; }
+  .start-side aside { padding: 12px 14px; }
+  .start-side aside:has(.reader-guest-entry) { padding-bottom: 3px; }
+  .reader .start-caption > button { display: block; color: var(--fragment-accent); font-size: 13px; min-height: 44px; }
+  .start-caption > button::after {
+    content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 2px 3px 6px;
+    border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(45deg);
+  }
+  .start-caption > button[aria-expanded=true]::after { margin-bottom: 0; transform: rotate(225deg); }
+  .start-examples { grid-row: 4; }
+  .start-examples[data-open=false] { display: none; }
+  .start-examples dl { display: grid; grid-template-columns: auto 1fr; gap: 10px 14px; margin: 0 0 8px; }
+  .start-examples dt { margin: 0; font-size: 13px; }
+  .start-editor textarea { height: clamp(168px, 26vh, 262px); }
+}
+@media (max-width: 375px) {
+  .start-editor .reader-submit .reader-primary { width: auto; }
+  .start-editor .reader-submit { font-size: 12px; }
+  .start-caption { font-size: 13px; }
+}
+@media (max-height: 675px) and (max-width: 840px) {
+  .start-editor textarea { min-height: 132px; height: 23vh; }
+  .start-editor .reader-submit { margin-top: 8px; padding-top: 8px; }
+}

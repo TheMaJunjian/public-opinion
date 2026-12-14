@@ -1,23 +1,29 @@
 import type { useParticipationQuote } from './useParticipationQuote';
+import type { ReactNode } from 'react';
 
 interface Props {
   quote: ReturnType<typeof useParticipationQuote>;
   label?: '发布' | '关注' | '取消关注';
   invalid?: boolean;
+  summary?: string;
+  children?: ReactNode;
 }
-export default function ReaderPrice({ quote, label = '发布', invalid }: Props) {
+export default function ReaderPrice({ quote, label = '发布', invalid, summary, children }: Props) {
   const { cost, available, missing, eta, priceError, reload, failed, signedIn } = quote;
   const publishing = label === '发布';
+  const items = !invalid && cost && <div className="reader-price-items">{[
+    `协议费 ${cost.protocol}`, cost.value && `价值投入 ${cost.value}`, cost.wager && `立场投入 ${cost.wager}`,
+    cost.review && `审核报酬预留 ${cost.review}`, cost.deposit && `审核自押 ${cost.deposit}`,
+  ].filter(Boolean).map(item => <span key={item}>{item}</span>)}</div>;
   return <>
     {!invalid && cost && <div className="reader-price">
       <div className="reader-row"><strong>{label}需 {cost.total} 点</strong>
         {signedIn && <span>{failed ? '余额未知' : available == null ? '正在读取余额' :
           <>可用 {available} 点{missing === 0 && ` · 预计剩余 ${available - cost.total} 点`}</>}</span>}</div>
-      <div className="reader-price-items">{[
-        `协议费 ${cost.protocol}`, cost.value && `价值投入 ${cost.value}`, cost.wager && `立场投入 ${cost.wager}`,
-        cost.review && `审核报酬预留 ${cost.review}`, cost.deposit && `审核自押 ${cost.deposit}`,
-      ].filter(Boolean).map(item => <span key={item}>{item}</span>)}</div>
-      <details><summary>这些点用在哪里？</summary>
+      {children}
+      {!summary && items}
+      <details><summary>{summary ?? '这些点用在哪里？'}</summary>
+        {summary && items}
         <p>本次会生成 {cost.messages} 条消息{cost.messages > 1 ? '（正文和关系各一条）' : ''}。{cost.protocol > 0 && '协议费按条收取，结算时不退。'}
           {publishing && cost.value > 0 && '每条非表态消息以 1 点支持自身的讨论价值。'}{cost.wager > 0 && '只有立场投入计入原文的支持或反对。'}
           投入会锁定，结算时可能获得分配或损失投入。</p>

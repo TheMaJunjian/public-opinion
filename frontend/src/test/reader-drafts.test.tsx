@@ -425,6 +425,62 @@ it('uses active initial points for the first-time estimate without gating a gues
   expect(api.withDiscussionBatch).not.toHaveBeenCalled();
 });
 
+it('offers a head start before writing and previews the same title and paragraphs readers will see', async () => {
+  auth.user = null;
+  mount('/discussion?new=1');
+  const price = await screen.findByText('发布需 18 点');
+  const register = screen.getByRole('link', { name: '直接注册' });
+  for (const entry of [price, register, screen.getByText(/新账号.*约 2 分 51 秒/)]) {
+    expect(entry.compareDocumentPosition(field()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
+  fireEvent.click(screen.getByText('写作参考'));
+  expect(field()).toHaveValue('');
+  expect(button('预览讨论')).toBeDisabled();
+  const draft = '  周末要不要开放阅览室？\n\n每周两人轮班。\n\n先试行四周。  ';
+  enter(draft);
+  click('预览讨论');
+  const article = screen.getByRole('article', { name: '讨论预览' });
+  expect(within(article).getByRole('heading')).toHaveTextContent('周末要不要开放阅览室？');
+  expect(article.querySelector('.discussion-body')?.textContent).toBe('每周两人轮班。\n\n先试行四周。');
+  expect(article).toHaveFocus();
+  click('继续编辑');
+  expect(field()).toHaveValue(draft);
+  expect(field()).toHaveFocus();
+  fireEvent.click(register);
+  expect(await screen.findByText('/register → /discussion?new=1&resume=1')).toBeVisible();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it('keeps an overlong first line in the preview body and updates the point meter without moving the caret', async () => {
+  balance(7);
+  mount('/discussion?new=1');
+  await screen.findByText('发布需 18 点');
+  const meter = screen.getByRole('progressbar', { name: '发布点数' });
+  expect(meter).toHaveAttribute('value', '7');
+  expect(meter).toHaveAttribute('max', '18');
+  const first = '问'.repeat(85);
+  enter(first + '\n背景');
+  click('预览讨论');
+  expect(screen.getByRole('heading', { name: first })).toBeVisible();
+  expect(button('确认发布 · 18 点')).toBeDisabled();
+  click('继续编辑');
+  const full = first + '？\n背景';
+  enter(full);
+  expect(screen.getByText(/第一行超过/)).toBeVisible();
+  (field() as HTMLTextAreaElement).setSelectionRange(2, 2);
+  balance(19);
+  expect(field()).toHaveFocus();
+  expect((field() as HTMLTextAreaElement).selectionStart).toBe(2);
+  expect(screen.getByText(/预计剩余 1 点/)).toBeVisible();
+  click('预览讨论');
+  const article = screen.getByRole('article', { name: '讨论预览' });
+  expect(within(article).getByRole('heading')).toHaveTextContent('林然 的讨论');
+  expect(article.querySelector('.discussion-body')?.textContent).toBe(full);
+  expect(button('确认发布 · 18 点')).toBeEnabled();
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+  expect(api.getCurrentRules).toHaveBeenCalledTimes(1);
+});
+
 it('does not promise a waiting time without a verified starting balance', async () => {
   auth.user = null;
   api.getCurrentRules.mockResolvedValue({ version: 3, parameters: { ...DEFAULT_RULES, initialGrant: undefined } });

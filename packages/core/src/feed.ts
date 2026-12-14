@@ -2,10 +2,20 @@ import type { DiscussionTerms } from './discussion-participation.js';
 
 /** Lightweight discovery views; reading a preview never confirms a message as read. */
 export type FeedMode = 'recommended' | 'following' | 'latest' | 'mine';
+
+/** The editor, public article and discovery projection use the same first line. */
+export function discussionParts(raw: string, kind: string) {
+  const content = raw.trim();
+  const first = content.split('\n', 1)[0]!;
+  return first.length <= 85 && kind !== '代码'
+    ? { title: first, body: content.slice(first.length).trim() }
+    : { title: undefined, body: content };
+}
 export interface ClassificationPathEntry { id: string; title: string }
 export interface FeedPreview {
   id: string;
   revision: number;
+  /** Up to 420 UTF-16 code units. A single LF separates a recorded heading from its summary. */
   excerpt: string;
   kind: string;
   author: { id: string; username: string };

@@ -57,6 +57,13 @@
 .feed-meta > a { text-decoration: underline; text-underline-offset: 3px; }
 .feed-meta time { margin-left: auto; }
 .feed-content { display: block; font-size: 18px; font-weight: 550; line-height: 1.85; color: var(--text-primary); overflow-wrap: anywhere; white-space: pre-wrap; }
+.feed-content strong, .feed-content span, .feed-content[data-heading=false], .feed-update .feed-content {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden;
+}
+.feed-content strong { -webkit-line-clamp: 3; font-weight: 650; line-height: 1.65; }
+.feed-content span { margin-top: 6px; font-size: 15px; font-weight: 400; }
+.feed-preview .feed-content[data-heading=false] { font-weight: 400; font-size: 16px; -webkit-line-clamp: 5; }
+.feed-update .feed-content { -webkit-line-clamp: 3; }
 .feed-content:hover { text-decoration: underline; text-underline-offset: 4px; }
 .feed-correction { color: var(--text-secondary); font-size: 12px; margin: 8px 0 0; }
 .feed-participation { display: flex; gap: 6px 18px; flex-wrap: wrap; align-items: center; margin-top: 12px; font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }

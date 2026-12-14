@@ -1,13 +1,8 @@
-// Preview, permalink and invitation must agree on where a title ends.
+import { discussionParts } from '@gonglun/core';
+
 export function discussionText(raw: string, author: string, kind: string) {
-  const content = raw.trim();
-  const first = content.split('\n', 1)[0]!;
-  const hasTitle = first.length <= 85 && kind !== '代码';
-  return {
-    title: hasTitle ? first : `${author} 的${kind}`,
-    body: hasTitle ? content.slice(first.length).trim() : content,
-    hasTitle,
-  };
+  const { title, body } = discussionParts(raw, kind);
+  return { title: title ?? `${author} 的${kind}`, body, hasTitle: title !== undefined };
 }
 
 export default function DiscussionText({ title, body }: ReturnType<typeof discussionText>) {

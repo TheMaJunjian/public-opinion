@@ -26,6 +26,23 @@ it('loads only a light first page, preserves explicit message links and appends 
   expect(getFeed).toHaveBeenLastCalledWith('recommended', 'next', expect.any(AbortSignal));
 });
 
+it('separates a real title and summary in one link without inferring a title from punctuation in older excerpts', async () => {
+  const heading = '是否开放阅览室？';
+  const summary = '可以先从周六开始。';
+  const previous = '开放吗？ 我们还没有讨论过。';
+  getFeed.mockResolvedValueOnce(page([
+    { ...item('new'), excerpt: heading + '\n' + summary }, { ...item('old'), excerpt: previous },
+  ]));
+  mount();
+  const article = await screen.findByRole('link', { name: heading + ' ' + summary });
+  expect(article).toHaveAttribute('href', '/discussion?msg=new');
+  expect(article.querySelector('strong')).toHaveTextContent(heading);
+  expect(article.querySelector('span')).toHaveTextContent(summary);
+  const older = screen.getByRole('link', { name: previous });
+  expect(older).toHaveAttribute('href', '/discussion?msg=old');
+  expect(older.querySelector('strong')).toBeNull();
+});
+
 it('keeps my own responses as independent cards with visible context and recent replies, without following', async () => {
   const parent = { ...item('parent'), author: { id: 'other', username: '林然' } };
   const mine: FeedItem = { ...item('reply'), reasons: [], inReplyTo: { message: parent, relation: 'reply' },

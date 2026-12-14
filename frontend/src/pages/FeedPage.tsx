@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import type { FeedItem, FeedMode, FeedPage as FeedResult, FeedPreview } from '@gonglun/core';
+import { discussionParts, type FeedItem, type FeedMode, type FeedPage as FeedResult, type FeedPreview } from '@gonglun/core';
 import { api } from '../api';
 import AboutLink from '../components/AboutLink';
 import ReducedDiscussions from './ReducedDiscussions';
@@ -66,6 +66,9 @@ const Preview = memo(function Preview({ item, update = false, parent, root, mine
 }) {
   // Final server-side moderation can redact content between candidate selection and delivery.
   if (!item.excerpt) return null;
+  // Earlier previews flattened all whitespace. Never guess a heading from
+  // punctuation or recover it by downloading the full message on the homepage.
+  const { title, body } = discussionParts(item.excerpt, item.kind);
   return <div className={update ? 'feed-update' : 'feed-preview'} data-kind={parent?.relation}>
     <div className="feed-meta">
       <span>{parent ? discussionLinks[parent.relation] : item.kind}</span>
@@ -77,7 +80,9 @@ const Preview = memo(function Preview({ item, update = false, parent, root, mine
     {mine && parent?.message.excerpt && <Link className="feed-context" to={discussionPath(parent.message.id)} state={{ fromFeed: true }}>
       <strong>上文 · {parent.message.author.username}</strong><span>{parent.message.excerpt}</span>
     </Link>}
-    <Link className="feed-content" to={discussionPath(item.id)} state={{ fromFeed: true }}>{item.excerpt}</Link>
+    <Link className="feed-content" to={discussionPath(item.id)} state={{ fromFeed: true }} data-heading={!!title}>
+      {!update && title && body ? <><strong>{title}</strong><span>{body}</span></> : item.excerpt}
+    </Link>
     {!update && item.stance && <div className="feed-participation" aria-label="原文立场">
       <span className="reader-pro">支持 {item.stance.pro.people} 人 · {item.stance.pro.points} 点</span>
       <span className="reader-con">反对 {item.stance.con.people} 人 · {item.stance.con.points} 点</span>

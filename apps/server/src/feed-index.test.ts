@@ -6,6 +6,22 @@ const message = (parts: Part[]): Message => ({ id: 'message', revision: 1, autho
   regionId: 'region', ledgerId: 'ledger', programVersion: '2', ruleVersion: 1, sequence: 1,
   spending: { protocol: 1, recommendation: 1, wager: 0 }, parts });
 const body = (text: string): Part => ({ id: 'body', type: 'text', text });
+
+it('keeps the real title boundary in the same bounded excerpt and flattens the remaining paragraphs', () => {
+  const title = '周末是否开放阅览室？';
+  expect(feedEntry(message([body(`  ${title}\n\n先试行一个月。\n\n谁愿意值班？  `)]))?.excerpt)
+    .toBe(`${title}\n先试行一个月。 谁愿意值班？`);
+  const long = '甲'.repeat(86);
+  expect(feedEntry(message([body(long + '\n背景')]))?.excerpt).toBe(long + ' 背景');
+  expect(feedEntry(message([body('第一句？ 第二句。')]))?.excerpt).toBe('第一句？ 第二句。');
+});
+
+it('does not split an emoji at the index limit, which would make the PostgreSQL JSON invalid', () => {
+  const text = '甲'.repeat(419) + '📖下一页';
+  expect(feedEntry(message([body(text)]))?.excerpt).toBe('甲'.repeat(419));
+  expect(feedEntry(message([body('甲'.repeat(418) + '📖下一页')]))?.excerpt).toBe('甲'.repeat(418) + '📖');
+});
+
 const relation = (name: string): Part => ({ id: 'relation', type: 'relation', relation: name,
   roles: bindRoles({ [name === 'member-of' ? 'member' : 'target']: [{ messageId: 'cmt00obvx00vpkysjfzhbrkmz' }] }) });
 

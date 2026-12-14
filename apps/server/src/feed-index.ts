@@ -1,4 +1,4 @@
-import { hasModeratedContent, hasReviewContext, messageDisplayDependency, relationLabelPart, relations, textOf, type Message } from '@gonglun/core';
+import { discussionParts, hasModeratedContent, hasReviewContext, messageDisplayDependency, relationLabelPart, relations, textOf, type Message } from '@gonglun/core';
 import type { Store } from './db.js';
 
 const labels: Record<string, string> = { classify: '分类', summary: '总结', proposal: '提案', 'rule-change': '提案', operations: '公告', delegate: '委托', release: '代码' };
@@ -19,11 +19,14 @@ export function feedContent(message: Message) {
   const content = primary && ['classify', 'summary'].includes(primary.relation)
     ? savedText(data.title) || savedText(data.content) || body
     : body || savedText(data.content) || savedText(data.title);
-  const excerpt = content.replace(/\s+/g, ' ').trim().slice(0, 420);
+  const kind = primary ? labels[primary.relation] ?? '讨论' : message.parts.some(part => part.type === 'web') ? '网页'
+    : message.parts.some(part => part.type === 'code') ? '代码' : '讨论';
+  const parts = discussionParts(content, kind);
+  const excerpt = [parts.title, parts.body].map(part => part?.trim().replace(/\s+/g, ' ')).filter(Boolean)
+    .join('\n').slice(0, 420).replace(/[\uD800-\uDBFF]$/, '');
   if (!excerpt) return null;
   return { content, entry: { id: message.id, authorId: message.authorId, revision: message.revision, sequence: message.sequence,
-    createdAt: message.createdAt, updatedAt: message.updatedAt, excerpt,
-    kind: primary ? labels[primary.relation] ?? '讨论' : message.parts.some(part => part.type === 'web') ? '网页' : message.parts.some(part => part.type === 'code') ? '代码' : '讨论',
+    createdAt: message.createdAt, updatedAt: message.updatedAt, excerpt, kind,
     contextId: messageDisplayDependency(message)?.find(ref => ref.messageId !== message.id)?.messageId ?? null } };
 }
 

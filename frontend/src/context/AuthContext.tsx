@@ -1,7 +1,8 @@
-import { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
+import { createContext, useCallback, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import type { User } from '../types';
 import { api } from '../api';
-import { getDeviceId, getPrivateKeyForCurrentUser, getPrivateKeyForUser, storePrivateKeyForUser } from '../api/client';
+import { getDeviceId, getPrivateKeyForCurrentUser, getPrivateKeyForUser, invalidateSession, storePrivateKeyForUser } from '../api/client';
+import { requestOwner } from '../utils/requestLifecycle';
 import { generateSigningKeyPair, privateKeyMatchesPublicKey, publicKeyFromPrivateKey, signPayloadWithPrivateJwk } from '../utils/signature';
 import { startEntryTiming } from '../utils/entryTiming';
 import { clearFeishuInvites } from '../utils/feishuMeetingSource';
@@ -27,36 +28,65 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const authVersion = useRef(0);
+  const confirmedOwner = useRef<string>();
+  const setAccount = useCallback((account: User | null, nextToken: string | null = null) => {
+    confirmedOwner.current = account?.id;
+    setUser(account);
+    setToken(nextToken);
+  }, []);
 
   useEffect(() => {
     let active = true;
-    const version = authVersion.current;
-    const current = () => active && version === authVersion.current;
     const expired = () => {
       authVersion.current++;
       localStorage.removeItem('user');
       localStorage.removeItem('token');
-      setUser(null);
-      setToken(null);
+      setAccount(null);
       setLoading(false);
     };
-    window.addEventListener('gonglun:session-expired', expired);
-    const finishSessionTiming = startEntryTiming('session');
-    api.getSession().then(session => {
-      if (!current()) return;
-      if (session) {
-        localStorage.setItem('user', JSON.stringify(session.user));
-        setUser(session.user);
-        setToken('session');
-      } else {
-        localStorage.removeItem('user');
-        localStorage.removeItem('token');
+    async function verify(expected?: string) {
+      const version = authVersion.current;
+      const current = () => active && version === authVersion.current;
+      try {
+        const session = await api.getSession();
+        if (!current()) return;
+        // A storage event is a signal, never proof of the new identity. Only
+        // the initial bootstrap may repair the shared record for other tabs.
+        if (expected && session?.user.id !== expected) return;
+        if (session) {
+          if (!expected) localStorage.setItem('user', JSON.stringify(session.user));
+          setAccount(session.user, 'session');
+        } else {
+          localStorage.removeItem('user');
+          localStorage.removeItem('token');
+        }
+      } catch {
+        if (current()) setAccount(null);
+      } finally {
+        if (current()) setLoading(false);
       }
-    }).catch(() => {
-      if (current()) { setUser(null); setToken(null); }
-    }).finally(() => { finishSessionTiming(); if (current()) setLoading(false); });
-    return () => { active = false; window.removeEventListener('gonglun:session-expired', expired); };
-  }, []);
+    }
+    const changed = (event: StorageEvent) => {
+      if (event.key !== 'user' && event.key !== null) return;
+      if (event.storageArea && event.storageArea !== localStorage) return;
+      const owner = requestOwner();
+      if (owner === confirmedOwner.current && event.newValue !== null) return;
+      authVersion.current++;
+      invalidateSession();
+      setAccount(null);
+      setLoading(owner !== 'anonymous');
+      if (owner !== 'anonymous') void verify(owner);
+    };
+    window.addEventListener('gonglun:session-expired', expired);
+    window.addEventListener('storage', changed);
+    const finishSessionTiming = startEntryTiming('session');
+    void verify().finally(finishSessionTiming);
+    return () => {
+      active = false;
+      window.removeEventListener('gonglun:session-expired', expired);
+      window.removeEventListener('storage', changed);
+    };
+  }, [setAccount]);
 
   async function authenticateDevice(username: string, startSession: (publicKey: string) => ReturnType<typeof api.login>) {
     const storedPrivateKey = getPrivateKeyForUser(username);
@@ -86,8 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem('token', res.token);
     localStorage.setItem('user', JSON.stringify(res.user));
     authVersion.current++;
-    setToken(res.token);
-    setUser(res.user);
+    setAccount(res.user, res.token);
     setLoading(false);
   }
 
@@ -116,8 +145,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
       if (user) localStorage.removeItem(`privateKey:${getDeviceId()}:${user.username}`);
-      setToken(null);
-      setUser(null);
+      setAccount(null);
       setLoading(false);
     }
   }

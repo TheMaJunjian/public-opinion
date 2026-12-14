@@ -17,6 +17,55 @@ function Identity() {
 beforeEach(() => {localStorage.clear();vi.resetAllMocks();});
 afterEach(() => localStorage.clear());
 
+function switchTab(user: { id: string; username: string } | null) {
+  const oldValue = localStorage.getItem('user'), newValue = user && JSON.stringify(user);
+  if (newValue) localStorage.setItem('user', newValue);
+  else localStorage.removeItem('user');
+  window.dispatchEvent(new StorageEvent('storage', { key: 'user', oldValue, newValue, storageArea: localStorage }));
+}
+
+it('hides the previous account immediately and verifies a different tab’s identity with the server', async () => {
+  let resolve!: (session: unknown) => void;
+  api.getSession.mockResolvedValueOnce({ user: { id: 'a', username: '知夏' } })
+    .mockReturnValueOnce(new Promise(done => { resolve = done; }));
+  render(<AuthProvider><Identity /></AuthProvider>);
+  await screen.findByText('知夏');
+  act(() => switchTab({ id: 'b', username: '本地记录' }));
+  expect(screen.getByText('加载中')).toBeVisible();
+  expect(screen.queryByText('知夏')).toBeNull();
+  expect(screen.queryByText('本地记录')).toBeNull();
+  await act(async () => resolve({ user: { id: 'b', username: '陶安' } }));
+  expect(screen.getByText('陶安')).toBeVisible();
+  act(() => switchTab({ id: 'b', username: '陶安' }));
+  expect(api.getSession).toHaveBeenCalledTimes(2);
+  act(() => switchTab(null));
+  expect(screen.getByText('未登录')).toBeVisible();
+  expect(api.getSession).toHaveBeenCalledTimes(2);
+});
+
+it('does not revive a different tab’s account when the login check finishes after sign-out', async () => {
+  let finish!: (session: unknown) => void;
+  api.getSession.mockResolvedValueOnce(null).mockReturnValueOnce(new Promise(done => { finish = done; }));
+  render(<AuthProvider><Identity /></AuthProvider>);
+  await screen.findByText('未登录');
+  act(() => switchTab({ id: 'b', username: '陶安' }));
+  expect(screen.getByText('加载中')).toBeVisible();
+  act(() => switchTab(null));
+  await act(async () => finish({ user: { id: 'b', username: '陶安' } }));
+  expect(screen.getByText('未登录')).toBeVisible();
+  expect(localStorage.getItem('user')).toBeNull();
+});
+
+it('stays signed out on a mismatched session without overwriting another tab’s newer account', async () => {
+  api.getSession.mockResolvedValueOnce({ user: { id: 'a', username: '知夏' } })
+    .mockResolvedValueOnce({ user: { id: 'c', username: '其他账号' } });
+  render(<AuthProvider><Identity /></AuthProvider>);
+  await screen.findByText('知夏');
+  act(() => switchTab({ id: 'b', username: '陶安' }));
+  await screen.findByText('未登录');
+  expect(JSON.parse(localStorage.getItem('user')!).id).toBe('b');
+});
+
 it('keeps the existing device private key and session when a registration is rejected', async () => {
   api.getSession.mockResolvedValue(null);
   api.register.mockRejectedValue(new Error('用户名已存在'));

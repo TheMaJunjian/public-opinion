@@ -11,6 +11,11 @@ const CORE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, ''
 const BASE_URL = `${CORE_URL}/ui`;
 let csrf = '';
 let sessionVersion = 0;
+/** Invalidate in-flight session checks and the token tied to the previous cookie. */
+export function invalidateSession() {
+  sessionVersion++;
+  csrf = '';
+}
 // Recover a stale catalog once per account; a repeated failure remains visible.
 const readingRecoveryOwners = new Set<string>();
 const PRIVATE_KEY_PREFIX = 'privateKey:';
@@ -210,8 +215,7 @@ async function requestCore<T>(path: string, options: RequestInit, owner = reques
   if (!res.ok) {
     const err = (data ?? {}) as { error?: string; message?: string; code?: string; details?: unknown };
     if ((err.code === 'SESSION_REQUIRED' || err.code === 'ACCOUNT_DISABLED') && requestOwner() === owner && requestSessionVersion === sessionVersion && !['/login','/register'].includes(path)) {
-      sessionVersion++;
-      csrf = '';
+      invalidateSession();
       window.dispatchEvent(new Event('gonglun:session-expired'));
     }
     const details = Array.isArray(err.details)
@@ -297,7 +301,7 @@ export async function rotateSigningKey(data: { password: string; publicKey: stri
 }
 
 export function logout() {
-  return request<{ message: string }>('/logout', { method: 'POST' }).finally(() => { sessionVersion++; csrf = ''; });
+  return request<{ message: string }>('/logout', { method: 'POST' }).finally(invalidateSession);
 }
 
 export { cancelCommandBatch };

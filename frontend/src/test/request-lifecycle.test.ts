@@ -236,6 +236,22 @@ it('does not overwrite a fresh login with an older session lookup', async () => 
   expect(fetcher.mock.calls.at(-1)).toEqual(['/api/ui/feed/hidden',expect.objectContaining({headers:expect.objectContaining({'X-CSRF-Token':'fresh-csrf'})})]);
 });
 
+it('drops the previous session token on a tab switch even if the same account signs in again', async () => {
+  let finish!: (response: Response) => void;
+  const fetcher = vi.fn()
+    .mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce(Response.json({ csrf: 'new-session', user: { id: 'u', username: 'alice' } }))
+    .mockResolvedValueOnce(Response.json({ ok: true }));
+  vi.stubGlobal('fetch', fetcher);
+  const previous = api.getSession().catch(error => error);
+  api.invalidateSession();
+  finish(Response.json({ csrf: 'old-session', user: { id: 'u', username: 'alice' } }));
+  expect(await previous).toMatchObject({ name: 'AbortError' });
+  await api.markNotificationsSeen({ through: 4, ids: [4] });
+  expect(fetcher.mock.calls.map(call => call[0])).toEqual(['/api/session', '/api/session', '/api/ui/notifications/seen']);
+  expect(fetcher.mock.calls[2][1].headers).toMatchObject({ 'X-CSRF-Token': 'new-session' });
+});
+
 it('计时操作使用会话校验，独立于消息批次和前台进度，不需要设备签名',async()=>{
   localStorage.removeItem('privateKey:device:alice');vi.mocked(signPayloadWithPrivateJwk).mockClear();
   const progress={earned:1,totalEarned:1,roundId:'next',waitSeconds:2,remainingMs:2000,refreshInMs:10000,awarded:true};

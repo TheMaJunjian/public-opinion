@@ -1,13 +1,13 @@
 import { lazy, Suspense, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { discussionFilters, type DiscussionFilter, type DiscussionResponse, type FeedPreview } from '@gonglun/core';
+import { discussionFilters, type DiscussionFilter, type DiscussionMatch, type DiscussionResponse, type FeedPreview } from '@gonglun/core';
 import { useAuth } from '../context/AuthContext';
 import { ReaderGraphContext } from '../context/ReaderGraphContext';
 import { registerReplyReader, type ReplyNotice } from '../data/notifications';
 import { discussionDate, discussionLinks, discussionPath } from '../utils/discussionRoutes';
 import GraphLink from './discussion/GraphLink';
 import DiscussionComposer from './discussion/DiscussionComposer';
-import DiscussionText, { discussionText, jumpTo, useReadingLength } from './discussion/DiscussionText';
+import DiscussionText, { discussionText, jumpTo, MatchedText, useReadingLength } from './discussion/DiscussionText';
 import DiscussionFollow from './discussion/DiscussionFollow';
 import DraftReminder from './discussion/DraftReminder';
 import PublicationNotice from './discussion/PublicationNotice';
@@ -19,9 +19,9 @@ const ExampleDiscussion = lazy(() => import('./discussion/ExampleDiscussion'));
 const DiscussionShare = lazy(() => import('./discussion/DiscussionShare'));
 const NotificationArrival = lazy(() => import('./discussion/NotificationArrival'));
 
-function Byline({ message, label }: { message: FeedPreview; label: string }) {
+function Byline({ message, label, match }: { message: FeedPreview; label: string; match?: DiscussionMatch }) {
   return <div className="reader-byline">
-    <strong>{message.author.username}</strong>
+    <strong><MatchedText text={message.author.username} match={match?.field === 'author' ? match : undefined} /></strong>
     <span>{label}</span>
     <time dateTime={message.createdAt}>{discussionDate(message.createdAt)}</time>
   </div>;
@@ -67,6 +67,25 @@ function Topic({ id }: { id: string }) {
   const message = page?.message;
   const article = message && discussionText(message.content, message.author.username, message.kind);
   const original = useRef<HTMLElement>(null);
+  const navigate = useNavigate();
+  const match: DiscussionMatch | undefined = message && state?.fromSearch &&
+    state.searchMatch?.id === message.id && state.searchMatch.revision === message.revision ? state.searchMatch : undefined;
+  const located = useRef(false);
+  function locateMatch() {
+    const target = original.current?.querySelector<HTMLElement>('mark.reader-match');
+    if (!target?.isConnected) return;
+    target.focus({ preventScroll: true });
+    const { top, bottom } = target.getBoundingClientRect();
+    if (top < 80 || bottom > window.innerHeight - 48) target.scrollIntoView?.({ block: 'center' });
+    located.current = true;
+  }
+  // Locate once on arrival. Returning from the graph or reloading the replies
+  // must keep the reader at their editor, even for a match deep in a long post.
+  useLayoutEffect(() => {
+    if (!match || located.current) return;
+    const frame = requestAnimationFrame(locateMatch);
+    return () => cancelAnimationFrame(frame);
+  }, [match]);
   const participation = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!trip || !message || (!trip.trigger && !trip.focusEditor)) return;
@@ -133,13 +152,19 @@ function Topic({ id }: { id: string }) {
           <span>{page.inReplyTo.message.excerpt}</span>
         </Link>}
         <div className="reader-original-header">
-          <Byline message={message} label={page.inReplyTo ? discussionLinks[page.inReplyTo.relation] : message.kind} />
+          <Byline message={message} label={page.inReplyTo ? discussionLinks[page.inReplyTo.relation] : message.kind} match={match} />
           <GraphLink id={id} primary>打开消息图</GraphLink>
         </div>
-        <DiscussionText {...article} paragraph={paragraph}>
-          {long && <button type="button" className="reader-quiet reader-jump" onClick={() => jumpTo(replies.current)}>
-            跳到回应 <span aria-hidden="true">↓</span>
-          </button>}
+        <DiscussionText {...article} paragraph={paragraph} match={match}>
+          {long && <div className={match ? 'reader-match-tools' : undefined}>
+            {match && <>
+              <button type="button" className="reader-quiet" onClick={() => navigate(-1)}>← 搜索结果</button>
+              <button type="button" className="reader-quiet" onClick={locateMatch}>定位匹配处</button>
+            </>}
+            <button type="button" className="reader-quiet reader-jump" onClick={() => jumpTo(replies.current)}>
+              跳到回应 <span aria-hidden="true">↓</span>
+            </button>
+          </div>}
         </DiscussionText>
         {message.hasCorrections && <p className="reader-correction">这里展示第 {message.revision} 版原文，有更正记录。<GraphLink id={id}>查看版本对照</GraphLink></p>}
         {recap && <Link className="reader-recap" to={discussionPath(recap.id)} state={{ fromDiscussion: true }}>
@@ -198,8 +223,8 @@ export default function DiscussionPage() {
   }
   return <section className="reader discussion-page" aria-label="讨论详情">
     <nav aria-label="讨论导航" className="reader-row reader-navigation">
-      {state?.fromFeed || state?.fromDiscussion || state?.fromDraft ? <button type="button" onClick={() => navigate(-1)}>
-        ← {state?.fromDraft ? '返回草稿' : state?.fromDiscussion ? '返回上一条' : '返回讨论列表'}</button> : <Link to="/">← 讨论首页</Link>}
+      {state?.fromFeed || state?.fromSearch || state?.fromDiscussion || state?.fromDraft ? <button type="button" onClick={() => navigate(-1)}>
+        ← {state?.fromSearch ? '返回搜索结果' : state?.fromDraft ? '返回草稿' : state?.fromDiscussion ? '返回上一条' : '返回讨论列表'}</button> : <Link to="/">← 讨论首页</Link>}
       {id && <Link to="/discussion?new=1" state={{ fromDiscussion: true }}>＋ 发起讨论</Link>}
     </nav>
     {user && !loading && !id && <PublicationNotice key={'receipt:' + user.id} owner={user.id} />}

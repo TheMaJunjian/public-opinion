@@ -26,6 +26,11 @@
   font-size: 14px; font-weight: 600; border: 0; border-radius: 8px; text-decoration: none;
 }
 .reader .reader-primary:is(:enabled, a):hover { opacity: .86; text-decoration: none; }
+.reader-match {
+  color: inherit; background: color-mix(in srgb, #e7ad24 42%, var(--surface-card)); border-radius: 3px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, #e7ad24 24%, transparent); scroll-margin-block: 70px;
+}
+.reader-match:focus-visible { outline: 2px solid var(--fragment-accent); outline-offset: 3px; }
 .reader-row, .reader-submit { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .reader-card { background: var(--surface-card); border: var(--rule); border-radius: 14px; padding: var(--gutter); min-width: 0; }
 .reader-note { color: var(--text-secondary); font-size: 13px; line-height: 1.8; }
@@ -91,6 +96,11 @@
 .discussion-original h1 { margin: 18px 0 12px; text-wrap: balance; }
 .discussion-body { white-space: pre-wrap; font-size: 17px; line-height: 1.94; }
 .reader button.reader-jump { min-height: 44px; color: var(--fragment-accent); }
+.reader-match-tools {
+  position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center;
+  justify-content: space-between; gap: 0 8px; background: var(--surface-card); border-bottom: var(--rule);
+}
+.reader-match-tools button.reader-quiet { min-height: 44px; }
 .reader :is(.discussion-original, .discussion-body-area > section, .start-editor > [role=group])[tabindex="-1"] {
   scroll-margin-top: 80px;
 }

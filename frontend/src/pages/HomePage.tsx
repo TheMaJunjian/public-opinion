@@ -6,6 +6,7 @@ import AboutLink from '../components/AboutLink';
 import { ABOUT_HOME_STATE_KEY } from '../utils/aboutNavigation';
 import { discussionPath, sharedMessageId } from '../utils/discussionRoutes';
 const FeedPage = lazy(() => import('./FeedPage'));
+const DiscussionSearchPage = lazy(() => import('./DiscussionSearchPage'));
 
 /** Online participation and the document chooser have independent entry points. */
 export default function HomePage() {
@@ -22,6 +23,8 @@ export default function HomePage() {
   }, [user, loading, navigate, explicitHome, messageLink, location.search, shared]);
   if (!explicitHome && location.pathname === '/' && window.location.protocol !== 'file:') {
     if (loading || messageLink && (user || shared)) return <PageLoadingPrompt />;
+    if (!messageLink && new URLSearchParams(location.search).get('search') === '1')
+      return <Suspense fallback={<p role="status">正在打开搜索…</p>}><DiscussionSearchPage key={user?.id ?? 'guest'} /></Suspense>;
     if (!messageLink) return <Suspense fallback={<p role="status">正在打开讨论首页…</p>}><FeedPage key={user?.id ?? 'guest'} guest={!user} owner={user?.id} /></Suspense>;
   }
   return <section aria-label="公论" className="home-page" style={{ width: '100%', maxWidth: 680, boxSizing: 'border-box', margin: '64px auto', padding: 32, color: 'var(--text-primary)' }}>

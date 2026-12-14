@@ -368,7 +368,14 @@ export default function FeedPage({ guest = false, owner }: { guest?: boolean; ow
     <div className="feed-navigation">
       {guest ? <h2>最新公开讨论</h2> : <nav className="feed-tabs" aria-label="内容范围">{tabs.map(tab => <Link key={tab.mode}
         to={tab.mode === 'recommended' ? '/' : `/?feed=${tab.mode}`} aria-current={mode === tab.mode ? 'page' : undefined}>{tab.label}</Link>)}</nav>}
-      <button type="button" onClick={refresh} disabled={loading || updating || saving !== null}>{updating ? '更新中…' : '刷新'}</button>
+      <div className="feed-tools">
+        <Link to="/?search=1" state={{ fromFeed: true }} aria-label="搜索讨论" className="feed-search">
+          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <circle cx="10.5" cy="10.5" r="7" /><path d="m16 16 5 5" />
+          </svg><span>搜索<span>讨论</span></span>
+        </Link>
+        <button type="button" onClick={refresh} disabled={loading || updating || saving !== null}>{updating ? '更新中…' : '刷新'}</button>
+      </div>
     </div>
     {mode === 'recommended' && <details className="feed-explanation"><summary>推荐如何选择内容</summary>
       <p>每条内容独立参与推荐，同一讨论的回复放在一起阅读。优先展示你关注和参与的近期讨论，再参考更新时间和已阅记录，并保留发现新内容的位置。</p>

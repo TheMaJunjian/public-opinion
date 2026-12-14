@@ -31,7 +31,9 @@
 .feed-tabs { display: flex; gap: 28px; }
 .feed-tabs a { color: var(--text-secondary); padding: 12px 2px; border-bottom: 2px solid transparent; font-size: 15px; }
 .feed-tabs a[aria-current] { color: var(--text-primary); border-bottom-color: currentColor; font-weight: 650; }
-.feed-navigation > button, .feed-card footer button, .feed-end button { background: none; border: 0; color: var(--text-secondary); font-size: 12px; padding: 8px 0; }
+.feed-tools { display: flex; align-items: center; gap: 18px; white-space: nowrap; }
+.feed-tools .feed-search { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; font-weight: 550; min-height: 44px; }
+.feed-tools button, .feed-card footer button, .feed-end button { background: none; border: 0; color: var(--text-secondary); font-size: 12px; padding: 8px 0; }
 .feed-explanation { color: var(--text-secondary); font-size: 12px; margin: 0 0 20px; line-height: 1.8; }
 .feed-explanation summary { cursor: pointer; width: fit-content; }
 .feed-explanation p { margin: 8px 0 0; max-width: 72ch; }
@@ -90,7 +92,8 @@
 .feed-skeleton span:first-child { width: 30%; }.feed-skeleton span:last-child { width: 70%; }
 @media (max-width: 640px) {
   .feed-tabs { gap: clamp(8px, 4vw, 24px); }
-  .feed-navigation > button { min-height: 44px; min-width: 40px; }
+  .feed-tools button { min-height: 44px; min-width: 40px; }
+  .feed-tools { gap: 10px; }
   .feed-page { padding: 28px 16px 48px; }
   .feed-header { flex-direction: column; align-items: flex-start; gap: 20px; margin-bottom: 20px; }
   .feed-card { padding: 18px 16px 10px; }
@@ -98,6 +101,16 @@
   .feed-actions { flex-direction: row; gap: 20px; }
   .feed-guest-options { margin: -10px 0 14px; }
   .feed-card footer { gap: 10px; flex-wrap: wrap; }
+}
+@media (max-width: 420px) {
+  .feed-tabs + .feed-tools .feed-search span span { display: none; }
+  .feed-tabs { gap: 12px; }
+}
+@media (max-width: 370px) {
+  .feed-tabs + .feed-tools .feed-search span { display: none; }
+  .feed-search { min-width: 40px; }
+  .feed-tools { gap: 2px; }
+  .feed-tabs { gap: 8px; }
 }
 .feed-reduced { font-size: 13px; color: var(--text-secondary); }
 .feed-reduced button { min-height: 44px; font-size: inherit; color: var(--fragment-accent); }

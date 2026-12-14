@@ -154,6 +154,19 @@ it('leaves the original journal untouched if the account changes during receipt 
   expect(api.pendingDiscussion('u')).toEqual(pending);
 });
 
+it('searches without writing a command or including the words in the request URL', async () => {
+  localStorage.removeItem('privateKey:device:alice');
+  vi.mocked(signPayloadWithPrivateJwk).mockClear();
+  const fetcher = vi.fn(async () => Response.json({ items: [], nextCursor: null }));
+  vi.stubGlobal('fetch', fetcher);
+  const input = { query: '每月统计', field: 'text' as const };
+  await api.searchDiscussions(input);
+  const [url, options] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+  expect(url).toBe('/api/ui/discussion-search');
+  expect(options).toMatchObject({ method: 'POST', body: JSON.stringify(input) });
+  expect(signPayloadWithPrivateJwk).not.toHaveBeenCalled();
+});
+
 it('refreshes a retained feed as a bounded read without a signing key or command operation', async () => {
   localStorage.removeItem('privateKey:device:alice');
   vi.mocked(signPayloadWithPrivateJwk).mockClear();

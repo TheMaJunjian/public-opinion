@@ -1,5 +1,6 @@
 import { signPayloadWithPrivateJwk } from '../utils/signature';
 import type { Session, Reference, ReadingMark,BodyVersion,Message as CoreMessage, DiscussionFilter, DiscussionPage, FeedMode, FeedPage } from '@gonglun/core';
+import type { DiscussionSearchField, DiscussionSearchPage } from '@gonglun/core';
 import { decodeWorkbenchSnapshot, type CompactSnapshot } from '@gonglun/core';
 import {
   cancelCommandBatch, isPendingMessage, queueCommand, runCommandBatch, prepareCommandBatch as prepareBatch,
@@ -76,9 +77,11 @@ export function getPrivateKeyForUser(username: string): string | null {
 const operationKeyFor = (owner: string, path: string, options: RequestInit) =>
   JSON.stringify([owner, path, options.method, options.body]);
 
+const bodyReads = new Set(['/snapshot/query', '/snapshot/discussion', '/body-versions/resolve', '/feed/refresh', '/discussion-search']);
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (path === '/points/activity' || path.startsWith('/notifications') || path === '/feed/hidden') return requestCore<T>(path, options);
-  const readOnly=['/snapshot/query','/snapshot/discussion','/body-versions/resolve','/feed/refresh'].includes(path.split('?')[0]);
+  const readOnly = bodyReads.has(path.split('?')[0]);
   const queued = options.method && options.method !== 'GET' && path !== '/reading-state'&&!readOnly ? queueCommand(path, options) : null;
   if (queued) return queued as T;
   const writes = !!options.method && options.method !== 'GET'&&!readOnly;
@@ -125,6 +128,8 @@ export const getPublicFeed = (cursor?: string, signal?: AbortSignal) =>
   request<FeedPage>(`/public-feed?${new URLSearchParams(cursor ? { cursor } : {})}`, { signal });
 export const getDiscussion = (id: string, cursor?: string, signal?: AbortSignal, filter: DiscussionFilter = 'all') =>
   request<DiscussionPage>(`/discussion?${new URLSearchParams({ id, ...(cursor && { cursor }), ...(filter !== 'all' && { filter }) })}`, { signal });
+export const searchDiscussions = (input: { query: string; field: DiscussionSearchField; cursor?: string; retain?: string[] }, signal?: AbortSignal) =>
+  request<DiscussionSearchPage>('/discussion-search', { method: 'POST', body: JSON.stringify(input), signal });
 export const getFeed = (mode: FeedMode, cursor?: string, signal?: AbortSignal, window?: { limit: number; retain: string[]; versions?: string[] }) => {
   if (window) return request<FeedPage>('/feed/refresh', { method: 'POST', body: JSON.stringify({ mode, ...window }), signal });
   const query = new URLSearchParams({ mode, limit: '20' });
@@ -167,7 +172,7 @@ async function requestCore<T>(path: string, options: RequestInit, owner = reques
   const privateReading=path==='/reading-state';
   const privateActivity=path==='/points/activity';
   const sessionAction = path.startsWith('/notifications') || path === '/feed/hidden' || feishu;
-  const readOnlySnapshot = ['/snapshot/query','/snapshot/discussion','/body-versions/resolve','/feed/refresh'].includes(path.split('?')[0]);
+  const readOnlySnapshot = bodyReads.has(path.split('?')[0]);
   let identityKey: string | undefined;
   const checkOwner = () => { if (requestOwner() !== owner) throw new DOMException('账户已切换，请重新操作', 'AbortError'); };
   if (path === '/auth/signing-key' || path === '/logout' || (privateReading||privateActivity||sessionAction)&&options.method==='POST') {

@@ -1,0 +1,46 @@
+.discussion-search { box-sizing: border-box; width: min(100%, 844px); margin: 0 auto; padding: 12px 28px 72px; }
+.discussion-search h1 { margin-bottom: 16px; }
+.search-fields { display: inline-flex; gap: 4px; border-radius: 9px; background: var(--soft); padding: 3px; border: var(--rule); }
+.search-fields button { font-size: 14px; min-height: 36px; border-radius: 6px; padding: 4px 16px; color: var(--text-secondary); }
+.search-fields button[aria-pressed=true] {
+  color: var(--text-primary); background: var(--surface-card); font-weight: 600; box-shadow: 0 1px 4px #0002;
+}
+.search-form-row { display: flex; gap: 10px; margin-top: 14px; }
+.search-input {
+  display: flex; align-items: center; flex: 1; min-width: 0; min-height: 46px;
+  border: var(--rule); background: var(--surface-card); border-radius: 8px;
+}
+.search-input:has(input:focus) { outline: 2px solid var(--fragment-accent); outline-offset: 1px; }
+.search-input input:focus-visible { outline: none !important; }
+.search-input input {
+  width: 100%; min-width: 0; padding: 10px 0 10px 14px; border: 0; outline: none;
+  font: inherit; font-size: 16px; color: var(--text-primary); background: transparent;
+}
+.search-input input::-webkit-search-cancel-button { display: none; }
+.search-input button { min-width: 44px; height: 44px; font-size: 21px; color: var(--text-secondary); }
+.search-status { margin: 14px 0 18px; }
+.search-empty { color: var(--text-secondary); }
+.search-results { display: grid; gap: 14px; }
+.search-result { padding: 0; }
+.search-hit { display: grid; gap: 9px; padding: 20px 24px; border-radius: inherit; }
+.search-hit p { white-space: normal; font-size: 16px; line-height: 1.85; }
+.search-excerpt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.search-parent {
+  display: flex; gap: 10px; align-items: baseline; font-size: 13px;
+  margin: 0 24px; padding: 13px 0; border-top: var(--rule);
+}
+.search-parent strong { flex: 0 0 auto; max-width: 42%; }
+.search-parent span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-secondary); }
+.discussion-search.reader .search-hit:hover { background: var(--soft); text-decoration: none; }
+.reader .search-hit:hover h2 { text-decoration: underline; text-underline-offset: 4px; }
+.discussion-search .reader-alert button { margin-left: 12px; font-weight: 600; text-decoration: underline; }
+.search-more {
+  display: block; width: 100%; margin-top: 18px; min-height: 46px;
+  border: var(--rule); border-radius: 8px; color: var(--text-primary); background: var(--surface-card);
+}
+@media (max-width: 640px) {
+  .discussion-search { padding: 4px 16px 48px; }
+  .search-fields button { min-height: 40px; }
+  .search-hit { padding: 16px; }
+  .search-parent { margin-inline: 16px; }
+}

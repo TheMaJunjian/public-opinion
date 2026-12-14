@@ -14,6 +14,7 @@ import { windowSnapshot } from './window-snapshot.js';
 import { discussionSnapshot } from './discussion-snapshot.js';
 import { feedPage, feedQuerySchema, feedRefreshSchema, feedHiddenSchema, feedResponse, hideFeedMessage, latestPage, reducedPage } from './feed.js';
 import { discussionQuery, publicFeedQuery, readDiscussion, withDiscussionParents, withNotificationReplies } from './discussion-reader.js';
+import { discussionSearchQuery, searchDiscussions } from './discussion-search.js';
 import { measureQueries } from './query-timing.js';
 import {bodyVersionSchema} from './reference-schema.js';
 import {validateBodyVersion} from './validation.js';
@@ -61,6 +62,14 @@ export function createUiRouter(store: Store, publish: () => Promise<void>) {
     get('/discussion',async(req,res)=>{
         const viewer=(await currentSession(store,req))?.user.id;
         res.set('Cache-Control','private, no-store').json(await readDiscussion(store,viewer,discussionQuery.parse(req.query)));
+    });
+    // Keep search terms out of URLs and access logs. This read never creates a session or reading mark.
+    router.post('/discussion-search',(req,res,next)=>{
+        void store.read(async()=>{
+            const query=discussionSearchQuery.parse(req.body);
+            const viewer=(await currentSession(store,req))?.user.id;
+            res.set('Cache-Control','private, no-store').json(await searchDiscussions(store,viewer,query));
+        }).catch(next);
     });
     // A bounded read body avoids putting hundreds of retained IDs into a URL.
     router.post('/feed/refresh',(req,res,next)=>{

@@ -4,6 +4,7 @@ import { afterEach, expect, it } from 'vitest';
 import { PARTICIPATION_AGREEMENT_VERSION, type DiscussionPage, type FeedPage } from '@gonglun/core';
 import { cleanupTestDatabases, createTestApp } from './test-database.js';
 import { executeBatch, executeCommand } from './ui-commands.js';
+import { Mutation } from './db.js';
 
 afterEach(cleanupTestDatabases);
 
@@ -175,6 +176,102 @@ async function meeting() {
     (await request(app).get('/api/ui/discussion').query({ id, limit: 2, cursor }).expect(200)).body;
   return { app, store, member, read };
 }
+
+it('finds literal text beyond a preview and links a reply to its real author and parent without recording a read', async () => {
+  const { app, store, member } = await meeting();
+  const alice = await member('Alice'), bob = await member('Bob');
+  const parent = await alice.say('按月统计，还是按季度统计？');
+  const body = '🌿'.repeat(255) + '试行[Q1]+  \n10%_A，期末复盘。' + '后续'.repeat(150);
+  const reply = await bob.say('先看样本量\n' + body);
+  await bob.link(parent, reply, 'REFERENCE');
+  await bob.say('试行Q111 10%XA');
+  const before = await store.latestSequence();
+  const search = (query: string, field = 'text') => request(app).post('/api/ui/discussion-search')
+    .send({ query, field }).expect('Cache-Control', 'private, no-store').expect(200);
+  const result = await search('  [q1]+ 10%_a  ');
+  expect(result.body.items).toHaveLength(1);
+  const hit = result.body.items[0];
+  expect(hit).toMatchObject({ id: reply, revision: 1, author: { username: 'Bob' },
+    inReplyTo: { relation: 'reference', message: { id: parent, author: { username: 'Alice' } } },
+    match: { field: 'body', start: body.indexOf('['), text: '[Q1]+ 10%_A' } });
+  expect(body.slice(hit.match.start, hit.match.end)).toBe('[Q1]+  \n10%_A');
+  expect(hit.match.after).toContain('期末复盘。');
+  expect(hit.match.before.length + hit.match.after.length).toBeLessThanOrEqual(96);
+  expect(result.text).not.toContain('后续'.repeat(100));
+  expect(result.text).not.toMatch(/"parts"|"content"|"signature"|"spending"|�/);
+  expect((await search('样本')).body.items[0].match).toMatchObject({ field: 'title', start: 2, end: 4 });
+  expect((await search('LIC', 'author')).body.items).toMatchObject([{ id: parent, match: { field: 'author', text: 'lic' } }]);
+  expect((await search('Alice')).body.items).toEqual([]);
+  expect((await search(reply)).body.items).toEqual([]);
+  expect(await store.latestSequence()).toBe(before);
+});
+
+it('continues through a window of long posts with the same sequence and finds a match past a split emoji', async () => {
+  const { app, store, member } = await meeting();
+  const { user } = await member('mika');
+  await store.transaction(async () => {
+    const tx = new Mutation(store);
+    for (let i = 0; i <= 60; i++) {
+      const text = '文'.repeat(419) + '🌿' + (i ? '临时记录' : '早春的变化');
+      await tx.create(user.id, [{ type: 'text', id: 'body', text }], undefined, 'note-' + String(i).padStart(2, '0'));
+    }
+    await tx.commit();
+  });
+  const url = '/api/ui/discussion-search', query = '早春';
+  const window = (await request(app).post(url).send({ query }).expect(200)).body;
+  expect(window.items).toEqual([]);
+  expect(window.nextCursor).toBeTruthy();
+  expect(Buffer.from(window.nextCursor, 'base64url').toString('utf8')).not.toContain('note-');
+  const next = (await request(app).post(url).send({ query, cursor: window.nextCursor }).expect(200)).body;
+  expect(next.items).toMatchObject([{ id: 'note-00', match: { field: 'body', start: 421, end: 423 } }]);
+  expect(next.items[0].match.before).toContain('🌿');
+  expect(next.nextCursor).toBeNull();
+});
+
+it('rechecks publication and personal visibility for search, including retained matches and reply context', async () => {
+  const { app, store, member } = await meeting();
+  const alice = await member('alice'), bob = await member('bob');
+  const parent = await alice.say('北区规划的上文');
+  const reply = await alice.say('北区规划的回应');
+  await alice.link(parent, reply);
+  const own = await alice.say('北区规划未通过的消息');
+  const url = '/api/ui/discussion-search', query = '北区规划';
+  const results = await bob.agent.post(url).send({ query }).expect(200);
+  expect(results.body.items).toHaveLength(3);
+  await bob.hide(parent);
+  await store.transaction(async () => {
+    await store.db.prepare("UPDATE moderation_cases SET status='rejected' WHERE \"messageId\"=$1").run(own);
+  });
+  for (const retain of [undefined, [parent, reply, own]]) {
+    expect((await bob.agent.post(url).send({ query, retain }).expect(200)).body.items).toEqual([]);
+  }
+  for (const client of [request(app), alice.agent]) {
+    const result = await client.post(url).send({ query: 'alice', field: 'author' }).expect(200);
+    expect(result.body.items).toHaveLength(2);
+    expect(result.text).not.toContain(own);
+    expect(result.text).not.toContain('未通过');
+  }
+});
+
+it('keeps a search cursor bound to the viewer and question, ignoring newer posts and rejecting invalid searches', async () => {
+  const { app, member } = await meeting();
+  const alice = await member('alice');
+  const first = await alice.say('查找这段话一'), last = await alice.say('查找这段话二');
+  const url = '/api/ui/discussion-search', query = '查找这段话';
+  const page = (await request(app).post(url).send({ query, limit: 1 }).expect(200)).body;
+  expect(page.items).toMatchObject([{ id: last }]);
+  const cursor = page.nextCursor;
+  expect(cursor).toBeTruthy();
+  await alice.say('查找这段话三');
+  const next = (await request(app).post(url).send({ query, cursor }).expect(200)).body;
+  expect(next).toMatchObject({ items: [{ id: first }], nextCursor: null });
+  await alice.agent.post(url).send({ query, cursor }).expect(409);
+  await request(app).post(url).send({ query: '另一段话', cursor }).expect(409);
+  for (const invalid of [{ query: '  ' }, { query: '长'.repeat(81) }, { field: 'raw' }, { limit: 31 },
+    { retain: [first], cursor }, { userId: alice.user.id }, { retain: Array(31).fill(first) }, { retain: ['invalid\0id'] }]) {
+    await request(app).post(url).send({ query, ...invalid }).expect(400);
+  }
+});
 
 it('distinguishes a public invitation from an author-only reading of a restricted discussion', async () => {
   const { app, member, store, read } = await meeting();

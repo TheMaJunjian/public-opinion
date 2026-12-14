@@ -44,6 +44,22 @@ export interface DiscussionParent {
   relation: DiscussionLink;
   message: FeedPreview;
 }
+export type DiscussionSearchField = 'text' | 'author';
+/** UTF-16 offsets into the original reader field, before shortening whitespace. */
+export interface DiscussionMatch {
+  field: 'title' | 'body' | 'author';
+  start: number;
+  end: number;
+}
+export interface DiscussionSearchHit extends FeedPreview {
+  inReplyTo?: DiscussionParent;
+  match: DiscussionMatch & { before: string; text: string; after: string };
+}
+export interface DiscussionSearchPage {
+  items: DiscussionSearchHit[];
+  /** A bounded window can have no visible matches and still have older entries. */
+  nextCursor: string | null;
+}
 export interface DiscussionResponse extends FeedPreview {
   relationId: string;
   relation: DiscussionLink;

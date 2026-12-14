@@ -18,7 +18,7 @@ export const discussionQuery = publicFeedQuery.extend({ id: identifier, filter: 
 const cursorSchema = z.object({ subject: identifier, filter: responseFilter, revision: z.number().int().positive(),
   sequence: z.number().int().nonnegative().safe(), id: identifier }).strict();
 
-async function parentsFor(store: Store, viewer: string | undefined, ids: string[], published = false) {
+export async function parentsFor(store: Store, viewer: string | undefined, ids: string[], published = false) {
   const result = { parents: new Map<string, DiscussionParent>(), links: new Map<string, Edge & { revision: number }>(),
     suppressed: new Set<string>(), reduced: new Set<string>() };
   if (!ids.length) return result;

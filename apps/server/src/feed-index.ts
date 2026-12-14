@@ -2,6 +2,7 @@ import { discussionParts, hasModeratedContent, hasReviewContext, messageDisplayD
 import type { Store } from './db.js';
 import { boundedExcerpt } from './excerpt.js';
 
+export const FEED_EXCERPT_LIMIT = 420;
 const labels: Record<string, string> = { classify: '分类', summary: '总结', proposal: '提案', 'rule-change': '提案', operations: '公告', delegate: '委托', release: '代码' };
 
 export function feedContent(message: Message) {
@@ -24,7 +25,7 @@ export function feedContent(message: Message) {
     : message.parts.some(part => part.type === 'code') ? '代码' : '讨论';
   const parts = discussionParts(content, kind);
   const summary = [parts.title, parts.body].map(part => part?.trim().replace(/\s+/g, ' ')).filter(Boolean).join('\n');
-  const excerpt = boundedExcerpt(summary, 420);
+  const excerpt = boundedExcerpt(summary, FEED_EXCERPT_LIMIT);
   if (!excerpt) return null;
   return { content, entry: { id: message.id, authorId: message.authorId, revision: message.revision, sequence: message.sequence,
     createdAt: message.createdAt, updatedAt: message.updatedAt, excerpt, kind,

@@ -5,6 +5,9 @@ import { applyOrganization, reconcileOrganizationEffects, reconcileOrganizationR
 import { dataOf, distributeOperations, hasEffect, lockDelegation, markEffect, oneTarget, openSettlement, placeMessageValueWager, placeValueWager, placeWager, relationTarget, settleDue, terminate } from './economy.js';
 import { parseSend, partsSchema, readReference, validateReferences } from './validation.js';
 import { recordPersonal } from './personal-actions.js';
+import { isInvitation } from './invitation-model.js';
+import { applyInvitation } from './invitations.js';
+import { settleInvitations } from './invitation-settlement.js';
 import { notificationRecipients } from './notifications.js';
 import { normalizeAnnotationStance } from './annotation-stances.js';
 import {chargeMessage} from './message-spending.js';
@@ -33,6 +36,7 @@ async function authorize(tx: Mutation, message: Message, user: User) {
     const data = dataOf(proposal);
     const target = oneTarget(proposal, 'amend');
     const current = await tx.store.message(target.messageId);
+    if (isInvitation(current.parts)) throw new DomainError('邀请和履约记录不能改写，请追加回应', 409);
     if(relations(current).some(p=>REVIEW_RELATIONS.has(p.relation)||['review-record','review-enrollment'].includes(p.relation)))throw new DomainError('审核记录不可改写，请追加新的关系消息',409);
     if (current.authorId !== user.id)
         throw new DomainError('只有原消息作者可以确认自己的内容修改', 403);
@@ -50,6 +54,7 @@ async function authorize(tx: Mutation, message: Message, user: User) {
     }
     if(parts.some(p=>p.type==='relation'&&(REVIEW_RELATIONS.has(p.relation)||['review-record','review-enrollment'].includes(p.relation))))
         throw new DomainError('审核记录只能通过审核操作新增，不能由修改消息生成',409);
+    if (isInvitation(parts)) throw new DomainError('不能通过修改消息生成邀请或履约记录', 409);
     const reasonMarkers=(items:Part[])=>items.filter(p=>p.type==='relation'&&p.relation.toLowerCase()==='review-reason');
     if(!isDeepStrictEqual(reasonMarkers(parts),reasonMarkers(current.parts)))
         throw new DomainError('审核理由与决定的关联不能更改',409);
@@ -183,6 +188,7 @@ export async function send(store: Store, user: User, raw: unknown, options: {
         // Releasing existing escrows may record protocol debt; new reviews and appeals must be funded.
         const reviewAdministration=reviewAction&&actionParts.some(p=>p.type==='relation'&&['review-settle','review-finalize'].includes(p.relation));
         await chargeMessage(store,message,true,reviewAdministration);
+        await applyInvitation(tx, message);
         await enrollModeration(tx,message);
         await processModerationAction(tx,message,input.reviewWager??0,stanceInput!==supplied);
         if (!valueVote) await placeMessageValueWager(tx, message);
@@ -226,7 +232,12 @@ export async function send(store: Store, user: User, raw: unknown, options: {
 export async function processDue(store: Store): Promise<Change | null> {
     // Most ticks are idle. Recheck under the ledger lock only when work exists;
     // concurrent workers still settle each due round exactly once.
-    if (!await store.db.prepare("SELECT 1 FROM rounds WHERE (body::jsonb #>> '{status}')='waiting' AND (body::jsonb #>> '{endsAt}')<=$1 LIMIT 1").get(now())) return null;
-    return await store.transaction(async () => { const tx = new Mutation(store); if (!(await settleDue(tx)))
-        return null; return await tx.commit(); });
+    if (!await store.db.prepare(`SELECT 1 FROM rounds WHERE (body::jsonb #>> '{status}')='waiting' AND (body::jsonb #>> '{endsAt}')<=$1
+        UNION ALL SELECT 1 FROM response_invitations WHERE "dueAt"<=$1 LIMIT 1`).get(now())) return null;
+    return store.transaction(async () => {
+        const tx = new Mutation(store);
+        const rounds = await settleDue(tx);
+        const invitations = await settleInvitations(tx);
+        return rounds || invitations ? tx.commit() : null;
+    });
 }

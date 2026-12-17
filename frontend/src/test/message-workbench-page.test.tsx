@@ -75,6 +75,7 @@ const { mockApi, mockNavigate, mockGraphView, graphRendering, viewerRoute } = vi
     castVote: vi.fn(),
     closeAndSettle: vi.fn(),
     getMessageTagCounts: vi.fn().mockResolvedValue({ counts: {} }),
+    getContactIdentity: vi.fn(), findContacts: vi.fn(),
     getReview:vi.fn(),
     sendReviewAction:vi.fn(),
   };
@@ -843,6 +844,54 @@ describe('rejected child container boundaries and single-side comparison',()=>{
     }
   });
 
+  it('switches public perspectives without reloading the discussion, clearing drafts or switching the signed-in viewer', async () => {
+    const focus = makeMessage('perspective-target', '一条待更正的消息');
+    const mine = { ...makeRelation(), id: 'my-version', relationType: 'CORRECT', sourceMessageId: null,
+      targetRefs: [{ kind: 'message', messageId: focus.id }],
+      payload: { correctionBeforeContent: focus.content, correctionAfterContent: '本人选定的版本' } };
+    const theirs = { ...mine, id: 'their-version', createdBy: participant,
+      payload: { ...mine.payload, correctionAfterContent: '对方选定的版本' } };
+    const corrections = [mine, theirs].map(rel => ({ ...makeMessage(rel.id, rel.payload.correctionAfterContent),
+      kind: 'RELATION', relationType: rel.relationType, targetRefs: rel.targetRefs, relationPayload: rel.payload, createdBy: rel.createdBy }));
+    const original = mockApi.getDiscussionSnapshot.getMockImplementation()!;
+    mockApi.getDiscussionSnapshot.mockResolvedValue({ regionId: 'perspectives', sequence: 4,
+      scope: { messageId: null, title: '一条消息的两个版本' }, messages: [focus, ...corrections],
+      relations: [mine, theirs], users: [makeUser(), participant], stakes: {}, tagCounts: {}, attentionUsers: {},
+      discussion: { focusId: focus.id, pageIds: [], nextCursor: null, memberCounts: {} } });
+    mockApi.getContactIdentity.mockResolvedValue(participant);
+    mockApi.findContacts.mockResolvedValue({ people: [participant] });
+    const previousUrl = window.location.href;
+    window.history.replaceState(null, '', '/messages?msg=perspective-target&locate=1&perspective=participant');
+    viewerRoute.nativeRouter = true; graphRendering.actual = true;
+    const geometry = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 120, 600, 400));
+    const view = render(<BrowserRouter><Routes><Route path="/messages" element={<MessageWorkbenchPage />} /></Routes></BrowserRouter>);
+    try {
+      await screen.findByText('回到我的视角');
+      await waitForWorkbenchIdle();
+      expect(document.querySelector('[data-workbench-perspective]')).toHaveTextContent(/阅览视角 · participant.*操作账号 · tester/);
+      expect(messageCanvas().getByText('对方选定的版本')).toBeVisible();
+      expect(mockApi.getContactIdentity).toHaveBeenCalledWith(participant.id, expect.any(AbortSignal));
+      const input = screen.getByPlaceholderText('输入一条新文本消息（支持自由换行）');
+      fireEvent.change(input, { target: { value: '视角无关的草稿' } });
+      const requests = mockApi.getDiscussionSnapshot.mock.calls.length;
+      fireEvent.click(screen.getByText('回到我的视角'));
+      await waitFor(() => expect(messageCanvas().getByText('本人选定的版本')).toBeVisible());
+      expect(new URL(window.location.href).searchParams.get('msg')).toBe(focus.id);
+      expect(new URL(window.location.href).searchParams.has('perspective')).toBe(false);
+      fireEvent.click(screen.getByRole('button', { name: '阅览视角' }));
+      const picker = await screen.findByRole('dialog', { name: '切换阅览视角' });
+      fireEvent.click(await within(picker).findByRole('button', { name: /participant/ }));
+      await waitFor(() => expect(messageCanvas().getByText('对方选定的版本')).toBeVisible());
+      expect(input).toHaveValue('视角无关的草稿');
+      expect(mockApi.getDiscussionSnapshot.mock.calls).toHaveLength(requests);
+      expect(mockApi.createMessage).not.toHaveBeenCalled();
+      expect(mockApi.createRelation).not.toHaveBeenCalled();
+    } finally {
+      view.unmount(); mockApi.getDiscussionSnapshot.mockImplementation(original);
+      viewerRoute.nativeRouter = false; graphRendering.actual = false;
+      window.history.replaceState(null, '', previousUrl); geometry.mockRestore();
+    }
+  });
   it('keeps the draft and finishes a jump when a large destination switches to the full workbench', async () => {
     const original = mockApi.getWorkbenchSnapshot.getMockImplementation()!;
     const origin = makeMessage('small-origin', '当前阅读的正文'), target = makeMessage('large-destination', '大讨论中的目标正文');
@@ -1506,6 +1555,17 @@ describe('rejected child container boundaries and single-side comparison',()=>{
       }
       await click('继续编辑');
       await waitFor(() => expect(graph()).not.toHaveTextContent('仅在消息图预演'));
+      if (device === 'desktop') {
+        mockApi.findContacts.mockResolvedValue({ people: [participant] });
+        mockApi.getContactIdentity.mockResolvedValue(participant);
+        const samePanel = graph();
+        await click('阅览视角');
+        const picker = await screen.findByRole('dialog', { name: '切换阅览视角' });
+        fireEvent.click(await within(picker).findByRole('button', { name: /participant/ }));
+        await screen.findByRole('button', { name: '回到我的视角' });
+        expect(graph()).toBe(samePanel);
+        expect(screen.getByRole('textbox', { name: '正文' })).toHaveValue('仅在消息图预演');
+      }
       fireEvent.change(screen.getByRole('textbox', { name: '正文' }), { target: { value: '第二次图上预演' } });
       await click('预览回复');
       await waitFor(() => expect(graph()).toHaveTextContent('第二次图上预演'));
@@ -1819,6 +1879,15 @@ describe('rejected child container boundaries and single-side comparison',()=>{
       expect(await screen.findByText('你已反对')).toBeVisible();
       expect(screen.queryByText('你已赞同')).not.toBeInTheDocument();
       const identity=screen.getByPlaceholderText('输入或选择发言人');
+      fireEvent.click(screen.getByRole('button',{name:'阅览视角'}));
+      const picker=await screen.findByRole('dialog',{name:'切换阅览视角'});
+      fireEvent.click(within(picker).getByRole('button',{name:'participant'}));
+      expect(identity).toHaveValue('tester');
+      expect(screen.getByText('你已反对')).toBeVisible();
+      expect(screen.queryByText('你已赞同')).not.toBeInTheDocument();
+      expect(mockApi.getContactIdentity).not.toHaveBeenCalled();
+      expect(mockApi.findContacts).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button',{name:'跟随本地身份'}));
       fireEvent.change(identity,{target:{value:'participant'}});
       expect(screen.queryByText('你已反对')).not.toBeInTheDocument();
       expect(screen.getAllByRole('img',{name:'正文已遮挡'})).toHaveLength(2);

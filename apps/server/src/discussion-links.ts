@@ -1,7 +1,10 @@
-import type { DiscussionLink } from '@gonglun/core';
+import type { DiscussionLink, DiscussionParent } from '@gonglun/core';
 import { primaryRelationSql, isReviewDiscussionSql } from './display-dependencies.js';
 
-export interface Edge { id: string; sequence: number; source: string; target: string; relation: DiscussionLink }
+export interface Edge {
+  id: string; sequence: number; source: string; target: string; relation: DiscussionLink;
+  invitation: DiscussionParent['invitation'] | null;
+}
 
 // refs indexes both ends. Only a source author's explicit, unambiguous link
 // between current whole messages may turn a standalone feed card into a reply.
@@ -14,7 +17,10 @@ export function edgeSql(direction: 'source' | 'target' | 'relation', { otherAuth
       AND EXISTS(SELECT 1 FROM refs other WHERE other."sourceId"=m.id AND other."targetId"<>r."targetId")
       AND NOT ${isReviewDiscussionSql('m')}
   )
-  SELECT l.id,l.sequence,s.id AS source,t.id AS target,
+  SELECT l.id,l.sequence,s.id AS source,t.id AS target,s."authorId",
+    CASE WHEN l.action #> '{roles,invitation}' IS NOT NULL THEN
+      (SELECT jsonb_build_object('id',e."invitationId",'action',e.action) FROM invitation_events e
+        WHERE e.id=l.id AND e.action IN ('answer','supplement')) END AS invitation,
     ${direction !== 'target' ? `(l.body::jsonb->>'revision')::integer AS revision,` : ''}
     CASE WHEN l.action->>'relation'='reply' AND s."authorId"=t."authorId" AND EXISTS (
       SELECT 1 FROM jsonb_array_elements(l.body::jsonb->'parts') p

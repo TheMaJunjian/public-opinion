@@ -8,7 +8,8 @@ import {useWorkbenchPortalTarget} from '../context/WorkbenchPortalContext';
 
 export type ReadingVersionAction={select:string}|'back'|'forward';
 
-export default function MessageReadingVersions({messageId,choices,displayedContent,displayedIdentity,defaultIdentity,recommendedIdentity,defaultContent,recommendedContent,history,windowState,windowScope,onNavigate,versionContent,versionIdentity}:{
+export default function MessageReadingVersions({messageId,perspective,choices,displayedContent,displayedIdentity,defaultIdentity,recommendedIdentity,defaultContent,recommendedContent,history,windowState,windowScope,onNavigate,versionContent,versionIdentity}:{
+  perspective?: string;
   versionIdentity?:(value:string)=>string|undefined;
   displayedIdentity?:string;defaultIdentity?:string;recommendedIdentity?:string;
   messageId:string;choices:ReadingVersionChoice[];displayedContent:string;defaultContent:string;recommendedContent:string;history:ReadingVersionHistory;windowState:DisplayHintWindow;windowScope:string;
@@ -64,7 +65,7 @@ export default function MessageReadingVersions({messageId,choices,displayedConte
     {open&&createPortal(<div ref={popupRef} id={popupId} role="dialog" aria-label={`消息 ${messageId} 的版本`} data-reading-version-dialog="true"
       style={{...dialogStyles.panel,position:'fixed',left:position.left,top:position.top,transform:position.above?'translateY(-100%)':undefined,zIndex:10050,width:280,maxWidth:'calc(100vw - 36px)',maxHeight:'calc(100vh - 24px)',overflowY:'auto',padding:'8px 10px',fontSize:11,lineHeight:1.6}}>
       <div className="reading-version-header" style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,marginBottom:8}}><span>切换阅览版本</span><button type="button" aria-label="关闭版本选择" onClick={close} style={actionStyle}>关闭</button></div>
-      {!hasPersonalChoice&&<div style={{marginBottom:8,color:'var(--ink-94a3b8)'}}>当前用户尚未选择，默认跟随推荐选择。</div>}
+      {!hasPersonalChoice&&<div style={{marginBottom:8,color:'var(--ink-94a3b8)'}}>{perspective ? <>未见 <bdi>{perspective}</bdi> 的公开选择，沿用公共推荐。</> : '当前用户尚未选择，默认跟随推荐选择。'}</div>}
       {differsFromRecommendation&&<div style={{marginBottom:8,color:'var(--ink-7dd3fc)'}}>当前正文与推荐显示不同。</div>}
       {(overridden||fixed)&&<div style={{marginBottom:8,color:'var(--ink-fbbf24)'}}>
         <div>{fixed?'当前固定查看此正文。':'当前显示与默认版本不同。'}</div>

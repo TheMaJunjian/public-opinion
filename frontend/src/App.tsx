@@ -26,6 +26,8 @@ const LoginPage = lazy(() => import('./pages/LoginPage'));
 const RegisterPage = lazy(() => import('./pages/RegisterPage'));
 const HomePage = lazy(() => import('./pages/HomePage'));
 const DiscussionPage = lazy(() => import('./pages/DiscussionPage'));
+const InvitationPage = lazy(() => import('./pages/invitations/InvitationPage'));
+const UserPage = lazy(() => import('./pages/UserPage'));
 const MessageWorkbenchPage = lazy(() => import('./pages/MessageWorkbenchPage'));
 const ExportViewerModal = lazy(() => import('./components/ExportViewerModal'));
 const FeishuMeetingPage = lazy(() => import('./pages/FeishuMeetingPage'));
@@ -169,6 +171,8 @@ function AppContent() {
                   <Route path="/register" element={<RegisterPage />} />
                   <Route path="/" element={<HomePage />} />
                   <Route path="/discussion" element={<DiscussionPage />} />
+                  <Route path="/users/:userId" element={<UserPage />} />
+                  <Route path="/invitations/:invitationId?" element={<InvitationPage />} />
                   <Route path="/messages" element={<OnlineWorkbenchRoute />} />
                   <Route path="/messages/:messageId" element={<OnlineWorkbenchRoute />} />
                   <Route path="/feishu/:legacyId?" element={<FeishuMeetingPage />} />

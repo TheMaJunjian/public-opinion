@@ -747,7 +747,7 @@ it('counts an account once per side and overall, keeps value separate and exclud
   await carol.vote(parent, 30, '试行');
   const { stance, value } = await read(parent);
   expect(stance).toMatchObject({ status: 'open', result: null, people: 3, pro: { people: 2, points: 10 }, con: { people: 1, points: 15 } });
-  expect(stance?.pro.contributors).toContainEqual({ username: 'bob', points: 5 });
+  expect(stance?.pro.contributors).toContainEqual({ id: bob.user.id, username: 'bob', points: 5 });
   expect(value).toMatchObject({ pro: { people: 1, points: 1 }, con: { people: 0, points: 0 } });
   const home = await request(app).get('/api/ui/public-feed').expect(200);
   expect(home.body.items[0].stance).toEqual({ status: 'open', result: null, pro: { people: 2, points: 10 }, con: { people: 1, points: 15 } });

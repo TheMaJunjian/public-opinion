@@ -1,4 +1,5 @@
 import type { ExportData } from '../api/client';
+import type { ReadingIdentity } from './readingIdentity';
 import type { Part } from '@gonglun/core';
 import { deriveContainerEffect, isContainerType } from '../pages/workbench/model/containerEffect';
 import { archiveToWorkbenchSnapshot, projectWorkbenchSnapshot } from './workbenchProjection';
@@ -77,7 +78,7 @@ function indexProjection(data: ExportData, rows: Row[], relations: RelationRow[]
 }
 
 /** One immutable source revision. No projected message from a previous scope is retained. */
-export function createZhihuStructuralViewer(data: ExportData, username: string | null,
+export function createZhihuStructuralViewer(data: ExportData, username: ReadingIdentity,
   hydrate: (selected: ExportData) => Promise<ExportData> = selected => hydratePagedArchive(data, selected)) {
   const byId = new Map(data.messages.map(row => [row.id, row]));
   const order = new Map(data.messages.map((row, index) => [row.id, index]));

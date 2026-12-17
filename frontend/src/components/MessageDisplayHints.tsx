@@ -29,6 +29,7 @@ import {ComparisonReadingContext} from './ComparisonReadingContext';
 import {comparisonCorrectionInfluences,createComparisonBasis,isComparisonRead} from '../pages/workbench/model/comparisonReading';
 import {displayChoiceBasis} from '../pages/workbench/model/displayChoiceBasis';
 import {useWorkbenchPortalTarget} from '../context/WorkbenchPortalContext';
+import { matchesReader, readingIdentity } from '../utils/readingIdentity';
 
 type ViewMessage = (messageId: string,event: MouseEvent,record: boolean,affectedId?:string) => void;
 type InfluenceVisit={recordId:string;targetId:string;items:ReadingInfluence[]};
@@ -45,6 +46,36 @@ const DisplayHintsContext = createContext<{data:ReturnType<typeof deriveDisplayH
   versionContent:(messageId:string,value:string)=>string|undefined}|null>(null);
 const noWindow={subscribe:()=>()=>{},getSnapshot:()=>null};
 export const useReadingDisplayContext=()=>useContext(DisplayHintsContext);
+
+/** Distinguish an explicit stance from a public fallback or a manual preview. */
+export function PerspectiveNote({ message }: { message: DemoMessage }) {
+  const context = useReadingDisplayContext();
+  const name = context?.input.perspective?.username;
+  if (!context || !name || message.restricted || message.readerPreview) return null;
+  const { data, input } = context;
+  const correction = data.correctionHints.get(message.id);
+  const stance = data.personalStances.get(message.id);
+  const record = stance && input.personalEffect.msgMap.get(stance.relMsgId);
+  const target = record?.executedStance?.target;
+  const explicit = stance && record && record.id !== message.id && !record.restricted && !record.readerPreview &&
+    matchesReader(readingIdentity(input.perspective, input.username), record.author, record.authorId) &&
+    (!target?.context || target.context.kind === 'UNKNOWN' ||
+      target.context.kind === 'MESSAGE' && !target.context.version?.corrections.length);
+  const scope = data.hints.get(message.id);
+  const basis = correction ? !correction.matchesPersonal ? 'preview' :
+    data.personalCorrectionChoices.has(message.id) ? 'personal' : 'recommended' :
+    scope?.source === 'recommended' && !scope.hasPersonalChoice ? 'recommended' : undefined;
+  if (!explicit && !basis) return null;
+  return <>
+    {explicit && <span className="perspective-note" data-basis="explicit" title={stance.relMsgId}>
+      <bdi>{name}</bdi> · {stance.type === 'agree' ? '赞同' : '反对'}{correction && '原文'}
+    </span>}
+    {basis && <span className="perspective-note" data-basis={basis}>
+      {basis === 'preview' ? '临时查看版本' : basis === 'personal' ? <><bdi>{name}</bdi> · 更正选择</> :
+        correction ? '正文按公共推荐' : '公共推荐'}
+    </span>}
+  </>;
+}
 
 /** Both reading surfaces confirm the same visible body and exact influence events. */
 export function useMessageReadingConfirmation(messageId:string|null,scope:'message'|'corrections'='message',enabled=true){
@@ -138,7 +169,8 @@ export function MessageDisplayMarker({messageId,viewTag=false,scope='message',co
   const message=context.input.personalEffect.msgMap.get(messageId);
   const versions=context.input.corrections.get(messageId)?.versions??[];
   const originalVersion=bodyVersion(messageId,context.input.personalEffect.msgMap.get(messageId)?.revision??1);
-  const choices=readingVersionChoices(context.input.personalEffect.msgMap.get(messageId)?.content??'',context.input.corrections.get(messageId)?.current,context.data.recommendedCorrections.get(messageId)?.current,context.data.personalCorrectionChoices.has(messageId),versions,originalVersion);
+  const perspective = context.input.perspective?.username;
+  const choices=readingVersionChoices(context.input.personalEffect.msgMap.get(messageId)?.content??'',context.input.corrections.get(messageId)?.current,context.data.recommendedCorrections.get(messageId)?.current,context.data.personalCorrectionChoices.has(messageId),versions,originalVersion,perspective);
   const frozen=Object.values(context.versionHistory.getSnapshot().get(messageId)?.frozen??{}).flatMap(version=>version.bodyVersion?[version.bodyVersion]:[]);
   for(const version of [...context.knownBodyVersions.get(messageId)??[],...frozen]){
     const identity=bodyVersionKey(version);
@@ -160,7 +192,7 @@ export function MessageDisplayMarker({messageId,viewTag=false,scope='message',co
   const personallyActive=hint.personalActive;
   const statisticallyActive=hint.recommendedActive;
   const selectionDiffers=personallyActive!==statisticallyActive;
-  const effectiveStatus=hint.hasPersonalChoice?(personallyActive?'选择显示':'选择不显示'):'无选择，与推荐相同';
+  const effectiveStatus=(perspective ? perspective+' · ' : '')+(hint.hasPersonalChoice?(personallyActive?'选择显示':'选择不显示'):'无选择，与推荐相同');
   const recommendedStatus=statisticallyActive?'推荐显示':'推荐不显示';
   const readComparison=match.readChanged===undefined?'暂无上次已阅记录':match.readChanged?'与上次已阅不同':'与上次已阅一致';
   const comparisonStatus=hint.hasPersonalChoice?(selectionDiffers?'本消息在选择与推荐下的显示不同':'本消息在选择与推荐下的显示相同'):'无选择，与推荐相同';
@@ -394,7 +426,7 @@ export function MessageDisplayMarker({messageId,viewTag=false,scope='message',co
     onKeyDown={event=>event.stopPropagation()} onDoubleClick={event=>event.stopPropagation()}
     onClick={event=>{event.stopPropagation();context.onView(messageId,event,true);}}
     style={{padding:'0 2px',border:0,borderRadius:3,background:'transparent',color:'var(--ink-94a3b8)',fontSize:9,lineHeight:'16px',cursor:'pointer',userSelect:'none',pointerEvents:'auto'}}>查看</button>}
-  {showVersions&&!compact&&<MessageReadingVersions messageId={messageId} choices={choices} displayedContent={hint.displayed.content} defaultContent={hint.personal.content} recommendedContent={hint.recommended.content}
+  {showVersions&&!compact&&<MessageReadingVersions messageId={messageId} perspective={perspective} choices={choices} displayedContent={hint.displayed.content} defaultContent={hint.personal.content} recommendedContent={hint.recommended.content}
     displayedIdentity={correctionVersionIdentity((context.input.displayCorrections??context.input.corrections).get(messageId)?.current,originalVersion)} defaultIdentity={correctionVersionIdentity(context.input.corrections.get(messageId)?.current,originalVersion)} recommendedIdentity={correctionVersionIdentity(context.data.recommendedCorrections.get(messageId)?.current,originalVersion)}
     history={context.versionHistory} windowState={context.windowState} windowScope={context.windowScope}
     versionContent={value=>context.versionContent(messageId,value)} versionIdentity={value=>context.versionIdentity(messageId,value)}
@@ -615,7 +647,7 @@ export function MessageDisplayHintsScope({messageId,side,children}:{messageId?:s
   const parent=useContext(DisplayHintsContext);
   const input=useMemo(()=>{
     if(!parent||!messageId||!side)return null;
-    return {...parent.input,displayEffect:deriveContainerEffect({...parent.input,username:parent.input.username,
+    return {...parent.input,displayEffect:deriveContainerEffect({...parent.input,username:readingIdentity(parent.input.perspective,parent.input.username),
       stakeCounts:parent.input.personalEffect.stakeCounts,assumption:{messageId,side}})};
   },[parent?.input,messageId,side]);
   return input&&parent?<MessageDisplayHintsProvider input={input} onView={parent.onView} onMarkRead={parent.onMarkRead} onReadNavigate={parent.onReadVisit} readingError={parent.readingError}

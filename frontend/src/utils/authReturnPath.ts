@@ -27,6 +27,8 @@ export function readerExit(state: unknown) {
   const origin = graphAfterLogin(state);
   if (origin) return { path: discussionPath(origin.id), label: '返回原讨论', back: true };
   const path = authReturnPath(state);
+  if (/^\/users\/[^/?]+\/?(?:\?|$)/.test(path)) return { path, label: '返回名片' };
+  if (/^\/invitations(?:\/[^/?]+)?\/?(?:\?|$)/.test(path)) return { path, label: '返回邀答' };
   if (!path.startsWith('/discussion?')) return;
   const params = new URLSearchParams(path.slice('/discussion?'.length));
   const id = params.get('msg')?.trim();

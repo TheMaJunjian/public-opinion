@@ -7,7 +7,8 @@ import ReducedDiscussions from './ReducedDiscussions';
 import DraftShelf from './discussion/DraftShelf';
 import PublicationNotice from './discussion/PublicationNotice';
 import DraftReminder from './discussion/DraftReminder';
-import { discussionPath, discussionLinks, graphPath } from '../utils/discussionRoutes';
+import { discussionPath, discussionLinks, graphPath, invitePath, peoplePath, personPath } from '../utils/discussionRoutes';
+import InvitationReply from './discussion/InvitationReply';
 import { startEntryTiming } from '../utils/entryTiming';
 import '../theme/reader.css';
 import '../theme/feed.css';
@@ -71,8 +72,10 @@ const Preview = memo(function Preview({ item, update = false, parent, root, mine
   const { title, body } = discussionParts(item.excerpt, item.kind);
   return <div className={update ? 'feed-update' : 'feed-preview'} data-kind={parent?.relation}>
     <div className="feed-meta">
-      <span>{parent ? discussionLinks[parent.relation] : item.kind}</span>
-      <span>{item.author?.username}</span>
+      {parent?.invitation ? <InvitationReply invitation={parent.invitation} /> :
+        <span>{parent ? discussionLinks[parent.relation] : item.kind}</span>}
+      {item.author && <Link to={personPath(item.author.id)}>{item.author.username}</Link>}
+      {item.invitations && <Link to={invitePath(item.id)}>邀请 {item.invitations.total} 人 · 回应 {item.invitations.answered} 人</Link>}
       {!mine && parent && parent.message.id !== root && <Link to={discussionPath(parent.message.id)} state={{ fromFeed: true }}>
         针对 {parent.message.author.username} 的回应</Link>}
       <time dateTime={item.createdAt}>{date(item.createdAt)}</time>
@@ -87,6 +90,7 @@ const Preview = memo(function Preview({ item, update = false, parent, root, mine
       <span className="reader-pro">支持 {item.stance.pro.people} 人 · {item.stance.pro.points} 点</span>
       <span className="reader-con">反对 {item.stance.con.people} 人 · {item.stance.con.points} 点</span>
       <span>{item.stance.status === 'settled' ? '本轮已结算' : item.stance.status === 'frozen' ? '本轮已冻结' : '尚未结算'}</span>
+      <Link to={peoplePath(item.id)} state={{ fromFeed: true }}>查看参与者 →</Link>
     </div>}
     {item.hasCorrections && <p className="feed-correction">原文摘要 · 此消息有更正记录，进入讨论查看版本</p>}
   </div>;
@@ -387,7 +391,7 @@ export default function FeedPage({ guest = false, owner }: { guest?: boolean; ow
       restore={item => hide(item, true, true)} />}
     {mine && <details className="feed-explanation"><summary>这里有哪些发言？</summary>
       <p>这里汇集你公开发表的讨论、文字回应、理由和小结。每条发言最多预览两条其他人的近期直接回应，进入讨论可查看更多。</p>
-      <p>未附文字的表态请到工作台查看。已减少展示的讨论可在<Link to="/?feed=following">「关注」</Link>中恢复。</p>
+      <p>未附文字的表态可在<Link to={owner ? personPath(owner) + '?section=stances' : '/login'}>「公开表态」</Link>查看。已减少展示的讨论可在<Link to="/?feed=following">「关注」</Link>中恢复。</p>
     </details>}
     <div className="feed-live-stack">
       {owner && <DraftReminder key={owner} owner={owner} feed />}

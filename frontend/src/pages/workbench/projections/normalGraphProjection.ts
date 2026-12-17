@@ -1,6 +1,6 @@
 import { applyMessageFilter, type MessageFilterSettings } from "../../../components/MessageFilterPanel";
 import type { CleanVisibleIds } from '../../../hooks/useCleanView';
-import type { Relation, User } from "../../../types";
+import type { Relation } from "../../../types";
 import {getPresentationSpec} from '../../../types';
 import type {
   DemoEdge,
@@ -17,14 +17,14 @@ interface DeriveNormalGraphProjectionInput {
   msgFilter: MessageFilterSettings;
   edges: DemoEdge[];
   messages: DemoMessage[];
-  displayUser: User | null;
+  viewIdentity: import('../../../utils/readingIdentity').ReadingIdentity;
   graphEdgesToRender: DemoEdge[];
   relations: Relation[];
   effectiveJoinRelationIds: Set<string>;
 }
 
 export function deriveNormalGraphProjection(input: DeriveNormalGraphProjectionInput): { messages: DemoMessage[]; scopedMessages: DemoMessage[]; edges: DemoEdge[]; rejectedRelationIds:ReadonlySet<string>; } {
-  const { graphMessagesToRender, correctionVersions, cleanVisibleIds, homeFilterResult, msgFilter, edges, messages, displayUser, graphEdgesToRender, relations, effectiveJoinRelationIds } = input;
+  const { graphMessagesToRender, correctionVersions, cleanVisibleIds, homeFilterResult, msgFilter, edges, messages, viewIdentity, graphEdgesToRender, relations, effectiveJoinRelationIds } = input;
   const hiddenReviewIds=new Set(messages.filter(isReviewDiscussion).map(message=>message.id));
   const corrected = graphMessagesToRender.filter(message=>!isReviewDiscussion(message)).map(message => {
     const version = correctionVersions.get(message.id)?.current;
@@ -39,7 +39,7 @@ export function deriveNormalGraphProjection(input: DeriveNormalGraphProjectionIn
     : scopedCleanMessages;
   const scopedMessages = applyMessageFilter(homeScopedMessages, msgFilter);
   const filteredMessages = applyMessageFilter(homeScopedMessages, msgFilter);
-  const suppressedRelIds = computeEffectiveSuppressedRelIds(edges, messages, displayUser?.username ?? null);
+  const suppressedRelIds = computeEffectiveSuppressedRelIds(edges, messages, viewIdentity);
   const declaredEdges = filterContainerEdgesByEffectiveJoins(
     graphEdgesToRender.filter(edge=>!isReviewRecord(edge)&&!hiddenReviewIds.has(edge.relationMessageId)),
     relations,

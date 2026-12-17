@@ -2,10 +2,69 @@ import { afterEach, expect, it } from 'vitest';
 import { Mutation, Store } from '../../server/src/db.js';
 import { migrationsFor, runMigrations } from './migrations.js';
 import { DATABASE_MIGRATIONS } from '../../server/src/database-version.js';
-import { cleanupTestDatabases, createTestStore, newTestSchema, testDatabaseUrl } from '../../server/src/test-database.js';
-import { replayArchive } from '@gonglun/core';
+import { cleanupTestDatabases, createTestApp, createTestStore, newTestSchema, testDatabaseUrl } from '../../server/src/test-database.js';
+import { register } from '../../server/src/test-discussion-user.js';
+import { defaultContactPolicy, PARTICIPATION_AGREEMENT_VERSION, replayArchive } from '@gonglun/core';
+import { createAccount } from '../../server/src/auth.js';
 
 afterEach(cleanupTestDatabases);
+
+it('upgrades a v58 journal to public response invitations without changing accounts or inventing invitations', async () => {
+  const store = await createTestStore();
+  // Reconstruct the previous schema in this test's private namespace.
+  await store.transaction(async () => {
+    await store.db.exec(`DROP TABLE invitation_reward_votes,invitation_reward_shares,invitation_reward_items,
+      invitation_events,invitation_contributions,response_invitations,contact_policies,contact_blocks;
+      DROP INDEX display_stances_author;
+      DELETE FROM schema_migrations WHERE version >= 59;`);
+    await store.set('rules', { ...await store.rules(), initialGrant: 321 });
+    await createAccount(store, { name: '升级前的与会者', acceptedAgreementVersion: PARTICIPATION_AGREEMENT_VERSION }, '');
+  });
+  const journal = () => store.db.prepare('SELECT * FROM changes ORDER BY sequence').all();
+  const accounts = () => store.db.prepare('SELECT * FROM accounts ORDER BY "userId"').all();
+  const previous = await journal(), balances = await accounts();
+  expect(balances).toMatchObject([{ available: 321 }]);
+  for (let i = 0; i < 2; i++) await runMigrations(store.db, migrationsFor(store));
+  expect(await journal()).toEqual(previous);
+  expect(await accounts()).toEqual(balances);
+  expect(await store.db.prepare('SELECT * FROM response_invitations').all()).toEqual([]);
+  expect(await store.db.prepare('SELECT * FROM contact_blocks').all()).toEqual([]);
+  expect(await store.db.prepare('SELECT name FROM schema_migrations WHERE version=59').get()).toEqual({ name: 'public-response-invitations' });
+  expect(await store.db.prepare("SELECT to_regclass('display_stances_author')::text AS idx").get()).toEqual({ idx: 'display_stances_author' });
+  expect(await store.db.prepare('SELECT "reviewerCutoff","rewardCount" FROM response_invitations').all()).toEqual([]);
+});
+
+it('preserves a v61 whole reward and a live annotated dispute when per-question settlement is installed', async () => {
+  const app = await createTestApp();
+  const { store } = app;
+  const asker = await register(app, '旧邀请人'), speaker = await register(app, '旧受邀人');
+  const question = await asker.write('多远？多久？');
+  const invite = (await asker.post('/relations', {
+    relationType: 'INVITE_RESPONSE', targetRefs: [{ reference: { messageId: question, revision: 1 } }],
+    questionRefs: [0, 3].map(start => ({ messageId: question, revision: 1, partId: 'body', range: { start, end: start + 3 } })),
+    payload: { amount: 23, policy: defaultContactPolicy, inviteeId: speaker.id, termsVersion: 1, requirement: 'answer' },
+    recommendation: 1,
+  }).expect(201)).body.id;
+  await speaker.act('INVITE_ANSWER', invite, {}, await speaker.write('步行五分钟。')).expect(201);
+  await asker.act('INVITE_DISPUTE', invite, { itemNumbers: [1], content: '缺少距离。' }).expect(201);
+  const before = await asker.detail(invite), account = await asker.account(), cursor = await store.latestSequence();
+  // Reconstruct only the V61 schema in this disposable namespace.
+  await store.transaction(() => store.db.exec(`
+    DROP TABLE invitation_reward_votes,invitation_reward_shares,invitation_reward_items;
+    ALTER TABLE response_invitations DROP COLUMN "rewardCount";
+    ALTER TABLE invitation_events DROP COLUMN "perItem";
+    CREATE UNIQUE INDEX invitation_single_dispute ON invitation_events("invitationId") WHERE action='invite-dispute';
+    CREATE UNIQUE INDEX invitation_single_vote ON invitation_events("invitationId","actorId") WHERE vote IS NOT NULL;
+    DELETE FROM schema_migrations WHERE version=62;`));
+  for (let n = 0; n < 2; n++) await runMigrations(store.db, migrationsFor(store));
+  expect(await store.latestSequence()).toBe(cursor);
+  expect(await asker.account()).toEqual(account);
+  expect(await asker.detail(invite)).toEqual(before);
+  expect(before).toMatchObject({ amount: 23, settlement: 'disputed', objection: { itemNumbers: [1] } });
+  expect(before.rewards).toBeUndefined();
+  await speaker.act('INVITE_RETURN', invite).expect(201);
+  expect(await asker.account()).toMatchObject({ available: account.available + 23, locked: account.locked - 23 });
+});
 
 it.each([false, true])('upgrades a v53 Feishu journal while preserving existing grants (has grant_hash: %s)', async hasGrantHash => {
   const store = await createTestStore();

@@ -2,6 +2,7 @@ import {useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import type {DemoMessage} from '../utils/modelBridge';
 import {bodyAuthorInvestment,messageAuthorInvestment,type AuthorContribution,type AuthorInvestment,type MessageAuthorship} from '../utils/messageAuthorship';
 import {cardAuthor} from '../utils/cardWidth';
+import { WorkbenchContact } from './WorkbenchInvitations';
 import {useMessageAuthorship} from './MessageDisplayHints';
 import PopupOverlay from './PopupOverlay';
 import {DIALOG_BACKDROP,dialogStyles} from './dialogStyles';
@@ -24,6 +25,7 @@ function Contribution({source}:{source:AuthorContribution}){
   return <div data-author-contribution={source.message.id} style={{border:'1px solid var(--line-475569)',borderRadius:4,padding:'7px 9px',marginTop:6,fontSize:12}}>
     <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
       <span style={{color:'var(--ink-93c5fd)'}}>{source.kind==='original'?'原文':'修正文字'}</span>
+      <WorkbenchContact message={source.message} />
       <span style={{fontFamily:'monospace',color:'var(--ink-94a3b8)',overflowWrap:'anywhere'}}>{source.message.id}</span>
       <span data-author-investment-details style={{display:'inline-flex',alignItems:'baseline',gap:8,whiteSpace:'nowrap'}}>
         <MessageSelfStake message={{...source.message,authorInvestment:source.investment}}/>

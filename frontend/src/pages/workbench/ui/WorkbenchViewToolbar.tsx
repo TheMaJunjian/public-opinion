@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState, type ComponentProps, type Dispatch, type MutableRefObject, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import DeferredWorkbench from '../../../components/DeferredWorkbench';
+import { PerspectiveBanner, PerspectiveSwitch, type PerspectiveControls } from './PerspectiveSwitch';
 import HistoryArrowIcon from '../../../components/HistoryArrowIcon';
 import MessageJumpControl from '../../../components/MessageJumpControl';
 import {useThemeSettings} from '../../../theme/theme';
@@ -38,6 +39,7 @@ interface ComparisonControls {
 interface Props {
   onJump: (id: string) => void;
   scopeHeader?: ReactNode;
+  perspective?: PerspectiveControls;
   discussionStatus?: ReactNode;
   meetingExchange?: ReactNode;
   top: number; scopeMessageId: string; exportTitle: string; showAlert: (message: string) => void;
@@ -120,7 +122,7 @@ function LayoutSettings({ value, onChange, terrain }: NonNullable<Props['discuss
     </div>}
   </div>;
 }
-export default function WorkbenchViewToolbar({ top, scopeHeader, discussionStatus, meetingExchange, scopeMessageId, exportTitle, exportData, exportUsername, onLocalExport, discussion, terrain, home, clean, filter, view, comparison, correctionFilterTargetId, onLeaderboard, history, onJump, multiSelect }: Props) {
+export default function WorkbenchViewToolbar({ top, scopeHeader, perspective, discussionStatus, meetingExchange, scopeMessageId, exportTitle, exportData, exportUsername, onLocalExport, discussion, terrain, home, clean, filter, view, comparison, correctionFilterTargetId, onLeaderboard, history, onJump, multiSelect }: Props) {
   const {layout}=useThemeSettings();
   const [exportOpen, setExportOpen] = useState(false);
   const nativeZhihuExport = isNativeZhihuView(exportData);
@@ -143,6 +145,7 @@ export default function WorkbenchViewToolbar({ top, scopeHeader, discussionStatu
           title={viewMode === 'graph' ? '在画布空白处拖动，框选多条消息' : '勾选消息，按住 Shift 点选可连续选择'}>
           {viewMode === 'graph' ? '框选' : '多选'}
         </button>}
+        {perspective && <PerspectiveSwitch {...perspective} />}
         <div className="workbench-view-actions">
           {(showViewToggle || history || layout.messageJump === 'view') && <ActionGroup label="浏览">
             {showViewToggle && <button onClick={() => {
@@ -240,6 +243,7 @@ export default function WorkbenchViewToolbar({ top, scopeHeader, discussionStatu
           </ActionGroup>
         </div>
       </div>
+      {perspective && <PerspectiveBanner {...perspective} />}
       {multiSelect?.active && <div className="workbench-selection-status" role="status">
         <span>{viewMode === 'graph' ? '从空白处拖动框选，可连续追加。' : '勾选消息，按住 Shift 点选末条可连续选择。'}</span>
         <span>已选 {getSelectedWholeMessageIds({ draftUnits }).length} 条消息</span>

@@ -12,7 +12,12 @@ export function shareAddress(href: string, current: string) {
   return url.href;
 }
 
-function Copy({ value, invite, primary }: { value: string; invite?: boolean; primary?: boolean }) {
+export function CopyPublicLink({ path, label }: { path: string; label: string }) {
+  const url = shareAddress(useHref(path), window.location.href);
+  return <Copy key={url} value={url} label={label} />;
+}
+
+function Copy({ value, invite, primary, label }: { value: string; invite?: boolean; primary?: boolean; label?: string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'manual'>('idle');
   const [show, setShow] = useState(false);
   async function copy() {
@@ -22,7 +27,7 @@ function Copy({ value, invite, primary }: { value: string; invite?: boolean; pri
   return <div className="reader-share" data-expanded={show}>
     <button className={primary ? 'reader-primary' : 'reader-quiet'} type="button" onClick={() => void copy()}
       title={invite ? '复制公开标题和链接' : undefined} aria-live="polite">
-      {invite ? state === 'copied' ? '邀请已复制' : '复制邀请' : state === 'copied' ? '链接已复制' : '复制分享链接'}
+      {invite ? state === 'copied' ? '邀请已复制' : '复制邀请' : state === 'copied' ? '链接已复制' : label ?? '复制分享链接'}
     </button>
     {(primary || show) && <button type="button" className="reader-quiet" aria-expanded={show}
       onClick={() => setShow(!show)}>{show ? '收起' : '预览邀请'}</button>}

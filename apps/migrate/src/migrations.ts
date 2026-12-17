@@ -3,13 +3,14 @@ import { Store } from '../../server/src/db.js';
 import { randomUUID } from 'node:crypto';
 import { DEFAULT_RULES } from '@gonglun/core';
 import { schemaSql } from '../../server/src/schema.js';
+import { invitationReviewerCutoff, invitationRewardSchema, invitationSchema } from '../../server/src/invitation-schema.js';
 import { douyinSchema } from '../../server/src/douyin-schema.js';
 import { feishuInitializationSchema } from '../../server/src/feishu-initialization-schema.js';
 import { mailMeetingSchema, mailExchangeSchema } from '../../server/src/mail-meeting-schema.js';
 import { gitLiveSchema } from '../../server/src/git-live-schema.js';
 import { migrateGitArchive } from './git-archive.js';
 import { migrateReviewReasons } from './review-reasons.js';
-import { initializeProjections } from '../../server/src/projections.js';
+import { initializeProjections, stanceAuthorIndex } from '../../server/src/projections.js';
 import { initializePersonal } from '../../server/src/personal-actions.js';
 import { retireLegacyTopics } from './retire-legacy-topics.js';
 import { migrateAnnotationReasons } from './migrate-annotation-reasons.js';
@@ -157,7 +158,11 @@ export function migrationsFor(store: Store): Migration[] {
   )}, {version:55,name:'mail-meeting-archives',up:()=>store.db.exec(mailMeetingSchema)},
   {version:56,name:'mail-meeting-exchange',up:()=>store.db.exec(mailExchangeSchema)},
   {version:57,name:'central-git-discussions',up:()=>store.db.exec(gitLiveSchema)},
-  {version:58,name:'verified-git-archive-segments',up:()=>migrateGitArchive(store.db)}];
+  {version:58,name:'verified-git-archive-segments',up:()=>migrateGitArchive(store.db)},
+  {version:59,name:'public-response-invitations',up:()=>store.db.exec(invitationSchema)},
+  {version:60,name:'contact-stance-index',up:()=>store.db.exec(stanceAuthorIndex)},
+  {version:61,name:'invitation-reviewer-cutoff',up:()=>store.db.exec(invitationReviewerCutoff)},
+  {version:62,name:'per-question-invitation-rewards',up:()=>store.db.exec(invitationRewardSchema)}];
 }
 
 /** Runs under the cross-process write lock. Failed upgrades roll back together. */

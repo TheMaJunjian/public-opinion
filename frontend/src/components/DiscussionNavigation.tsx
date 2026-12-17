@@ -3,8 +3,9 @@ import type { ClassificationPathEntry } from '@gonglun/core';
 import { dialogStyles } from './dialogStyles';
 import './DiscussionNavigation.css';
 
-export default function DiscussionNavigation({ recommended, personal, onCategory, onRelated }: {
+export default function DiscussionNavigation({ recommended, personal, perspective, onCategory, onRelated }: {
   recommended: ClassificationPathEntry[]; personal: ClassificationPathEntry[];
+  perspective?: string;
   onCategory(id: string): void; onRelated(): void;
 }) {
   const [openChoice, setOpenChoice] = useState<boolean | null>(null);
@@ -29,7 +30,7 @@ export default function DiscussionNavigation({ recommended, personal, onCategory
       </summary>
       {expanded && <>
         <nav aria-label="统计推荐分类">推荐分类：{path(recommended)}</nav>
-        {differs && <nav aria-label="个人显示分类">你的显示：{path(personal)}<small>个人选择与推荐分类不同，关注范围按推荐分类计算。</small></nav>}
+        {differs && <nav aria-label="个人显示分类">{perspective ? <><bdi>{perspective}</bdi> 的视角 · </> : '你的显示：'}{path(personal)}<small>个人选择与推荐分类不同，关注范围按推荐分类计算。</small></nav>}
       </>}
     </details>
     <div className="discussion-navigation-actions">

@@ -1,0 +1,109 @@
+.invite-page {
+  width: min(100% - 36px, 800px); margin: 0 auto; padding: clamp(20px, 4vw, 46px) 0 76px;
+  display: flex; flex-direction: column; gap: 18px;
+  --invite-accent: var(--fragment-accent);
+  --invite-wash: color-mix(in srgb, var(--invite-accent) 6%, var(--surface-card));
+}
+.invite-page .invite-stack, .invite-list-item { display: grid; grid-template-columns: minmax(0,1fr); gap: 18px; min-width: 0; }
+.invite-page fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+.invite-page h1 { margin-top: 6px; }
+.invite-header, .invite-profile, .invite-links, .invite-meta, .invite-statuses, .invite-tabs {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px;
+}
+.invite-header { justify-content: space-between; align-items: end; gap: 14px; }
+.invite-header .invite-links { font-size: 14px; }
+.invite-header .invite-back { color: var(--text-secondary); font-size: 13px; }
+.invite-meta { gap: 4px 12px; }
+.invite-page .invite-person { color: var(--text-primary); font-weight: 650; }
+.invite-page .invite-link, .invite-settings > summary {
+  color: var(--invite-accent); font-weight: 600; font-size: 14px; min-height: 32px;
+  display: inline-flex; align-items: center;
+}
+.invite-page .invite-secondary {
+  min-height: 44px; padding: 8px 16px; border-radius: 8px; border: var(--rule); font-size: 14px;
+}
+.invite-page .invite-secondary:enabled:hover { background: var(--soft); }
+.invite-tabs { gap: 4px; border-bottom: var(--rule); }
+.invite-tabs :is(a,button) { padding: 10px 13px 9px; color: var(--text-secondary); font-size: 14px; border-bottom: 2px solid transparent; }
+.invite-tabs :is([aria-pressed='true'],[aria-current]) {
+  color: var(--text-primary); border-color: var(--invite-accent); font-weight: 650;
+}
+.invite-tabs :is(a,button):hover { text-decoration: none; background: var(--soft); }
+.invite-list-item { gap: 12px; }
+.invite-list-question { font-size: 18px; font-weight: 600; line-height: 1.65; }
+.invite-compact, .invite-speech, .invite-publication {
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; padding-top: 16px; border-top: var(--rule);
+}
+.invite-compact, .invite-speech { margin-top: 16px; }
+.invite-page .invite-snippet, .invite-page .invite-original {
+  white-space: pre-wrap; padding: 0 0 0 14px; border-inline-start: 3px solid var(--border-default);
+  max-height: min(350px, 45vh); overflow: auto; color: var(--text-secondary); line-height: 1.8;
+}
+.invite-public-text { white-space: pre-wrap; line-height: 1.9; }
+.invite-fragment {
+  margin: 8px 0; padding: 6px 12px; background: var(--soft); border-left: 2px solid var(--invite-accent);
+  line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px;
+}
+.invite-progress { color: var(--invite-accent, var(--fragment-accent)); font-weight: 650; font-size: 14px; }
+.invite-statuses { gap: 5px; }
+.invite-status { font-size: 12px; padding: 3px 9px; border-radius: 5px; color: var(--text-secondary); background: var(--soft); }
+.invite-status:is([data-state='answered'], [data-state='paid']), .invite-notice {
+  color: var(--positive); background: color-mix(in srgb, var(--positive) 8%, var(--surface-card));
+}
+.invite-status:is([data-state='open'], [data-state='promised'], [data-state='pending'], [data-state='funding']) {
+  color: var(--invite-accent); background: var(--invite-wash);
+}
+.invite-status:is([data-state='disputed'], [data-state='overdue']), .invite-warning {
+  color: var(--negative); background: color-mix(in srgb, var(--negative) 7%, var(--surface-card));
+}
+.invite-highlight, .invite-notice, .invite-warning { padding: 14px 16px; border-radius: 9px; font-size: 14px; }
+.invite-highlight { background: var(--soft); }
+.invite-page summary { font-weight: 600; }
+.invite-highlight p + details, .invite-highlight details p { margin-top: 8px; }
+.invite-profile { flex-wrap: nowrap; }
+.invite-profile h2 { font-size: 24px; }
+.invite-avatar {
+  flex: 0 0 auto; height: 62px; width: 62px; display: grid; place-items: center; border-radius: 50%;
+  background: var(--invite-wash); color: var(--invite-accent); font-size: 25px; font-weight: 650;
+}
+.invite-settings > summary::after { content: ' ＋'; margin-left: 6px; }
+.invite-settings[open] > summary::after { content: ' －'; }
+.invite-settings > fieldset { margin-top: 14px; }
+.invite-page label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+.invite-page .invite-check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.invite-page input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--invite-accent); }
+.invite-page :is(input:not([type="checkbox"]),textarea,select) {
+  width: 100%; min-width: 0; min-height: 44px; font-size: 16px; line-height: 1.65; font-weight: 400;
+  padding: 9px 12px; border: var(--rule); border-radius: 8px; background: var(--surface-card); color: var(--text-primary);
+}
+.invite-page textarea { resize: vertical; }
+.invite-page :is(input,select,textarea):focus { outline: 2px solid var(--invite-accent); outline-offset: 1px; }
+.invite-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.invite-people { max-height: 300px; overflow-y: auto; border: var(--rule); border-radius: 9px; }
+.invite-people button {
+  width: 100%; text-align: left; padding: 12px 14px; display: flex; align-items: baseline;
+  gap: 2px 12px; justify-content: space-between; flex-wrap: wrap;
+}
+.invite-people button + button { border-top: var(--rule); }
+.invite-people button:enabled:hover { background: var(--invite-wash); }
+.invite-people button small { color: var(--text-secondary); }
+.invite-cost { display: grid; gap: 8px; border-top: var(--rule); padding-top: 16px; }
+.invite-cost > .reader-row:last-child { margin-top: 6px; }
+.invite-history { margin: 10px 0 0; padding: 0; list-style: none; }
+.invite-history li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; padding: 12px 0; font-size: 14px; }
+.invite-history li + li { border-top: var(--rule); }
+.invite-history li div { flex: 1 1 305px; }
+.invite-history .invite-public-text { margin-top: 6px; color: var(--text-secondary); }
+@media (max-width: 580px) {
+  .invite-page { width: calc(100% - 24px); }
+  .invite-fields { grid-template-columns: minmax(0, 1fr); }
+  .invite-header, .invite-page .invite-stack { gap: 14px; }
+  .invite-header .invite-links { justify-content: space-between; width: 100%; }
+  .invite-tabs { gap: 0 3px; }
+  .invite-tabs :is(a,button) { padding: 8px 6px; font-size: 13px; }
+  .invite-boxes { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 3px; }
+  .invite-boxes a { text-align: center; padding-block: 10px; }
+  .invite-boxes a[aria-current] { background: var(--invite-wash); }
+  .invite-cost .reader-primary { width: 100%; }
+  .invite-avatar { height: 46px; width: 46px; font-size: 20px; }
+}

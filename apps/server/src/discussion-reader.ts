@@ -35,7 +35,7 @@ export async function parentsFor(store: Store, viewer: string | undefined, ids: 
     if (reduced.has(link.target)) result.reduced.add(link.source);
     const message = previews.get(link.target);
     if (message) {
-      result.parents.set(link.source, { message, relation: link.relation });
+      result.parents.set(link.source, { message, relation: link.relation, ...(link.invitation && { invitation: link.invitation }) });
       result.links.set(link.source, link);
     }
   }
@@ -127,7 +127,8 @@ async function replies(store: Store, viewer: string | undefined, subject: string
     for (const [index, row] of rows.entries()) {
       cursor = { subject, revision, filter, sequence: row.sequence, id: row.id };
       const source = previews.get(row.source);
-      if (source && !blocked.has(row.id)) responses.push({ ...source, relationId: row.id, relation: row.relation });
+      if (source && !blocked.has(row.id)) responses.push({ ...source, relationId: row.id, relation: row.relation,
+        ...(row.invitation && { invitation: row.invitation }) });
       if (responses.length === limit) { more ||= index < rows.length - 1; break; }
     }
     if (responses.length === limit || !more) break;
@@ -153,7 +154,9 @@ async function balance(store: Store, viewer: string | undefined, keys: string[],
       SELECT *, count(*) OVER () AS total,count(pro) OVER () AS supporters,count(con) OVER () AS opponents,
         row_number() OVER (ORDER BY pro DESC NULLS LAST,"userId") AS a,
         row_number() OVER (ORDER BY con DESC NULLS LAST,"userId") AS b FROM people
-    ) SELECT r.*,u.name FROM ranked r LEFT JOIN users u ON u.id=r."userId" WHERE a<=12 OR b<=12 OR r."userId"=$3`)
+    ) SELECT r.*,u.name, CASE WHEN u.id<>'system' AND NOT EXISTS (
+      SELECT 1 FROM disabled_accounts d WHERE d."userId"=u.id) THEN u.id END AS "publicId"
+      FROM ranked r LEFT JOIN users u ON u.id=r."userId" WHERE a<=12 OR b<=12 OR r."userId"=$3`)
     .all(latest.targetKey, latest.id, viewer ?? null);
   const own = viewer && rows.find(row => row.userId === viewer);
   const mine: DiscussionBalance['mine'] = own ? { pro: Number(own.pro ?? 0), con: Number(own.con ?? 0),
@@ -182,7 +185,7 @@ async function balance(store: Store, viewer: string | undefined, keys: string[],
     points: Number(latest[key]), people: Number(rows[0]?.[count] ?? 0),
     contributors: rows.filter(row => row[key] && Number(row[rank]) <= 12)
       .sort((a, b) => Number(a[rank]) - Number(b[rank]))
-      .map(row => ({ username: row.name ?? '与会者', points: Number(row[key]) })),
+      .map(row => ({ ...(row.publicId && { id: row.publicId }), username: row.name ?? '与会者', points: Number(row[key]) })),
   });
   return { status: latest.status, endsAt: latest.endsAt, result: latest.result,
     ...(latest.previousRoundId && { hasPreviousRound: true }), ...(mine && { mine }),
@@ -200,7 +203,8 @@ export async function readDiscussion(store: Store, viewer: string | undefined, q
   const { id, limit, cursor, filter } = query;
   const { previews, followed, reduced } = await visiblePreviews(store, viewer, [id], [], 'direct');
   const preview = previews.get(id);
-  const readable = preview && feedContent(await store.message(id));
+  const original = preview && await store.message(id);
+  const readable = original && feedContent(original);
   if (!preview || !readable) throw new DomainError('这条内容暂时无法在讨论页查看', 404);
   const target = { messageId: id, revision: preview.revision };
   const context = await parentsFor(store, viewer, [id]);
@@ -220,7 +224,8 @@ export async function readDiscussion(store: Store, viewer: string | undefined, q
   const own = viewer === preview.author.id;
   const publiclyReadable = own && (!moderation?.enabled ||
     !(await inaccessibleReferences(store, [{ id, revision: preview.revision }])).size);
-  return { message: { ...preview, content: readable.content },
+  const textPart = original?.parts.find(p => p.type === 'text' && p.text === readable.content);
+  return { message: { ...preview, content: readable.content, ...(textPart && { textPartId: textPart.id }) },
     ...(inReplyTo && link && { inReplyTo: { ...inReplyTo, relationId: link.id, relationRevision: link.revision } }),
     ...(own && { publiclyReadable }),
     terms: { version, protocolFee, settlementDelayMs, ...(moderation && {

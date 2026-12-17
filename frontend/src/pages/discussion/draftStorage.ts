@@ -131,7 +131,7 @@ export function useDraftReminder(owner?: string) {
 const publishing = new Map<string, symbol>();
 // A result that arrives after navigation belongs to the currently visible
 // reader for this account. Never cache a command, draft text or error payload.
-export type LateResult = { owner: string; recoveredKey?: string; verified?: boolean; stopped?: boolean } &
+export type LateResult = { owner: string; recoveredKey?: string; verified?: boolean; stopped?: boolean; invitationId?: string } &
   ({ id: string; receipt: string } | { id?: string; receipt?: undefined });
 const receivers = new Set<(result: LateResult) => void>();
 export function reportLateResult(result: LateResult) {
@@ -145,6 +145,13 @@ export function useLateResult(receive: (result: LateResult) => void) {
 }
 
 export function publicationTarget(batch: CommandEnvelope) {
+  const invitation = batch.commands.find(c => c.path === '/relations' && String(c.body.relationType).startsWith('INVITE_'));
+  if (invitation) {
+    const refs = invitation.body.targetRefs;
+    const invitationId = invitation.body.relationType === 'INVITE_RESPONSE' ? invitation.id :
+      Array.isArray(refs) ? refs[0]?.messageId as string : undefined;
+    return { relation: invitation.body, target: undefined, revision: undefined, invitationId };
+  }
   const relation = batch.commands.find(command => command.path === '/relations')?.body;
   const ref = Array.isArray(relation?.targetRefs) ? relation.targetRefs[0] : undefined;
   const target = typeof ref?.messageId === 'string' ? ref.messageId : undefined;
@@ -155,7 +162,8 @@ export function publicationTarget(batch: CommandEnvelope) {
 // newer drafts, and turn an omitted reason into an ordinary reply only once.
 export function recoverPublication(owner: string, batch: CommandEnvelope): LateResult {
   const message = batch.commands.find(command => command.path === '/messages');
-  const { relation, target, revision } = publicationTarget(batch);
+  const { relation, target, revision, invitationId } = publicationTarget(batch);
+  if (invitationId) return { owner, invitationId, id: invitationId, receipt: '邀答操作已确认，无需再次发送。' };
   const id = target ?? message?.id ?? batch.commands[0]!.id;
   const receipt = '已确认上次发布，无需再次发送。';
   const key = draftKey(owner, target);

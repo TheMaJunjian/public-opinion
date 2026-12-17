@@ -14,7 +14,7 @@ import { publicText, publishDraft } from '../pages/discussion/participation';
 import { readerPreviewRows } from '../pages/workbench/projections/readerPreview';
 
 const { api, auth } = vi.hoisted(() => ({
-  api: { getDiscussion: vi.fn(), getPublicFeed: vi.fn(), getFeed: vi.fn(), createMessage: vi.fn(), createRelation: vi.fn(),
+  api: { getDiscussionPeople: vi.fn(), getDiscussion: vi.fn(), getPublicFeed: vi.fn(), getFeed: vi.fn(), createMessage: vi.fn(), createRelation: vi.fn(),
     withDiscussionBatch: vi.fn(), getCurrentRules: vi.fn(), setFeedHidden: vi.fn() },
   auth: { user: null as { id: string; username: string } | null, loading: false },
 }));
@@ -838,6 +838,80 @@ it('keeps drafts through rejection and requires a new preview after a rule or re
   expect(screen.queryByText('确认发布 · 22 点')).toBeNull();
   await screen.findByText('发布需 22 点');
   expect(api.createMessage).not.toHaveBeenCalled();
+});
+
+it('does not load the directory until requested and preserves an open response through a person filter', async () => {
+  auth.user = owner;
+  budget(500);
+  const row = { ...preview('another'), author: { id: 'other', username: '乙' }, relation: 'reply', relationId: 'edge' };
+  api.getDiscussion.mockResolvedValue({ ...page(), responses: [row] });
+  api.getDiscussionPeople.mockResolvedValue({ kind: 'replies', person: row.author, items: [row] });
+  mount();
+  const entry = await screen.findByRole('button', { name: '参与者' });
+  expect(entry).toHaveAttribute('aria-expanded', 'false');
+  expect(api.getDiscussionPeople).not.toHaveBeenCalled();
+  fireEvent.click(button('回复'));
+  const draft = screen.getByRole('textbox', { name: '正文' });
+  fireEvent.change(draft, { target: { value: '按人查看也要保留这段文字' } });
+  const trigger = button('只看此人');
+  fireEvent.click(trigger);
+  const directory = within(await screen.findByRole('region', { name: '本版参与者' }));
+  expect(await directory.findByText('正文 another')).toHaveAttribute('href', '/discussion?msg=another');
+  expect(api.getDiscussionPeople).toHaveBeenCalledExactlyOnceWith(
+    { id: 'root', revision: 1, section: 'replies', person: 'other', cursor: undefined }, expect.any(AbortSignal));
+  fireEvent.click(directory.getByRole('button', { name: '收起' }));
+  expect(screen.queryByRole('region', { name: '本版参与者' })).toBeNull();
+  expect(trigger).toHaveFocus();
+  expect(draft).toHaveValue('按人查看也要保留这段文字');
+  expect(api.withDiscussionBatch).not.toHaveBeenCalled();
+});
+
+it('applies a new participant link on a mounted discussion without resetting the draft or keeping my private tab', async () => {
+  auth.user = owner;
+  budget(500);
+  const speaker = { id: 'other', username: '乙' };
+  api.getDiscussionPeople.mockImplementation(async ({ section }) => section === 'mine'
+    ? { kind: 'mine', items: [], muted: true }
+    : section === 'history' ? { kind: 'history', person: speaker, items: [] } : { kind: 'people', items: [] });
+  function Links() {
+    const navigate = useNavigate();
+    return <>
+      <button onClick={() => navigate('/discussion?msg=root&people=history&person=other&revision=1')}>乙的链接</button>
+      <button onClick={() => navigate('/discussion?msg=root&people=history&person=other&revision=2')}>过期链接</button>
+      <button onClick={() => navigate('/discussion?msg=root')}>纯讨论链接</button>
+      <DiscussionPage />
+    </>;
+  }
+  render(<MemoryRouter initialEntries={['/discussion?msg=root&people=mine']}><Links /></MemoryRouter>);
+  await screen.findByText('本讨论已单独静音');
+  fireEvent.click(button('回复'));
+  const draft = screen.getByRole('textbox', { name: '正文' });
+  fireEvent.change(draft, { target: { value: '同一条原文上的草稿' } });
+  fireEvent.click(button('乙的链接'));
+  expect(await screen.findByText(/此人对本版原文暂无可见的公开表态/)).toBeVisible();
+  expect(screen.queryByText('本讨论已单独静音')).toBeNull();
+  fireEvent.click(button('过期链接'));
+  expect(await screen.findByText(/链接中的记录对应旧版原文/)).toBeVisible();
+  expect(button('发言与表态')).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(button('纯讨论链接'));
+  expect(screen.queryByRole('region', { name: '本版参与者' })).toBeNull();
+  expect(draft).toBeInTheDocument();
+  expect(draft).toHaveValue('同一条原文上的草稿');
+  expect(api.getDiscussion).toHaveBeenCalledTimes(1);
+});
+
+it('hides the directory for an author-only draft and links real public contributors by ID', async () => {
+  auth.user = owner;
+  const sample = page();
+  sample.stance!.pro.contributors.push({ id: 'speaker', username: '发言人', points: 10 });
+  api.getDiscussion.mockResolvedValue({ ...sample, publiclyReadable: false });
+  mount('/discussion?msg=root&people=all');
+  expect(await screen.findByText('这条发言暂不对访客开放')).toBeVisible();
+  expect(screen.queryByRole('button', { name: '参与者' })).toBeNull();
+  expect(api.getDiscussionPeople).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('查看 4 位参与者的投入'));
+  expect(screen.getByRole('link', { name: '发言人' })).toHaveAttribute('href', '/users/speaker');
+  expect(screen.queryByRole('link', { name: '乙' })).toBeNull();
 });
 
 it('appends replies, opens individual threads and clears stale content when visibility changes', async () => {

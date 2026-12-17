@@ -60,6 +60,7 @@ import WorkbenchSplitter from '../components/WorkbenchSplitter';
 import WorkbenchScrollViewport from '../components/WorkbenchScrollViewport';
 import { isCapturingPreview } from '../api/commandBatch';
 import { MessageDisplayHintsProvider } from '../components/LazyMessageDisplayHints';
+import { WorkbenchInvitations } from '../components/WorkbenchInvitations';
 import { displayHintDestination } from './workbench/model/displayHintSnapshot';
 import {applyReadingVersions,createReadingVersionHistory,selectedReadingVersion} from './workbench/model/readingVersions';
 import { deriveCorrectionStanceDisplay } from '../utils/correctionStanceDisplay';
@@ -246,7 +247,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     showUnauthenticatedNotice, setShowUnauthenticatedNotice, showRegistrationGuide, setShowRegistrationGuide, stakeCounts,
     setStakeCounts, messageBettorCounts, setMessageBettorCounts, authorStakes, setAuthorStakes,
     refreshLeaderboard, registeredUsers, isPreloaded, viewerUser, setViewerUser,
-    displayUser, correctionVersions:personalCorrectionVersions, preloadedData, loadedExport, viewerUsers, loading, persistPreloadedExport, persistMeetingExport, isViewerRoute, viewerNavigation,
+    displayUser, perspective, correctionVersions:personalCorrectionVersions, preloadedData, loadedExport, viewerUsers, fileReaders, loading, persistPreloadedExport, persistMeetingExport, isViewerRoute, viewerNavigation,
     tagCounts, setRelatedTraceContext, captureOptimisticRollback,
     onDemand, ensureMessages,
     catalog, catalogReady, catalogVersion, catalogComputationsCurrent, globalRows,
@@ -254,6 +255,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     discussionPage, loadMoreDiscussion, refreshDiscussion,
     captureTransient, showSendPreview, clearSendPreview, confirmSendPreview, liveSequence, sendPreviewPages, sendPreviewMessageIds,
   } = useWorkbenchData({ user, authLoading, scopeMessageId, navigate, viewMode });
+  const viewIdentity = perspective.identity;
   const readerRows = useMemo(() => {
     if (!readerMode || !readerPreview || !readerTrip || user?.id !== readerTrip.owner ||
         readerPreview.target !== readerTrip.id) return;
@@ -453,9 +455,9 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   const availableCorrectionVersions=useMemo(()=>{
     if(!correctionPreviewId)return personalCorrectionVersions;
     const invalid=new Set([...personalCorrectionVersions.values()].flatMap(entry=>entry.versions.filter(version=>!version.valid).map(version=>version.correctionId)));
-    return computeCorrectionVersions(messages,edges,invalid,displayUser?.username??null,{previewCorrectionId:correctionPreviewId});
-  },[personalCorrectionVersions,correctionPreviewId,messages,edges,displayUser?.username]);
-  const readingVersionHistory=useMemo(createReadingVersionHistory,[scopeMessageId,viewerDocument,displayUser?.username]);
+    return computeCorrectionVersions(messages,edges,invalid,viewIdentity,{previewCorrectionId:correctionPreviewId});
+  },[personalCorrectionVersions,correctionPreviewId,messages,edges,viewIdentity]);
+  const readingVersionHistory=useMemo(createReadingVersionHistory,[scopeMessageId,viewerDocument,displayUser?.username,viewIdentity]);
   const readingVersions=useSyncExternalStore(readingVersionHistory.subscribe,readingVersionHistory.getSnapshot);
   const recommendedCorrectionVersions=useMemo(()=>computeCorrectionVersions(messages,edges,computeGloballySuppressedRelIds(edges,messages)),[messages,edges]);
   const correctionVersions=useMemo(()=>applyReadingVersions(availableCorrectionVersions,readingVersions,messages,recommendedCorrectionVersions,personalCorrectionVersions),[availableCorrectionVersions,readingVersions,messages,recommendedCorrectionVersions,personalCorrectionVersions]);
@@ -488,7 +490,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   const readingState=useReadingState(user?.id,!isPreloaded && !isViewerRoute);
   const homeReadingStatus = normalizeHomeFilter(homeFilterMode).status;
   const homeFilterReadingMarks = useHomeFilterReadingMarks(homeFilterMode, JSON.stringify([user?.id, scopeMessageId, isPreloaded, viewMode, cleanFilters]), readingState.marks, readingState.ready);
-  const displayHintWindow=useMemo(()=>createDisplayHintWindow(),[scopeMessageId,viewerDocument,displayUser?.username]);
+  const displayHintWindow=useMemo(()=>createDisplayHintWindow(),[scopeMessageId,viewerDocument,displayUser?.username,viewIdentity]);
   const workerFilters = onDemand && !isPreloaded && !viewerStructure && (!catalogReady || catalogComputationsCurrent);
   const globalFilters = useCatalogFilters(workerFilters ? catalog : null, catalogVersion, catalogReady, { rules: cleanFilters, home: homeFilterMode, user: displayUser, readingMarks: homeReadingStatus === 'all' ? undefined : homeFilterReadingMarks });
   const globalFilterPending = workerFilters && globalFilters.pending;
@@ -1202,13 +1204,13 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     return inactive ? 'disagree' as const : 'agree' as const;
   }, [messages,relations,edges,stakeCounts,comparisonTargetId]);
   const containerEffect = useMemo(() => {
-    const effect = deriveContainerEffect({messages,relations,edges,username:displayUser?.username??null,stakeCounts});
+    const effect = deriveContainerEffect({messages,relations,edges,username:viewIdentity,stakeCounts});
     if (viewerStructure) {
       effect.ownership.memberCounts = viewerStructure.memberCounts;
       effect.context.getMemberCounts = viewerStructure.memberCounts;
     }
     return effect;
-  },[messages,relations,edges,displayUser?.username,stakeCounts,viewerStructure]);
+  },[messages,relations,edges,viewIdentity,stakeCounts,viewerStructure]);
   const effectiveSuppressedRelIdsForLayout = containerEffect.suppressed;
   const rejectedContainerIds = containerEffect.rejectedContainerIds;
   const rejectedJoinRelationIds = containerEffect.rejectedJoinRelationIds;
@@ -2698,7 +2700,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   );
   const processedTargetUnits = effectiveTargetUnits;
   const isWidthCorrection = (zhihuData ? localRelationType : relationType) === 'correct' && secondaryRelationType === 'width-adjustment';
-  const cardWidths = useMemo(() => effectiveCardWidths(messages, edges, displayUser?.username ?? null), [messages, edges, displayUser?.username]);
+  const cardWidths = useMemo(() => effectiveCardWidths(messages, edges, viewIdentity), [messages, edges, viewIdentity]);
   const widthTargetUnits = zhihuData ? localEffectiveTargetUnits : effectiveTargetUnits;
   const widthTarget = isWidthCorrection && widthTargetUnits.length === 1
     && isWholeMessageSelection(widthTargetUnits[0], widthTargetUnits[0].messageId)
@@ -2963,7 +2965,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
 
   const { graphMessagesToRender, graphEdgesToRender, listMessagesToRender, listEdgesToRender, hideMessageIds } = useMemo(() => deriveGraphMessagesToRender({ frameScopeIds,containerOwnership:containerEffect.ownership,traceEntries, messagesToShow, messages, edgesToShow, edges:traceEntries.length > 0 ? containerEffect.traceEdges : edges, traceContainerMemberships, effectiveSuppressedRelIdsForLayout, traceDistance, traceDepths, traceDirection, traceExpandedFrameIds, isInsideClassify, currentClassifyRelMsgId, relationById, relations, rejectedContainerIds, rejectedJoinRelationIds, msgMap, activeClassifyOwnership, classifiedTargetSummaryRelMsgIds, listExclusiveRelMsgIds, replacedRelationMsgIds, classifiedTargetTextIds, graphOwnedRelationIds, traceRelationMsgIds, classifiedTargetClassifyRelMsgIds, classifiedTargetMergeRelMsgIds, classifiedTargetARRANGERelMsgIds, activeSummaryOwnership, graphExclusiveRelMsgIds, graphHiddenTextIds }), [frameScopeIds,containerEffect,messages, edges, traceContainerMemberships, relationById, relations, messagesToShow, edgesToShow, traceEntries, isInsideClassify, currentClassifyRelMsgId, msgMap, classifiedTargetTextIds, classifiedTargetClassifyRelMsgIds, classifiedTargetMergeRelMsgIds, classifiedTargetARRANGERelMsgIds, classifiedTargetSummaryRelMsgIds, listExclusiveRelMsgIds, replacedRelationMsgIds, activeClassifyOwnership, classifyOwnership, summaryOwnership, graphExclusiveRelMsgIds, graphHiddenTextIds, traceRelationMsgIds, traceExpandedFrameIds, traceDepths, traceDirection, rejectedContainerIds, rejectedJoinRelationIds]);
 
-  const normalGraphProjection = useMemo(() => deriveNormalGraphProjection({ graphMessagesToRender, correctionVersions, cleanVisibleIds, homeFilterResult, msgFilter, edges, messages, displayUser, graphEdgesToRender, relations, effectiveJoinRelationIds }), [messages, graphMessagesToRender, graphEdgesToRender, correctionVersions, cleanVisibleIds, homeFilterResult, msgFilter, edges, displayUser?.username, relations, effectiveJoinRelationIds]);
+  const normalGraphProjection = useMemo(() => deriveNormalGraphProjection({ graphMessagesToRender, correctionVersions, cleanVisibleIds, homeFilterResult, msgFilter, edges, messages, viewIdentity, graphEdgesToRender, relations, effectiveJoinRelationIds }), [messages, graphMessagesToRender, graphEdgesToRender, correctionVersions, cleanVisibleIds, homeFilterResult, msgFilter, edges, viewIdentity, relations, effectiveJoinRelationIds]);
 
   const relatedEdges = useMemo(() => {
     const allowed = new Set(applyMessageFilter(messages, msgFilter).map(message => message.id));
@@ -2971,7 +2973,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   }, [edges, containerEffect.suppressed, messages, msgFilter]);
 
   const comparisonInput = useMemo<DeriveComparisonGraphProjectionsInput>(() => ({
-    comparisonReviewed,comparisonTargetId,username:displayUser?.username??null,scopeId:currentClassifyRelMsgId,
+    comparisonReviewed,comparisonTargetId,username:viewIdentity,scopeId:currentClassifyRelMsgId,
     baseScopeId:comparisonReviewed?comparisonOrigin.current?.classifyId:undefined,
     sourceEffect:containerEffect,messages,relations,edges,traceEntries,traceDistance,traceDepths,traceDirection,traceExpandedFrameIds,traceRelationMsgIds,traceContainerMemberships,
     collectExclusiveRelationMsgIds,replacedRelationMsgIds,comparisonReviewBaseMessages,comparisonReviewBaseEdges,isInsideClassify,normalGraphProjection,
@@ -2979,7 +2981,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     filterMessages:values=>applyMessageFilter(values.filter(message=>
       (!cleanVisibleIds||cleanVisibleIds.visibleTextIds.has(message.id)||cleanVisibleIds.visibleRelIds.has(message.id))
       &&(!homeFilterResult||homeFilterResult.displayIds.has(message.id))),msgFilter),
-  }),[containerEffect,comparisonReviewed,comparisonTargetId,comparisonScopeMessageIds,currentClassifyRelMsgId,displayUser?.username,messages,relations,edges,traceEntries,traceDistance,traceDepths,traceDirection,traceExpandedFrameIds,traceRelationMsgIds,traceContainerMemberships,replacedRelationMsgIds,comparisonReviewBaseMessages,comparisonReviewBaseEdges,isInsideClassify,normalGraphProjection,cleanVisibleIds,homeFilterResult,msgFilter,correctionVersions]);
+  }),[containerEffect,comparisonReviewed,comparisonTargetId,comparisonScopeMessageIds,currentClassifyRelMsgId,viewIdentity,messages,relations,edges,traceEntries,traceDistance,traceDepths,traceDirection,traceExpandedFrameIds,traceRelationMsgIds,traceContainerMemberships,replacedRelationMsgIds,comparisonReviewBaseMessages,comparisonReviewBaseEdges,isInsideClassify,normalGraphProjection,cleanVisibleIds,homeFilterResult,msgFilter,correctionVersions]);
   const comparisonGraphProjections=useMemo(()=>deriveComparisonGraphProjections(comparisonInput),[comparisonInput]);
   const containerPreview=useMemo(()=>{
     if(!containerPreviewId || joinFilterTargetId !== null)return null;
@@ -2989,9 +2991,10 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
       rejectedContainerIds:effect.rejectedContainerIds,effectiveJoinIds:effect.effectiveJoinIds};
   },[containerPreviewId,comparisonInput,joinFilterTargetId]);
   const displayHintsInput = useMemo(() => ({messages,relations,edges,username:displayUser?.username ?? null,userId:displayUser?.id,
+    perspective:perspective.person,
     unloadedContainers: unloadedViewerContainers,
     readStatus:readStatusByMessageId,readingMarks:readingState.marks,personalEffect:containerEffect,displayEffect:containerPreview?.effect,corrections:personalCorrectionVersions,recommendedCorrections:recommendedCorrectionVersions,displayCorrections:correctionVersions}),
-    [messages,relations,edges,displayUser?.username,displayUser?.id,readStatusByMessageId,readingState.marks,containerEffect,containerPreview?.effect,personalCorrectionVersions,recommendedCorrectionVersions,correctionVersions,unloadedViewerContainers]);
+    [messages,relations,edges,displayUser?.username,displayUser?.id,perspective.person,readStatusByMessageId,readingState.marks,containerEffect,containerPreview?.effect,personalCorrectionVersions,recommendedCorrectionVersions,correctionVersions,unloadedViewerContainers]);
   const hintContainerId=containerPreview&&['classify','summary','merge','arrange'].includes(containerPreview.target.relationType??'')
     ?containerPreviewId:previewClassifyId??currentClassifyRelMsgId??scopeMessageId;
   async function viewDisplayHint(id:string,_event:React.MouseEvent,record:boolean):Promise<void> {
@@ -3615,7 +3618,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     homeFilterResult, msgFilter, joinFilterTargetId, joinFilterDirection, joinRelationsBySource,
     joinRelationsByTarget, comparisonMode, comparisonTargets, correctionFilterTargetId, edges, msgMap,
     listEdgesToRender, graphEdgesToRender, traceEntries.length, traceRelationMsgIds, relations,
-    effectiveJoinRelationIds, messages, displayUser?.username, comparisonReviewed, comparisonTargetId,
+    effectiveJoinRelationIds, messages, viewIdentity, comparisonReviewed, comparisonTargetId,
     comparisonSide, comparisonAgreeSuppressedRelIds, comparisonDisagreeSuppressedRelIds, containerPreview, containerEffect, temporaryReadingIds, recordCategory, recordCategoryCardIds, reviewFolderIds,reviewedMessage, isPreloaded, localInactiveRelationIds,decorationVoteIds]);
   const canvasHideMessageIds=useMemo(()=>recordCategory?.label==='审核'?new Set([...(hideMessageIds??[])].filter(id=>!recordCategoryMessageIds?.has(id))):hideMessageIds,[recordCategory?.label,recordCategoryMessageIds,hideMessageIds]);
   const reviewDiscussionEdges=useMemo(()=>recordCategory?.label==='审核'?projectReviewDiscussionEdges(edgesToRender,relations,graphMessagesFinal):edgesToRender,[recordCategory?.label,edgesToRender,relations,graphMessagesFinal]);
@@ -3870,6 +3873,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     onSettled:handleReviewSettled,activeId:settlementOpenType==='REVIEW'?settlementOpenMsgId??undefined:undefined,activeTarget:settlementReviewTarget}}>
     <DeferredWorkbench label="显示提示" blocksDrawing>
     <CardWidthContext.Provider value={cardWidthContext}>
+    <WorkbenchInvitations rows={messageWindow.messages} owner={!isViewerRoute && !isPreloaded && !sendPreview.active ? user?.id : undefined}>
     <ReadingTextLinksContext.Provider value={readingTextLinks}>
     <DiscussionRepliesContext.Provider value={discussionPage ? { state: discussionPage, onMore: handleLoadMoreDiscussion } : null}>
     <MessageDisplayHintsProvider input={displayHintsInput} onView={viewDisplayHint} onMarkRead={async (...args)=>{if(!sendPreview.active)await readingState.markRead?.(...args);}} readingError={readingState.error} onReadNavigate={(id,tasks)=>void navigateReading(id,tasks,traceEntries.length===0).catch(error=>{if(error.name!=='AbortError')showAlert(error.message);})}
@@ -3900,6 +3904,9 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
           <div ref={panelContainerRef} className="workbench-panels" style={{ display: compactReader ? 'grid' : 'flex', flex: "1 0 auto", width: "100%", minWidth: 0 }}>
             <div className="workbench-message-pane" data-workbench-panel-surface="true" style={{ flex: leftFlex, display: "flex", flexDirection: "column", minWidth: compactReader ? 0 : MIN_LEFT_PX, alignSelf: 'flex-start', position: 'sticky', top: panelStickyTop, overflow: "visible", paddingBottom: 8 }}>
               <DeferredWorkbench label="视图工具栏" blocksDrawing><WorkbenchViewToolbar top={panelStickyTop}
+                perspective={isPreloaded || user ? { model: perspective, users: fileReaders,
+                  speaker: sendDestination === 'feishu' ? user?.username ?? null : undefined,
+                  disabled: sendInFlight || sendPreview.active || !!readerPreview || !!comparisonMode || !!comparisonReviewed } : undefined}
                 onJump={confirmMessageIdNavigation}
                 multiSelect={allowMultiSelect ? { active: !!bulkSelection, toggle: multiSelect.toggle, notice: multiSelect.notice } : undefined}
                 history={browsingHistory}
@@ -3912,6 +3919,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                   navigation={!containerPreview && !comparisonReviewed && discussionPage?.recommendedPath ? {
                     recommended: discussionPage.recommendedPath,
                     personal: personalClassificationPath,
+                    perspective: perspective.person?.username,
                     onCategory: id => handleNavigateToMessage(id, { select: false, enterCategory: true }),
                     onRelated: () => enterTrace(discussionPage.focusId, { relatedView: true }),
                   } : undefined}
@@ -4391,6 +4399,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     </MessageDisplayHintsProvider>
     </DiscussionRepliesContext.Provider>
     </ReadingTextLinksContext.Provider>
+    </WorkbenchInvitations>
     </CardWidthContext.Provider>
     </DeferredWorkbench>
     </ModerationContext.Provider></ReviewDetailContext.Provider></LocalReviewRecordsContext.Provider>

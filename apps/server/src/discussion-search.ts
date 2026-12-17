@@ -1,7 +1,7 @@
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { discussionParts, type DiscussionMatch, type DiscussionSearchHit, type DiscussionSearchPage, type Message } from '@gonglun/core';
 import { z } from 'zod';
-import { DomainError, type Store } from './db.js';
+import type { Store } from './db.js';
+import { pageContinuation, type PagePosition } from './page-continuation.js';
 import { parentsFor } from './discussion-reader.js';
 import { boundedExcerpt } from './excerpt.js';
 import { visiblePreviews } from './feed.js';
@@ -15,36 +15,8 @@ export const discussionSearchQuery = z.object({
   retain: z.array(z.string().min(1).max(200).refine(id => !id.includes('\0'))).min(1).max(30).optional(),
 }).strict().refine(input => !input.retain || !input.cursor);
 type Query = z.infer<typeof discussionSearchQuery>;
-type Position = { sequence: number; id: string };
-type Candidate = Position & { sample: string };
+type Candidate = PagePosition & { sample: string };
 const WINDOW = 1000, LONG_POSTS = 60, BATCH = 30;
-
-// A window may end on an inaccessible message. Keep its ID and even the
-// position opaque. Like a recommendation session, a restart expires the cursor.
-const key = randomBytes(32);
-function continuation(viewer: string | undefined, { field, query, cursor }: Query) {
-  const context = Buffer.from(JSON.stringify([viewer, field, query]));
-  let position: Position = { sequence: Number.MAX_SAFE_INTEGER, id: '' };
-  if (cursor) {
-    try {
-      const data = Buffer.from(cursor, 'base64url');
-      const reader = createDecipheriv('aes-256-gcm', key, data.subarray(0, 12));
-      reader.setAAD(context);
-      reader.setAuthTag(data.subarray(12, 28));
-      position = JSON.parse(Buffer.concat([reader.update(data.subarray(28)), reader.final()]).toString('utf8'));
-    } catch { throw new DomainError('这次搜索已失效，请重新搜索', 409); }
-  }
-  return {
-    position,
-    after({ sequence, id }: Position) {
-      const iv = randomBytes(12), writer = createCipheriv('aes-256-gcm', key, iv);
-      writer.setAAD(context);
-      const data = writer.update(JSON.stringify({ sequence, id }));
-      const tail = writer.final();
-      return Buffer.concat([iv, writer.getAuthTag(), data, tail]).toString('base64url');
-    },
-  };
-}
 
 function matchIn(pattern: RegExp, field: DiscussionMatch['field'], value?: string): DiscussionSearchHit['match'] | undefined {
   if (!value) return;
@@ -102,7 +74,7 @@ export async function searchDiscussions(store: Store, viewer: string | undefined
     return { items: [...hits.values()], nextCursor: null };
   }
 
-  const { position, after } = continuation(viewer, input);
+  const { position, after } = pageContinuation(['search', viewer, input.field, input.query], input.cursor, '这次搜索已失效，请重新搜索');
   const rows = await store.db.prepare(`SELECT e.id,e.sequence,${author ? "COALESCE(u.name,'与会者')" : 'e.excerpt'} AS sample
     FROM feed_entries e ${author ? 'LEFT JOIN users u ON u.id=e."authorId"' : ''}
     WHERE (e.sequence,e.id)<($1,$2) ORDER BY e.sequence DESC,e.id DESC LIMIT $3`)

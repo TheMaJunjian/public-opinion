@@ -1,4 +1,5 @@
 import { buildStanceTargetMap, resolveDisplayedStance } from '../../../utils/modelBridge';
+import { readingIdentity, type PerspectivePerson } from '../../../utils/readingIdentity';
 import type { Relation } from '../../../types';
 import {bodyVersionKey,type BodyVersion,type ReadingMark} from '@gonglun/core';
 import {displayedBodyVersion} from '../../../utils/bodyVersions';
@@ -50,6 +51,8 @@ export type DisplayHintsInput = {
   edges: DemoEdge[];
   username: string | null;
   userId?: string;
+  /** Only public display rules use this name. Reading progress belongs to username/userId. */
+  perspective?: PerspectivePerson;
   readStatus: ReadonlyMap<string, 'READ' | 'UNREAD'>;
   readingMarks?: ReadingMark[];
   personalEffect: ContainerEffect;
@@ -93,7 +96,7 @@ export function displaySignature(value: DisplaySnapshot): string {
 export function getMessageDisplaySignature(input:DisplayHintsInput,id:string):string|undefined {
   const message=input.messages.find(item=>item.id===id);
   const effect=input.displayEffect??input.personalEffect;
-  return message?displaySignature({...snapshot(message,effect,parentsFor(effect),(input.displayCorrections??input.corrections).get(id)?.current),width:effectiveCardWidths(input.messages,input.edges,input.username)[id]??320}):undefined;
+  return message?displaySignature({...snapshot(message,effect,parentsFor(effect),(input.displayCorrections??input.corrections).get(id)?.current),width:effectiveCardWidths(input.messages,input.edges,readingIdentity(input.perspective,input.username))[id]??320}):undefined;
 }
 
 export function messageDisplay(value: DisplaySnapshot, original: DemoMessage, hasCorrections: boolean): DisplaySnapshot {

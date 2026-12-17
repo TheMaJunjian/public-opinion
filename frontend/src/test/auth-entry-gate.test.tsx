@@ -22,6 +22,21 @@ function Entry({ tutorial = false, welfare = false }: { tutorial?: boolean; welf
 beforeEach(() => { auth.loading = false; vi.clearAllMocks(); });
 afterEach(cleanup);
 
+it.each(['/users/reader', '/invitations/record', '/invitations?box=disputes', '/invitations/new?person=reader'])(
+  '首次打开公开链接 %s 时由页面处理登录，不遮挡访客内容', path => {
+    const view = () => <MemoryRouter initialEntries={[path]}>
+      <AuthEntryGate><p>公开内容</p></AuthEntryGate>
+    </MemoryRouter>;
+    auth.loading = true;
+    const screenView = render(view());
+    expect(screen.getByText('公开内容')).toBeVisible();
+    auth.loading = false;
+    screenView.rerender(view());
+    expect(screen.getByText('公开内容')).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  },
+);
+
 it.each(['tutorial', 'welfare'] as const)('会话加载结束后，自动登录等待已打开的%s窗口关闭', async kind => {
   auth.loading = true;
   const view = render(<Entry {...{ [kind]: true }} />);

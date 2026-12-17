@@ -2,6 +2,8 @@ import { contextKey,annotationValueSide, targetInvestmentDimension, organization
 import type { Store } from './db.js';
 import { retiredOrganizationIds } from './retired-organizations.js';
 import { valueSubjects } from './value-subjects.js';
+export const stanceAuthorIndex = `CREATE INDEX IF NOT EXISTS display_stances_author
+    ON display_stances("authorId", sequence DESC) WHERE "wholeComponent"=1 AND "targetPartId" IS NULL AND "sourceId"<>"targetId";`;
 /** Execution-time statements survive edits to their source messages and bounded views. */
 export async function initializeProjections(store: Store): Promise<void> {
     await store.db.exec(`
@@ -19,6 +21,7 @@ export async function initializeProjections(store: Store): Promise<void> {
         );
         CREATE INDEX IF NOT EXISTS display_stances_target
             ON display_stances("targetId", "targetRevision", "authorId", md5("targetKey"), sequence DESC, "sourceId" DESC);
+        ${stanceAuthorIndex}
     `);
 }
 /** The caller resolves the complete historical stance chain before executing this once. */

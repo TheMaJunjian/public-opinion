@@ -42,7 +42,8 @@ export default function RetainedAppRoutes({ children }: { children: ReactNode })
   const cloud = location.pathname === '/viewer' && cloudSource;
   const viewKey = location.pathname === '/viewer'
     ? `viewer:${location.state?.viewerInstanceKey ?? location.key}`
-    : graph ? `reader-graph:${location.key}`
+    // Replacing just the reading perspective must keep this trip's in-memory editor.
+    : graph ? `reader-graph:${JSON.stringify([trip?.key, trip?.id])}`
     : /^\/messages(\/|$)/.test(location.pathname) ? `online:${location.pathname}`
       : location.pathname === '/' ? `home:${location.key}`
         : location.pathname === '/discussion' ? `discussion:${location.key}` : 'page';

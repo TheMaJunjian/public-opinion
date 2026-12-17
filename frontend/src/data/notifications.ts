@@ -39,6 +39,8 @@ export function groupNotifications(items: NotificationItem[]) {
 
 export function notificationTypeLabel(kind: string): string {
   const labels: Record<string, string> = {
+    'invite-response': '请回应', 'invite-support': '共同出资', 'invite-accept': '回应承诺',
+    'invite-decline': '婉拒邀请', 'invite-dispute': '履约异议', 'invite-close': '邀请结算',
     reply: '回复', reference: '引用', annotation: '注释', evidence: '证据', correct: '更正', amend: '修改',
     notify: '明确通知', agree: '赞同', disagree: '反对', recommend: '推荐', tag: '标注',
     'member-of': '成员加入', updated: '正文更新', message: '新消息',
@@ -52,6 +54,11 @@ export function notificationTypeLabel(kind: string): string {
 
 /** Navigation leaves the current workbench mounted and never changes its composer selections. */
 export function notificationPath(item: NotificationItem, pathname: string, search = '') {
+  if (item.invitationId) {
+    const number = item.invitationItemNumber;
+    return '/invitations/' + encodeURIComponent(item.invitationId) +
+      (number && Number.isSafeInteger(number) && number > 0 ? '?item=' + number : '');
+  }
   const path = /^\/messages(?:\/|$)/.test(pathname) ? pathname : '/messages';
   const params = new URLSearchParams(path === pathname ? search : '');
   for (const key of [...params.keys()]) if (key.startsWith('notification')) params.delete(key);

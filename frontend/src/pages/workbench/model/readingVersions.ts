@@ -53,11 +53,11 @@ type CorrectionEntries=Map<string,{current?:CorrectionVersion;versions:Correctio
 export type ReadingVersionChoice={value:string;label:string;sameAs:string[];content:string;identity?:string};
 
 /** Only the same complete version can share a row. */
-export function readingVersionChoices(original:string,personal:CorrectionVersion|undefined,recommended:CorrectionVersion|undefined,hasPersonalChoice:boolean,versions:CorrectionVersion[]=[],originalVersion?:BodyVersion):ReadingVersionChoice[]{
+export function readingVersionChoices(original:string,personal:CorrectionVersion|undefined,recommended:CorrectionVersion|undefined,hasPersonalChoice:boolean,versions:CorrectionVersion[]=[],originalVersion?:BodyVersion,perspective?:string):ReadingVersionChoice[]{
   const result:ReadingVersionChoice[]=[];
   const sources=[{value:'original',label:'原文',content:original,identity:correctionVersionIdentity(undefined,originalVersion)},{value:'recommended',label:'推荐选择',content:recommended?.content??original,identity:correctionVersionIdentity(recommended,originalVersion)},
-    {value:'personal',label:'当前用户选择',content:personal?.content??original,identity:correctionVersionIdentity(personal,originalVersion)},
-    ...versions.filter(version=>version.applicable!==false).map(version=>({value:version.correctionId,label:`更正 ${version.correctionId}${version.exclusionReason?`（${({personal:'本人反对',public:'公共反对',competition:'同处未采用',revision:'基础版本不同',address:'地址不匹配',authorization:'待授权'} as const)[version.exclusionReason]}）`:''}`,content:version.content,identity:correctionVersionIdentity({...version,appliedCorrectionIds:[version.correctionId]})}))];
+    {value:'personal',label:perspective?perspective+' 的选择':'当前用户选择',content:personal?.content??original,identity:correctionVersionIdentity(personal,originalVersion)},
+    ...versions.filter(version=>version.applicable!==false).map(version=>({value:version.correctionId,label:`更正 ${version.correctionId}${version.exclusionReason?`（${({personal:perspective?perspective+' 反对':'本人反对',public:'公共反对',competition:'同处未采用',revision:'基础版本不同',address:'地址不匹配',authorization:'待授权'} as const)[version.exclusionReason]}）`:''}`,content:version.content,identity:correctionVersionIdentity({...version,appliedCorrectionIds:[version.correctionId]})}))];
   for(const source of sources){
     if(source.value==='personal'&&!hasPersonalChoice)continue;
     const existing=result.find(choice=>choice.identity===source.identity);

@@ -1,0 +1,59 @@
+.perspective-toggle {
+  flex: none; min-height: 28px;
+  color: var(--text-primary); background: var(--surface-panel); border: 1px solid var(--border-default);
+  padding: 3px 8px; border-radius: 5px; font-size: 12px; cursor: pointer; white-space: nowrap;
+}
+.perspective-toggle:disabled, .perspective-banner button:disabled { cursor: default; opacity: .6; }
+.perspective-toggle:hover, .perspective-toggle[aria-expanded='true'] { border-color: var(--fragment-accent); }
+.perspective-banner {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 5px 10px;
+  background: color-mix(in srgb, var(--fragment-accent) 7%, var(--surface-panel)); color: var(--text-secondary);
+  font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; border-top: 1px solid var(--border-default);
+}
+.perspective-banner strong { color: var(--text-primary); }
+.perspective-banner :is(button,a), .perspective-picker :is(a,button) {
+  color: var(--fragment-accent); cursor: pointer; text-decoration: none; font-size: inherit; font-weight: 600;
+}
+.perspective-banner button { min-height: 25px; }
+@media (max-width: 768px) {
+  /* The workbench itself can be wider than the phone. Keep both identities
+     and the return action visible without moving to the other pane. */
+  .perspective-banner { box-sizing: border-box; max-width: 100vw; gap: 3px 10px; }
+  .perspective-toggle, .perspective-banner :is(button,a) { min-height: 34px; }
+  .perspective-banner a { display: inline-flex; align-items: center; }
+}
+.perspective-banner :is(button,a):hover, .perspective-picker a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.perspective-picker {
+  position: fixed; margin: auto; width: min(440px, 92vw); max-height: min(650px, 85dvh);
+  color: var(--text-primary); background: var(--surface-card); padding: 0; font-size: 14px;
+  border: 1px solid var(--border-default); box-shadow: 0 16px 64px #0003; border-radius: 15px;
+  overflow-y: auto; overscroll-behavior: contain; white-space: normal; text-align: start;
+}
+.perspective-picker::backdrop { background: #10151f65; }
+.perspective-picker-body { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; padding: 22px; overflow-wrap: anywhere; }
+.perspective-picker header, .perspective-picker li, .perspective-picker button {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.perspective-picker h2 { font-size: 18px; font-weight: 650; margin: 0; }
+.perspective-picker p { font-size: 13px; line-height: 1.7; color: var(--text-secondary); margin: 0; }
+.perspective-picker ul { margin: 0; padding: 0; list-style: none; }
+.perspective-picker li + li { border-top: 1px solid var(--border-default); }
+.perspective-picker li a { flex: none; padding: 10px 6px; font-size: 12px; }
+.perspective-picker input {
+  color: inherit; background: var(--surface-panel); padding: 9px 12px; min-width: 0; min-height: 42px;
+  border: 1px solid var(--border-default); border-radius: 8px; font: inherit;
+}
+.perspective-picker li button, .perspective-picker .perspective-self {
+  color: inherit; flex: 1; text-align: left; line-height: 1.5; min-height: 42px; border-radius: 8px; padding: 9px 10px;
+}
+.perspective-picker .perspective-self { border: 1px solid var(--border-default); }
+.perspective-picker small { color: var(--text-secondary); display: block; font-size: 11px; font-weight: 400; }
+.perspective-picker button[aria-pressed='true'], .perspective-picker li button:hover, .perspective-picker .perspective-self:hover {
+  background: color-mix(in srgb, var(--fragment-accent) 9%, var(--surface-card)); color: var(--fragment-accent);
+}
+.perspective-note {
+  display: inline-flex; align-items: center; border-radius: 4px; padding: 1px 5px; font-size: 11px; line-height: 1.55;
+  background: color-mix(in srgb, var(--fragment-accent) 9%, var(--surface-card)); color: var(--fragment-accent);
+  overflow-wrap: anywhere; white-space: normal;
+}
+.perspective-note[data-basis='recommended'] { color: var(--text-secondary); background: var(--surface-panel); }

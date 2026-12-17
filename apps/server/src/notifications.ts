@@ -6,6 +6,7 @@ import { DomainError, type Store } from './db.js';
 import {membershipNotifications,type MembershipNotification} from './notification-memberships.js';
 import {recordReviewNotifications,describeReviewNotificationTargets} from './review-notifications.js';
 import { boundedExcerpt } from './excerpt.js';
+import { invitationNotice } from './invitation-notices.js';
 
 const safeInteger = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 export const notificationQuerySchema = z.object({
@@ -92,11 +93,13 @@ export async function recordNotifications(store: Store, change: Change) {
     const data = dataOf(message);
     const inputs = data.inputs && typeof data.inputs === 'object' ? data.inputs as Record<string, unknown> : {};
     const distribution = parts.some(part => part.relation === 'distribution') && message.authorId === 'system';
+    const invitation = await invitationNotice(store, message);
+    if (invitation && !invitation.recipients.length) continue;
     // Ordinary messages may contain arbitrary metadata; only system payouts
     // can qualify for the automatic usage-contribution notification exemption.
     if (distribution && typeof inputs.reason === 'string' && inputs.reason.startsWith('usage-')) continue;
     const actorId = membership ? operation?.authorId??'system' : message.revision > 1 ? operation?.authorId ?? message.authorId : message.authorId;
-    if (message.authorId === 'system' && !distribution) continue;
+    if (message.authorId === 'system' && !distribution && !invitation) continue;
     if (!parts.length && relations(message).length) continue;
 
     // Inline placement produces a canonical JOIN record in the same transaction.
@@ -142,10 +145,13 @@ export async function recordNotifications(store: Store, change: Change) {
         }
       }
     }
-    for (const follower of await followers(store, relatedIds)) {
+    if (invitation) for (const recipient of invitation.recipients)
+      add(recipient, invitation.financial ? 'financial' : 'direct', invitation.question,
+        recipient === invitation.inviteeId ? '你是受邀人' : '你参与了这项邀请');
+    for (const follower of invitation && kind !== 'reply' ? [] : await followers(store, relatedIds)) {
       add(follower.userId, 'following', references[0] ?? {messageId: message.id}, '你关注了相关消息或分类', follower.targetId);
     }
-    const financialEntries = distribution ? change.ledger.filter(entry => entry.messageId === message.id) : [];
+    const financialEntries = distribution || invitation?.financial ? change.ledger.filter(entry => entry.messageId === message.id) : [];
     for (const entry of financialEntries) add(entry.userId, 'financial', references[0] ?? {messageId:message.id}, '本次结果影响了你的贡献点');
     if (!audience.size) continue;
     const users=await store.db.prepare('SELECT id,name FROM users WHERE id=ANY($1::text[])').all<{id:string;name:string}>([...audience.keys(),actorId]);
@@ -184,6 +190,9 @@ export async function recordNotifications(store: Store, change: Change) {
         references: [...new Map([recipient.reference, ...references].map(reference => [JSON.stringify(reference), reference])).values()],
         reasons: [...recipient.reasons], watchedIds: [...recipient.watchedIds],
         ...(membership?{membershipActive:membership.active,navigationId:membership.previousActive===undefined?membership.memberId:message.id}:{}),
+        ...(invitation && invitation.recipients.includes(userId) ? {
+          invitationId: invitation.invitationId, invitationItemNumber: invitation.invitationItemNumber, action: invitation.label,
+        } : {}),
         ...(roundId ? {roundId, settlementType, settlementTargetId} : {}),
         ...(entries.length ? { availableDelta: entries.reduce((sum, entry) => sum + entry.amount, 0), lockedDelta: entries.reduce((sum, entry) => sum + entry.lockedDelta, 0) } : {}),
       };

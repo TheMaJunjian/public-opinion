@@ -1,4 +1,5 @@
 import {querySchema} from './query-schema.js';
+import {invitationReviewerCutoff,invitationRewardSchema,invitationSchema} from './invitation-schema.js';
 import {readingStateSchema} from './reading-state.js';
 import {usagePointsSchema} from './usage-points.js';
 import {notificationSchema} from './notification-schema.js';
@@ -46,5 +47,5 @@ CREATE TABLE IF NOT EXISTS requests("userId" TEXT NOT NULL,"requestId" TEXT NOT 
 CREATE TABLE IF NOT EXISTS command_requests("userId" TEXT NOT NULL,"requestId" TEXT NOT NULL,input TEXT NOT NULL,result TEXT NOT NULL,PRIMARY KEY("userId","requestId"));
 CREATE TABLE IF NOT EXISTS effects(key TEXT PRIMARY KEY,body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS escrows("messageId" TEXT PRIMARY KEY,"ownerId" TEXT NOT NULL,amount BIGINT NOT NULL,"recipientId" TEXT,"fulfillmentId" TEXT);
-` + querySchema + readingStateSchema + usagePointsSchema + accessSchema + agreementSchema + moderationSchema + feedSchema + recommendedMembershipSchema + douyinSchema + feishuInitializationSchema + mailMeetingSchema + mailExchangeSchema + gitLiveSchema + gitArchiveSchema
+` + querySchema + readingStateSchema + usagePointsSchema + accessSchema + agreementSchema + moderationSchema + feedSchema + recommendedMembershipSchema + douyinSchema + feishuInitializationSchema + mailMeetingSchema + mailExchangeSchema + gitLiveSchema + gitArchiveSchema + invitationSchema + invitationReviewerCutoff + invitationRewardSchema
   + 'ALTER TABLE git_live_batches ALTER COLUMN digest SET NOT NULL;';

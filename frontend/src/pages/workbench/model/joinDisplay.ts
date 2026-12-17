@@ -1,5 +1,6 @@
 import { compareMembershipSupport, rejectsMembership, resolveMemberships, type MembershipAction, type Reference } from '@gonglun/core';
 import type { Relation } from '../../../types';
+import { matchesReader, type ReadingIdentity } from '../../../utils/readingIdentity';
 import { buildStanceTargetMap, computePublicStanceStats, resolveDisplayedStance, type DemoEdge, type DemoMessage } from '../../../utils/modelBridge';
 
 export type JoinStakeCounts = Record<string, { truth: { pro: number; con: number }; value: { pro: number; con: number } }>;
@@ -12,7 +13,7 @@ const targetId = (ref: Relation['targetRefs'][number]) => ref.kind === 'relation
 
 /** Personal choices are a separate history; shared recommendations only fill gaps. */
 export function resolveJoinDisplay(input: {
-  relations: Relation[]; messages: DemoMessage[]; edges: DemoEdge[]; username: string | null;
+  relations: Relation[]; messages: DemoMessage[]; edges: DemoEdge[]; username: ReadingIdentity;
   stakes: JoinStakeCounts; suppressed: ReadonlySet<string>;
   assumption?: { messageId: string; side: 'agree' | 'disagree' };
 }) {
@@ -39,7 +40,7 @@ export function resolveJoinDisplay(input: {
       && (part.relation === 'member-of' || containers.has(part.relation.toUpperCase()))));
   if (username) {
     for (const relation of relations) {
-      if (relation.createdBy.username !== username || (!containers.has(relation.relationType.toUpperCase()) && relation.relationType.toUpperCase() !== 'JOIN')) continue;
+      if (!matchesReader(username, relation.createdBy.username, relation.createdBy.id) || (!containers.has(relation.relationType.toUpperCase()) && relation.relationType.toUpperCase() !== 'JOIN')) continue;
       events.push({ id: relation.id, targetId: relation.id, time: Date.parse(relation.createdAt) || 0,
         sequence: relation.relationType.toUpperCase() === 'JOIN' ? relation.sequence ?? 0 : 0,
         side: 'agree', creation: true, ...(relation.relationType.toUpperCase() === 'JOIN' ? { join: relation } : {}) });
@@ -48,7 +49,7 @@ export function resolveJoinDisplay(input: {
     for (const edge of edges) {
       if (!['agree', 'disagree'].includes(edge.relationType) || seen.has(edge.relationMessageId)) continue;
       const message = msgMap.get(edge.relationMessageId);
-      if (message?.author !== username) continue;
+      if (!message || !matchesReader(username, message.author, message.authorId)) continue;
       const executed = message.executedStance ?? message.state?.executedStance;
       const resolved = resolveDisplayedStance(edge, msgMap, stanceMap);
       const id = executed?.target.messageId ?? resolved?.targetId;

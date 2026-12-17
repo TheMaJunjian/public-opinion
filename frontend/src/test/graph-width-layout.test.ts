@@ -32,6 +32,11 @@ describe('variable card widths and organization columns', () => {
     expect(effectiveCardWidths([target, width, text], edges)).toEqual({ target: 640 });
     expect(computeCorrectionVersions([target, width, text], edges).get(target.id)?.versions.map(item => item.correctionId)).toEqual(['text']);
     const rejection = { ...record('reject', 'disagree'), author: 'me' };
+    const namesakes = [target, width, { ...rejection, authorId: 'one' },
+      { ...record('support', 'agree'), author: 'me', authorId: 'two' }];
+    const votes = [...edges, edge('reject', 'disagree', 'anon:reject', width.id), edge('support', 'agree', 'anon:support', width.id)];
+    expect(effectiveCardWidths(namesakes, votes, { id: 'one', username: 'me' })).toEqual({});
+    expect(effectiveCardWidths(namesakes, votes, { id: 'two', username: 'me' })).toEqual({ target: 640 });
     expect(effectiveCardWidths([target, width, text, rejection], [...edges, edge('reject', 'disagree', 'anon:reject', width.id)], 'me')).toEqual({});
     expect(effectiveCardWidths([target, { ...width, state: { messageId: 'width', revision: 1, supportCount: 0, oppositionCount: 2, suppressed: true, recommendationTotal: 0 } }], edges)).toEqual({});
   });

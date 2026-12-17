@@ -89,6 +89,14 @@ export type TargetRef = ({ reference?: Reference; restricted?: boolean } & (
 export type RelationTargetLayout = 'single-column' | 'multi-column' | 'single-row';
 
 export interface RelationPayload {
+  inviteeId?: string;
+  policy?: import('./invitations.js').ContactPolicy;
+  requirement?: import('./invitations.js').InvitationRequirement;
+  termsVersion?: number;
+  expectedAmount?: number;
+  itemNumbers?: number[];
+  retain?: boolean;
+  vote?: import('./invitations.js').InvitationVote;
   discussionNote?: 'recap';
   caseId?: string;
   reviewRound?: number;

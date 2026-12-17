@@ -124,10 +124,40 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const getReadingState = () => request<{marks:ReadingMark[]}>('/reading-state');
+export const getContact = (id: string, cursor?: string, signal?: AbortSignal) =>
+  request<import('@gonglun/core').ContactPage>('/contacts/' + encodeURIComponent(id) + (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''), { signal });
+export const getContactIdentity = (id: string, signal?: AbortSignal) =>
+  request<import('@gonglun/core').Participant>('/contacts/' + encodeURIComponent(id) + '/identity', { signal });
+export const getContactActivity = (id: string, section: import('@gonglun/core').ContactSection, cursor?: string, signal?: AbortSignal) =>
+  request<import('@gonglun/core').ContactActivity>('/contacts/' + encodeURIComponent(id) + '/activity?' + new URLSearchParams({
+    section, ...(cursor && { cursor: String(cursor) }),
+  }), { signal });
+export const findContacts = (q: string, signal?: AbortSignal) =>
+  request<{ people: import('@gonglun/core').ContactCard[] }>('/contacts?' + new URLSearchParams({ q }), { signal });
+export const saveContactPolicy = (policy: import('@gonglun/core').ContactPolicy) =>
+  request<import('@gonglun/core').ContactPolicy>('/contacts/policy', { method: 'POST', body: JSON.stringify(policy) });
+export const blockContact = (userId: string, blocked: boolean) =>
+  request<{ blocked: boolean }>('/contacts/block', { method: 'POST', body: JSON.stringify({ userId, blocked }) });
+export const getInvitationTasks = (cursor?: string, signal?: AbortSignal) =>
+  request<import('@gonglun/core').InvitationTasksPage>('/invitation-tasks' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''), { signal });
+export const getInvitations = (box: import('@gonglun/core').InvitationBox, questionId?: string, cursor?: number, signal?: AbortSignal) =>
+  request<import('@gonglun/core').InvitationPage>('/invitations?' + new URLSearchParams({
+    box, ...(questionId && { questionId }), ...(cursor && { cursor: String(cursor) }),
+  }), { signal });
+export const getInvitation = (id: string, signal?: AbortSignal, before?: number) =>
+  request<import('@gonglun/core').InvitationPage>('/invitations/' + encodeURIComponent(id) +
+    (before ? '?before=' + before : ''), { signal });
+export const getInvitationCounts = (ids: string[], signal?: AbortSignal) =>
+  request<{ counts: Record<string, import('@gonglun/core').InvitationCounts> }>(
+    '/invitation-counts?' + new URLSearchParams(ids.map(id => ['id', id])), { signal });
 export const getPublicFeed = (cursor?: string, signal?: AbortSignal) =>
   request<FeedPage>(`/public-feed?${new URLSearchParams(cursor ? { cursor } : {})}`, { signal });
 export const getDiscussion = (id: string, cursor?: string, signal?: AbortSignal, filter: DiscussionFilter = 'all') =>
   request<DiscussionPage>(`/discussion?${new URLSearchParams({ id, ...(cursor && { cursor }), ...(filter !== 'all' && { filter }) })}`, { signal });
+export const getDiscussionPeople = ({ id, revision, section, person, cursor }: import('@gonglun/core').DiscussionPeopleRequest, signal?: AbortSignal) =>
+  request<import('@gonglun/core').DiscussionPeoplePage>('/discussion-people?' + new URLSearchParams({
+    id, revision: String(revision), section, ...(person && { person }), ...(cursor && { cursor }),
+  }), { signal });
 export const searchDiscussions = (input: { query: string; field: DiscussionSearchField; cursor?: string; retain?: string[] }, signal?: AbortSignal) =>
   request<DiscussionSearchPage>('/discussion-search', { method: 'POST', body: JSON.stringify(input), signal });
 export const getFeed = (mode: FeedMode, cursor?: string, signal?: AbortSignal, window?: { limit: number; retain: string[]; versions?: string[] }) => {
@@ -173,6 +203,8 @@ async function requestCore<T>(path: string, options: RequestInit, owner = reques
   const privateActivity=path==='/points/activity';
   const sessionAction = path.startsWith('/notifications') || path === '/feed/hidden' || feishu;
   const readOnlySnapshot = bodyReads.has(path.split('?')[0]);
+  const relationshipRead = (!options.method || options.method === 'GET') &&
+    /^\/(?:discussion|discussion-people|contacts|invitations|invitation-tasks)(?:[/?]|$)/.test(path);
   let identityKey: string | undefined;
   const checkOwner = () => { if (requestOwner() !== owner) throw new DOMException('账户已切换，请重新操作', 'AbortError'); };
   if (path === '/auth/signing-key' || path === '/logout' || (privateReading||privateActivity||sessionAction)&&options.method==='POST') {
@@ -216,7 +248,8 @@ async function requestCore<T>(path: string, options: RequestInit, owner = reques
     }
   }
   const { response: res, data } = received;
-  if (rehearsal||privateActivity||sessionAction) checkOwner();
+  if (rehearsal||privateActivity||sessionAction||relationshipRead) checkOwner();
+  if (relationshipRead && requestSessionVersion !== sessionVersion) throw new DOMException('会话已变更，请重新操作', 'AbortError');
   if (!res.ok) {
     const err = (data ?? {}) as { error?: string; message?: string; code?: string; details?: unknown };
     if ((err.code === 'SESSION_REQUIRED' || err.code === 'ACCOUNT_DISABLED') && requestOwner() === owner && requestSessionVersion === sessionVersion && !['/login','/register'].includes(path)) {
@@ -490,6 +523,8 @@ export function getAttentionUsers(scopeMessageId: string) {
 export function createRelation(scopeMessageId: string, data: {
   expectedRuleVersion?: number;
   expectedFollowState?: import('@gonglun/core').DiscussionFollowState;
+  questionRefs?: Reference[];
+  answerRefs?: Reference[];
   reviewWager?: number;
   joinContribution?: {wager:number;recommendation:number};
   relationType: string;

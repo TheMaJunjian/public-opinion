@@ -58,4 +58,8 @@ export const DATABASE_MIGRATIONS = [
   'mail-meeting-exchange',
   'central-git-discussions',
   'verified-git-archive-segments',
+  'public-response-invitations',
+  'contact-stance-index',
+  'invitation-reviewer-cutoff',
+  'per-question-invitation-rewards',
 ] as const;

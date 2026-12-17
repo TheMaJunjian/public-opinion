@@ -1,5 +1,6 @@
 import type { deriveDisplayHints, DisplayHintsInput } from './displayHints';
 import { isContainerType } from './containerEffect';
+import { matchesReader, readingIdentity } from '../../../utils/readingIdentity';
 
 export type DisplayChoiceBasisEntry = { id: string; label: string };
 type HintData = Pick<ReturnType<typeof deriveDisplayHints>, 'hints' | 'recommendedEffect' | 'personalStances' | 'stanceEffects'>;
@@ -17,7 +18,7 @@ export function displayChoiceBasis(input: DisplayHintsInput, data: HintData, mes
     const differs = data.hints.get(id)?.personalActive !== data.hints.get(id)?.recommendedActive;
     if (stance && (message?.kind !== 'join' || stance.type === 'disagree' || input.personalEffect.effectiveJoinIds.has(id)))
       add(personal, stance.relMsgId, source?.creation ? '创建时的选择' : stance.type === 'agree' ? '赞同消息' : '反对消息');
-    else if (!stance && differs && message?.author === input.username
+    else if (!stance && differs && message && matchesReader(readingIdentity(input.perspective, input.username), message.author, message.authorId)
       && (isContainerType(message.relationType) || message.kind === 'join' && input.personalEffect.effectiveJoinIds.has(id)))
       add(personal, id, '创建时的选择');
   };

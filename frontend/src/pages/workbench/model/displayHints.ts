@@ -1,6 +1,7 @@
 import { computeCorrectionVersions, computeGloballySuppressedRelIds, computeUserActiveStanceRelIds, computeUserCorrectionChoices, buildStanceTargetMap,
   resolveDisplayedStance, type DemoMessage } from '../../../utils/modelBridge';
 import { deriveContainerEffect, isContainerType } from './containerEffect';
+import { matchesReader, readingIdentity } from '../../../utils/readingIdentity';
 import {deriveReadingProgress} from './readingProgress';
 import {effectiveCardWidths} from '../../../utils/cardWidth';
 import { parentsFor, snapshot, sameDisplay, displaySignature, messageDisplay, correctionDisplay, type DisplayHint, type DisplayHintsInput } from './displayHintSnapshot';
@@ -9,7 +10,8 @@ export type { DisplaySnapshot, DisplayHint, DisplayHintsInput } from './displayH
 const readAnnotation = (message: DemoMessage) => ['read','unread'].includes(message.relationType ?? '');
 /** Viewer-only explanations. This module never creates relations or changes read status. */
 export function deriveDisplayHints(input: DisplayHintsInput) {
-  const { messages, relations, edges, username, readStatus, personalEffect, corrections } = input;
+  const { messages, relations, edges, readStatus, personalEffect, corrections } = input;
+  const username = readingIdentity(input.perspective, input.username);
   const msgMap = new Map(messages.map(message => [message.id,message]));
   const recommendedEffect = deriveContainerEffect({messages,relations,edges,username:null,stakeCounts:personalEffect.stakeCounts});
   const recommendedCorrections = input.recommendedCorrections??computeCorrectionVersions(messages,edges,computeGloballySuppressedRelIds(edges,messages));
@@ -33,7 +35,7 @@ export function deriveDisplayHints(input: DisplayHintsInput) {
     }
   }
   const displays=new Map(messages.map(message=>[message.id,{...snapshot(message,displayedEffect,displayedParents,(input.displayCorrections??corrections).get(message.id)?.current),width:personalWidths[message.id]??320}]));
-  const reading=deriveReadingProgress({messages,relations,edges,username,userId:input.userId,readStatus,marks:input.readingMarks,displays,
+  const reading=deriveReadingProgress({messages,relations,edges,username:input.username,userId:input.userId,readStatus,marks:input.readingMarks,displays,
     corrections:input.displayCorrections??corrections,effectiveCorrections:corrections,memberships:displayedEffect.memberships,
     effectiveJoinIds:displayedEffect.effectiveJoinIds,suppressedIds:displayedEffect.suppressed});
   const pending=reading.pendingBodies;
@@ -55,7 +57,7 @@ export function deriveDisplayHints(input: DisplayHintsInput) {
       || personal.parentIds.some(id => {
         const joinId = personalEffect.joinByTarget.get(message.id);
         return joinId && personalEffect.context.joinEffectSourcesByMessage?.get(joinId)?.has('personal') && !!id;
-      }) || isContainerType(message.relationType) && message.author === username
+      }) || isContainerType(message.relationType) && matchesReader(username,message.author,message.authorId)
       || message.kind==='join' && (message.joinInfo?.targetIds.some(id=>{
         const joinId=personalEffect.joinByTarget.get(id);
         return !!joinId&&personalEffect.context.joinEffectSourcesByMessage?.get(joinId)?.has('personal');
@@ -83,7 +85,7 @@ export function deriveDisplayHints(input: DisplayHintsInput) {
       const ownPersonal=messageDisplay(personal,message,true),ownRecommended=messageDisplay(recommended,message,true),ownDisplayed=messageDisplay(displayed,message,true);
       hint.matchesPersonal=sameDisplay(ownDisplayed,ownPersonal);hint.matchesRecommended=sameDisplay(ownDisplayed,ownRecommended);
       hint.different=!sameDisplay(ownPersonal,ownRecommended);
-      hint.source=hint.different?'personal':isContainerType(message.relationType)&&message.author!==username&&!stances.has(message.id)?'recommended':undefined;
+      hint.source=hint.different?'personal':isContainerType(message.relationType)&&!matchesReader(username,message.author,message.authorId)&&!stances.has(message.id)?'recommended':undefined;
       hint.readChanged=previous?.parts?.message!==undefined?previous.parts.message!==displaySignature(ownDisplayed):undefined;
     }else if(readDisplays.get(message.id)?.parts?.message!==undefined){
       hint.readChanged=readDisplays.get(message.id)!.parts!.message!==displaySignature(displayed);

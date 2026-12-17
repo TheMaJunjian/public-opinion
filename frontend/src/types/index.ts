@@ -1,3 +1,4 @@
+import { invitationActions } from '@gonglun/core';
 import type { UserView as User, MessageView as Message, RelationType, TargetRef, RelationTargetLayout, RelationPayload, RelationView as Relation } from '@gonglun/core';
 export type { UserView as User, ScopeView, MessageView as Message, RelationType, TargetRef, RelationTargetLayout, RelationPayload, RelationView as Relation, StakeItem, MessageStakes } from '@gonglun/core';
 
@@ -110,6 +111,10 @@ export const PRESENTATION_SPECS: Record<string, PresentationSpec> = {
 /** Get the presentation spec for a relation type, with a sensible default.
  * Accepts both UPPERCASE (backend/canonical) and lowercase (bridge/internal) keys. */
 export function getPresentationSpec(relationType: string): PresentationSpec {
+  const action = relationType.toLowerCase().replace('_', '-');
+  if (Object.hasOwn(invitationActions, action)) return {
+    kind: 'edge-label', label: invitationActions[action as keyof typeof invitationActions], color: 'blue', formsTrees: false,
+  };
   return (
     PRESENTATION_SPECS[relationType] ??
     PRESENTATION_SPECS[relationType.toUpperCase()] ??

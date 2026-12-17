@@ -22,7 +22,13 @@ export const JOIN_STATUS_HINTS: Record<JoinStatus, string> = {
   retired: '这条加入记录对应的归属已停用，保留用于历史查看，不再参与当前归属。',
 };
 
-export function getJoinStatusPresentation(status: JoinStatus, sources?: ReadonlySet<JoinEffectSource>) {
+export function getJoinStatusPresentation(status: JoinStatus, sources?: ReadonlySet<JoinEffectSource>, perspective?: string) {
+  if (perspective) {
+    const personal = sources?.has('personal'), recommended = sources?.has('recommended');
+    const label = status === 'valid' && (personal || recommended)
+      ? [personal && perspective + ' 的选择', recommended && '统计生效'].filter(Boolean).join(' · ') : JOIN_STATUS_LABELS[status];
+    return { label, hint: '按' + perspective + '的公开选择和公共推荐显示。切换视角不会改变发言或投票的署名。' };
+  }
   if (status !== 'valid' || !sources?.size) return {label:JOIN_STATUS_LABELS[status],hint:JOIN_STATUS_HINTS[status]};
   const personal=sources.has('personal'),recommended=sources.has('recommended');
   return {label:[...(personal?['当前用户生效']:[]),...(recommended?['统计生效']:[])].join(' · '),

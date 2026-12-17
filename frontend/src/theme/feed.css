@@ -70,7 +70,8 @@
 .feed-correction { color: var(--text-secondary); font-size: 12px; margin: 8px 0 0; }
 .feed-participation { display: flex; gap: 6px 18px; flex-wrap: wrap; align-items: center; margin-top: 12px; font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .feed-participation > span { display: inline-flex; align-items: center; }
-.feed-participation > span:not(:last-child)::before { content: ''; display: inline-block; background: currentColor; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; }
+.feed-participation > a { color: var(--fragment-accent); display: inline-flex; align-items: center; min-height: 32px; }
+.feed-participation > span:not(:last-of-type)::before { content: ''; display: inline-block; background: currentColor; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; }
 .feed-updates { margin-top: 18px; border-left: 2px solid var(--border-default); padding-left: 16px; }
 .feed-updates > p { font-size: 12px; color: var(--text-secondary); margin: 0 0 12px; }
 .feed-update + .feed-update { margin-top: 16px; }

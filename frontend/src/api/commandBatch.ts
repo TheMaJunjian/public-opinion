@@ -39,7 +39,8 @@ function pending(context: CapturedContext, checkStorage = true): CommandEnvelope
 // Only the reader sends these versioned commands. It must never be possible
 // to submit one by implicitly retrying it from another workspace.
 function isDiscussion(envelope: CommandEnvelope) {
-  return envelope.commands.length <= 2 && envelope.commands.every(command =>
+  const withQuestion = envelope.commands.length === 3 && envelope.commands[2]?.body.relationType === 'INVITE_RESPONSE';
+  return (envelope.commands.length <= 2 || withQuestion) && envelope.commands.every(command =>
     command.method === 'POST' && ['/messages', '/relations'].includes(command.path) &&
     typeof command.id === 'string' && Number.isSafeInteger(command.body.expectedRuleVersion));
 }

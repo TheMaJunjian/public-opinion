@@ -6,6 +6,10 @@ import { relations, textOf, type Message } from '@gonglun/core';
 import { z } from 'zod';
 import { currentSession, requireCsrf, requireSession, rotateSigningKey, verifyDeviceSignature } from './auth.js';
 import { assertActiveAccount } from './account-access.js';
+import { contactCard, contactCursor, contactPage, findContacts, changeBlock, changeContactPolicy } from './contact-cards.js';
+import { contactActivity, contactActivityQuery } from './contact-activity.js';
+import { policySchema } from './invitation-model.js';
+import { invitationCounts, invitationDetail, invitationPage, invitationQuery, invitationTasks, invitationTasksQuery, pageCursor } from './invitation-views.js';
 import { DomainError, id, Store } from './db.js';
 import { dataOf } from './economy.js';
 import { executeBatch, executeCommand, previewBatch } from './ui-commands.js';
@@ -14,6 +18,7 @@ import { windowSnapshot } from './window-snapshot.js';
 import { discussionSnapshot } from './discussion-snapshot.js';
 import { feedPage, feedQuerySchema, feedRefreshSchema, feedHiddenSchema, feedResponse, hideFeedMessage, latestPage, reducedPage } from './feed.js';
 import { discussionQuery, publicFeedQuery, readDiscussion, withDiscussionParents, withNotificationReplies } from './discussion-reader.js';
+import { discussionPeople, discussionPeopleQuery } from './discussion-people.js';
 import { discussionSearchQuery, searchDiscussions } from './discussion-search.js';
 import { measureQueries } from './query-timing.js';
 import {bodyVersionSchema} from './reference-schema.js';
@@ -40,6 +45,50 @@ export function createUiRouter(store: Store, publish: () => Promise<void>) {
     });
     const get=(path:string,handler:(req:Request,res:Response,next:NextFunction)=>Promise<unknown>)=>
         router.get(path,(req,res,next)=>{void store.read(()=>handler(req,res,next)).catch(next);});
+    get('/contacts', async (req, res) => {
+        const viewer = (await requireSession(store, req)).user.id;
+        const q = z.string().trim().max(100).default('').parse(req.query.q);
+        res.json({ people: await findContacts(store, viewer, q) });
+    });
+    get('/contacts/:id', async (req, res) => {
+        res.json(await contactPage(store, res.locals.reviewViewer, req.params.id!, contactCursor.parse(req.query.cursor)));
+    });
+    get('/contacts/:id/identity', async (req, res) => {
+        const { id, username } = await contactCard(store, undefined, req.params.id!);
+        res.json({ id, username });
+    });
+    get('/contacts/:id/activity', async (req, res) => {
+        res.json(await contactActivity(store, res.locals.reviewViewer, req.params.id!, contactActivityQuery.parse(req.query)));
+    });
+    router.post('/contacts/:setting(policy|block)', async (req, res, next) => {
+        try {
+            const session = await requireCsrf(store, req);
+            await verifyDeviceSignature(store, req, session);
+            const viewer = session.user.id;
+            res.json(await store.transaction(async () => {
+                await assertActiveAccount(store, viewer);
+                if (req.params.setting === 'policy') return changeContactPolicy(store, viewer, policySchema.parse(req.body));
+                const input = z.object({ userId: z.string().min(1).max(100), blocked: z.boolean() }).strict().parse(req.body);
+                return changeBlock(store, viewer, input.userId, input.blocked);
+            }));
+        } catch (error) { next(error); }
+    });
+    get('/invitation-tasks', async (req, res) => {
+        const viewer = (await requireSession(store, req)).user.id;
+        const { cursor } = invitationTasksQuery.parse(req.query);
+        res.set('Cache-Control', 'private, no-store').json(await invitationTasks(store, viewer, cursor));
+    });
+    get('/invitations', async (req, res) => {
+        res.json(await invitationPage(store, invitationQuery.parse(req.query), res.locals.reviewViewer));
+    });
+    get('/invitations/:id', async (req, res) => {
+        res.json(await invitationDetail(store, req.params.id!, res.locals.reviewViewer, pageCursor.parse(req.query.before)));
+    });
+    get('/invitation-counts', async (req, res) => {
+        const ids = z.array(z.string().min(1).max(100)).min(1).max(100)
+            .parse(Array.isArray(req.query.id) ? req.query.id : [req.query.id]);
+        res.json({ counts: await invitationCounts(store, ids, res.locals.reviewViewer) });
+    });
     const respondFeed = async(req: Request,res: Response,query: Parameters<typeof feedPage>[2])=>{
         const started = performance.now();
         const measured = await measureQueries(async()=>{
@@ -59,6 +108,10 @@ export function createUiRouter(store: Store, publish: () => Promise<void>) {
         const page=await latestPage(store,undefined,{...query,mode:'latest'});
         res.set('Cache-Control','private, no-store').json(await withDiscussionParents(store,undefined,page));
     }));
+    get('/discussion-people', async (req, res) => {
+        const viewer = (await currentSession(store, req))?.user.id;
+        res.set('Cache-Control', 'private, no-store').json(await discussionPeople(store, viewer, discussionPeopleQuery.parse(req.query)));
+    });
     get('/discussion',async(req,res)=>{
         const viewer=(await currentSession(store,req))?.user.id;
         res.set('Cache-Control','private, no-store').json(await readDiscussion(store,viewer,discussionQuery.parse(req.query)));

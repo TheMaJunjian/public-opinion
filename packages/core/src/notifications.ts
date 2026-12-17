@@ -15,6 +15,9 @@ export interface NotificationContent {
   reasons: string[];
   watchedIds: string[];
   navigationId?: string;
+  invitationId?: string;
+  /** A single affected question can be opened directly. Multi-question receipts open the full invitation. */
+  invitationItemNumber?: number;
   reviewTarget?: {messageId:string;revision:number};
   reviewRound?: number;
   membershipActive?: boolean;

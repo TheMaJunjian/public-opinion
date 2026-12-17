@@ -1,4 +1,6 @@
 import { useWorkbenchRecords } from './useWorkbenchRecords';
+import { useWorkbenchPerspective } from './useWorkbenchPerspective';
+import { filePerspectives, type ReadingIdentity } from '../../utils/readingIdentity';
 import { currentDiscussionPath } from '../../utils/authReturnPath';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { gitMeetingAccount, gitMeetingBinding, subscribeGitCredentials } from '../../utils/gitMeetingSession';
@@ -158,10 +160,13 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
     ? gitAccount ? { id: gitAccount.speakerId, username: gitAccount.login, createdAt: '' } : null
     : localViewerUser, [gitRepository, gitAccount, localViewerUser]);
   const displayUser = isPreloaded ? viewerUser : user;
+  const perspective = useWorkbenchPerspective(displayUser, isViewerRoute || isPreloaded || !!preloadedData,
+    viewerInstanceKey ?? location.key, location, navigate);
+  const viewIdentity = perspective.identity;
   const correctionVersions = useMemo(() => {
-    const invalidCorrectionIds = computeEffectiveSuppressedRelIds(viewEdges, viewMessages, displayUser?.username ?? null);
-    return computeCorrectionVersions(viewMessages, viewEdges, invalidCorrectionIds, displayUser?.username ?? null);
-  }, [viewMessages, viewEdges, displayUser?.username]);
+    const invalidCorrectionIds = computeEffectiveSuppressedRelIds(viewEdges, viewMessages, viewIdentity);
+    return computeCorrectionVersions(viewMessages, viewEdges, invalidCorrectionIds, viewIdentity);
+  }, [viewMessages, viewEdges, viewIdentity]);
   const viewerNavigation = (restoredViewer && restoredViewer.key === location.key ? restoredViewer.navigation : undefined)
     ?? (location.state as ExportViewerRouteState | null)?.viewerNavigation;
   useEffect(() => {
@@ -200,7 +205,14 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
   const [loadedExport, setLoadedExport] = useState<ExportData | null>(null);
   useEffect(() => { if (loadedExport) releaseDurableExportMemory(); }, [loadedExport]);
   const [viewingExport, setViewingExport] = useState<ExportData | null>(null);
-  const [viewerStructure, setViewerStructure] = useState<ZhihuStructuralViewer | null>(null);
+  const [sourceStructure, setViewerStructure] = useState<ZhihuStructuralViewer | null>(null);
+  // A paged discussion already has the authorized data. Rebuild only its local
+  // organization index, retaining loaded pages, counts and permission checks.
+  const viewerStructure = useMemo(() => {
+    if (!scopedDiscussion || !sourceStructure || viewIdentity === sourceStructure.username) return sourceStructure;
+    return { ...createZhihuStructuralViewer(sourceStructure.source, viewIdentity),
+      readContext: sourceStructure.readContext, memberCounts: sourceStructure.memberCounts };
+  }, [scopedDiscussion, sourceStructure, viewIdentity]);
   const [unloadedViewerContainers, setUnloadedViewerContainers] = useState<ReadonlySet<string>>(new Set());
   const viewerIndex = useRef<ZhihuStructuralViewer | null>(null);
   const viewerScope = useRef<ZhihuViewerScope>({ classificationId: null, viewMode });
@@ -209,12 +221,12 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
   const bodyPageLimits = useRef(new Map<string, number>());
   const appliedViewerScopeKey = useRef<string | null>(null);
   const [appliedScopeKey, setAppliedScopeKey] = useState<string | null>(null);
-  const viewerUsername = useRef(viewerUser?.username ?? null); viewerUsername.current = viewerUser?.username ?? null;
+  const projectionIdentity = useRef(viewIdentity); projectionIdentity.current = viewIdentity;
   const viewerScopeGeneration = useRef(0);
   const cancelViewerScope = useRef<(() => void) | null>(null);
   type ScopedProjection = { index: ZhihuStructuralViewer | null; window: ReturnType<ZhihuStructuralViewer['window']>; snapshot: import('../../data/workbench').WorkbenchSnapshot; projected: ReturnType<typeof projectWorkbenchSnapshot> };
   const projectionCache = useRef(createScopedProjectionCache<ScopedProjection>());
-  const projectViewer = async (source: ExportData, scope: ZhihuViewerScope, username: string | null, signal?: AbortSignal, bodyLimit?: number) => {
+  const projectViewer = async (source: ExportData, scope: ZhihuViewerScope, username: ReadingIdentity, signal?: AbortSignal, bodyLimit?: number) => {
     projectionCache.current.select(source, username);
     const key = structuralScopeKey(scope), cached = projectionCache.current.get(key);
     const pageKey = structuralScopeKey({ ...scope, pinnedIds: undefined });
@@ -275,7 +287,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
     }
     const index = viewerIndex.current;
     if (!index) return;
-    const username = onlineSourceSnapshot(index.source) ? user?.username ?? null : viewerUsername.current;
+    const username = projectionIdentity.current;
     cancelViewerScope.current?.();
     viewerScope.current = scope;
     const generation = ++viewerScopeGeneration.current;
@@ -310,7 +322,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
       cancelViewerScope.current = () => { controller.abort(); cancelAnimationFrame(frame); task.cancel(); resolve(); };
       task.onCancel(() => { controller.abort(); cancelAnimationFrame(frame); resolve(); });
     });
-  }, [viewerUser?.username, user?.username, startProjection, records.replace, scopeCacheLimit]);
+  }, [viewIdentity, startProjection, records.replace, scopeCacheLimit]);
   const loadMoreViewerBodies = useCallback(async () => {
     const page = bodyPageRef.current;
     if (page?.hasMore) await loadViewerScope(viewerScope.current, page.limit + 50);
@@ -326,8 +338,8 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
     if (!preloadedData) throw new Error('当前未打开阅览文件');
     const origin = locationRef.current;
     const baseline = expected ?? loadedExport ?? preloadedData;
-    let preparedScopeKey = structuralScopeKey(viewerScope.current), preparedUsername = viewerUsername.current;
-    let projection = await projectViewer(next, viewerScope.current, preparedUsername);
+    let preparedScopeKey = structuralScopeKey(viewerScope.current), preparedIdentity = projectionIdentity.current;
+    let projection = await projectViewer(next, viewerScope.current, preparedIdentity);
     assertActive?.();
     if (options) await saveLastExportPersistent(next, baseline, options);
     else await saveLastExportPersistent(next, baseline);
@@ -338,9 +350,9 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
     }
     // Synchronization can finish after category navigation. Publish the new
     // revision in the latest requested layer, never the layer at save start.
-    while (preparedScopeKey !== structuralScopeKey(viewerScope.current) || preparedUsername !== viewerUsername.current) {
-      preparedScopeKey = structuralScopeKey(viewerScope.current); preparedUsername = viewerUsername.current;
-      projection = await projectViewer(next, viewerScope.current, viewerUsername.current);
+    while (preparedScopeKey !== structuralScopeKey(viewerScope.current) || preparedIdentity !== projectionIdentity.current) {
+      preparedScopeKey = structuralScopeKey(viewerScope.current); preparedIdentity = projectionIdentity.current;
+      projection = await projectViewer(next, viewerScope.current, projectionIdentity.current);
       assertActive?.();
       if (!mounted.current || locationRef.current.key !== origin.key || locationRef.current.pathname !== origin.pathname)
         throw new Error('文件已保存；阅览页面已切换，请重新打开上次阅览');
@@ -442,14 +454,15 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
       frame = requestAnimationFrame(() => {
         task.run(async () => {
           try {
-            const names = [...new Set([...(preloadedData.users ?? []).map(user => user.username), ...preloadedData.messages.map(message => message.author)])]
-              .filter(Boolean).sort((a, b) => a.localeCompare(b, 'zh-CN'));
+            const names = new Set<string>();
+            for (const account of preloadedData.users ?? []) if (account.id !== 'system' && account.username) names.add(account.username);
+            for (const message of preloadedData.messages) if (message.authorId !== 'system' && message.author) names.add(message.author);
             const savedUsername = localStorage.getItem(VIEWER_USERNAME_KEY);
             const username = gitRepository ? gitAccount?.login : /^(feishu-table|mail-meeting):/.test(getExportCacheReference(preloadedData)?.archiveId ?? '') ? preloadedData.viewerUsername
               : preloadedData.view ? preloadedData.view.username
               : preloadedData.viewerUsername !== undefined ? preloadedData.viewerUsername
               : preloadedData.meeting ? null
-              : user?.username ?? (savedUsername && names.includes(savedUsername) ? savedUsername : names[0]);
+              : user?.username ?? (savedUsername && names.has(savedUsername) ? savedUsername : [...names].sort((a, b) => a.localeCompare(b, 'zh-CN'))[0]);
             viewerScope.current = { classificationId: viewerNavigation ? viewerNavigation.classificationId : preloadedData.view?.classificationId ?? null,
               full: !!preloadedData.view?.homeFilter || !!preloadedData.view?.cleanFilters.length,
               includeJoinRecords: preloadedData.view?.messageFilter.hideJoin === false };
@@ -480,16 +493,16 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
 
   // A collapsed category must not hide its authors from the viewer selector.
   // This cheap source metadata is collected once per revision, not per layer.
-  const sourceViewerUsernames = useMemo(() => new Set(loadedExport?.messages.map(message => message.author)), [loadedExport]);
+  const fileReaders = useMemo(() => filePerspectives(loadedExport), [loadedExport]);
   const viewerUsers = useMemo(() => {
     if (!isPreloaded) return [];
-    const usernames = new Set<string>(registeredUsers.map(user => user.username));
-    sourceViewerUsernames.forEach(username => { if (username) usernames.add(username); });
-    messages.forEach(message => { if (message.author) usernames.add(message.author); });
-    relations.forEach(relation => { if (relation.createdBy?.username) usernames.add(relation.createdBy.username); });
+    const usernames = new Set<string>(registeredUsers.filter(user => user.id !== 'system').map(user => user.username));
+    fileReaders.forEach(person => usernames.add(person.username));
+    messages.forEach(message => { if (message.authorId !== 'system' && message.author) usernames.add(message.author); });
+    relations.forEach(relation => { if (relation.createdBy?.id !== 'system' && relation.createdBy?.username) usernames.add(relation.createdBy.username); });
     return [...usernames].sort((a, b) => a.localeCompare(b, 'zh-CN'))
       .map(username => ({ id: `viewer:${username}`, username, createdAt: '' }));
-  }, [isPreloaded, messages, relations, registeredUsers, sourceViewerUsernames]);
+  }, [isPreloaded, messages, relations, registeredUsers, fileReaders]);
 
   useEffect(() => {
     if (!scopeMessageId || isViewerRoute || preloadedData || authLoading || !user) return;
@@ -519,7 +532,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
       void import('../../data/discussionClient').then(({ createDiscussionClient }) => {
         if (cancelled) return;
         const client = createDiscussionClient(scopeMessageId === 'root' ? entryFocus : scopeMessageId, {
-          username: user.username, load: api.getDiscussionSnapshot, baseClassificationId: scopeMessageId === 'root' ? undefined : scopeMessageId,
+          username: projectionIdentity.current ?? user.username, load: api.getDiscussionSnapshot, baseClassificationId: scopeMessageId === 'root' ? undefined : scopeMessageId,
           async openFull(query, scope) {
             const pathname = locationRef.current.pathname;
             const destination = fullWorkbenchPath(locationRef.current, query.focusId);
@@ -592,7 +605,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
               const source = onlineStructuralSource(index, api.getWorkbenchSnapshot, bodySeed,
                 { identity: user.id, previous: viewerIndex.current?.source, update: data.update });
               bodySeed = undefined;
-              viewerIndex.current = createZhihuStructuralViewer(source, user.username, selected => hydrateOnlineStructure(source, selected));
+              viewerIndex.current = createZhihuStructuralViewer(source, projectionIdentity.current, selected => hydrateOnlineStructure(source, selected));
               publishedCatalog.current = data;
               appliedViewerScopeKey.current = null;
               void loadViewerScope(viewerScope.current).catch(error => {
@@ -742,7 +755,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
     showUnauthenticatedNotice, setShowUnauthenticatedNotice, showRegistrationGuide, setShowRegistrationGuide, stakeCounts,
     setStakeCounts, messageBettorCounts, setMessageBettorCounts, authorStakes, setAuthorStakes,
     refreshLeaderboard, registeredUsers, isPreloaded, viewerUser, setViewerUser,
-    displayUser, correctionVersions, preloadedData, loadedExport, viewerUsers, loading, persistPreloadedExport, persistMeetingExport, isViewerRoute,
+    displayUser, perspective, correctionVersions, preloadedData, loadedExport, viewerUsers, fileReaders, loading, persistPreloadedExport, persistMeetingExport, isViewerRoute,
     viewerNavigation,
     viewingExport, viewerStructure, unloadedViewerContainers, loadViewerScope, viewerBodyPage, loadMoreViewerBodies,
     appliedScopeKey,

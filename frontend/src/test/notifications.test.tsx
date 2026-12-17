@@ -20,6 +20,13 @@ const page=(items:NotificationItem[]=[item(10)]):NotificationPage=>({items,throu
 beforeEach(()=>{vi.clearAllMocks();vi.mocked(getNotifications).mockResolvedValue(page());vi.mocked(markNotificationsSeen).mockResolvedValue({ok:true});vi.mocked(muteNotifications).mockResolvedValue({ok:true});});
 afterEach(()=>{cleanup();vi.useRealTimers();vi.restoreAllMocks();});
 
+it('opens the affected invitation question and keeps multi-question receipts on the overview', () => {
+  const target = { invitationId: 'invite-1' };
+  expect(notificationPath(item(40, target), '/messages')).toBe('/invitations/invite-1');
+  expect(notificationPath(item(41, { ...target, invitationItemNumber: 3 }), '/')).toBe('/invitations/invite-1?item=3');
+  expect(notificationPath(item(42, { ...target, invitationItemNumber: -1 }), '/')).toBe('/invitations/invite-1');
+});
+
 it('deletes an individual notification and clears only viewed records through the current snapshot',async()=>{
   vi.mocked(deleteNotifications).mockResolvedValue({ok:true});
   render(<MemoryRouter><NotificationPanel revision={0} onClose={vi.fn()}/></MemoryRouter>);

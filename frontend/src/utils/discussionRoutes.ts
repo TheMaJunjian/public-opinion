@@ -1,8 +1,20 @@
 import type { DiscussionLink } from '@gonglun/core';
 
 export const discussionPath = (id: string) => `/discussion?msg=${encodeURIComponent(id)}`;
+export const peoplePath = (id: string) => discussionPath(id) + '&people=all';
+/** Public links never include a viewer, a private continuation or the current tab's query. */
+export const participantPath = (id: string, revision: number, person: string, people: 'history' | 'replies') =>
+  '/discussion?' + new URLSearchParams({ msg: id, people, person, revision: String(revision) });
+export const personPath = (id: string) => '/users/' + encodeURIComponent(id);
+export const invitationPath = (id: string) => '/invitations/' + encodeURIComponent(id);
+export const invitePath = (question?: string, person?: string) => '/invitations/new' +
+  (question || person ? '?' + new URLSearchParams({ ...(question && { question }), ...(person && { person }) }) : '');
 export const draftPath = (id?: string) => id ? discussionPath(id) : '/discussion?new=1';
 export const graphPath = (id: string) => `/messages?msg=${encodeURIComponent(id)}&locate=1`;
+export function perspectivePath(person: string, message?: string) {
+  const params = new URLSearchParams({ ...(message && { msg: message, locate: '1' }), perspective: person });
+  return '/messages?' + params;
+}
 
 /** Only an in-tab sign-in carries the visitor draft. Shared links stay canonical. */
 export function discussionSignInPath({ pathname, search }: { pathname: string; search: string }, intent?: 'follow') {

@@ -1,11 +1,11 @@
 import { bindRoles, organization, relations, replaceReference, textOf, type Json, type Part, type Reference, type User } from '@gonglun/core';
 import { z } from 'zod';
-import { discussionFollowStates, messageDisplayDependency } from '@gonglun/core';
+import { discussionFollowStates, invitationActions, invitationLimits, messageDisplayDependency } from '@gonglun/core';
 import { DomainError, id, Store } from './db.js';
 import { send } from './messages.js';
 import { dataOf, valueRoundFor } from './economy.js';
 import { relationViewType, messageView, parentOf, primaryRelation, roundView, snapshot, type RecordData } from './ui-projections.js';
-import { readReference, validateBodyVersion } from './validation.js';
+import { readReference, referenceSchema, validateBodyVersion } from './validation.js';
 import {bindCommandContexts} from './reference-contexts.js';
 import { withCommandIdentities } from './command-identities.js';
 import { stoppedBatch } from './command-receipts.js';
@@ -136,6 +136,27 @@ export async function createRelation(context: CommandContext, parent: string, bo
         (await readReference(store, ref));
     if(payload.stanceCorrections!==undefined&&Object.values(stanceCorrectionsSchema.parse(payload.stanceCorrections)).some(ids=>ids.length))throw new DomainError('修改原意请发送新消息');
     let name = names[type] ?? type.toLowerCase(), roles: Record<string, Reference[]> = { target: refs };
+    const invitationName = type.toLowerCase().replace('_', '-');
+    if (Object.hasOwn(invitationActions, invitationName)) name = invitationName;
+    if (type === 'INVITE_ANSWER') {
+        if (refs.length !== 1) throw new DomainError('请选择一项邀请');
+        const invitation = await store.db.prepare('SELECT target FROM response_invitations WHERE id=$1')
+            .get<{target:Reference}>(refs[0]!.messageId);
+        if (!invitation) throw new DomainError('邀请不存在', 404);
+        // A response is an ordinary, author-linked reply, with a separate
+        // invitation role. The reader can follow the answer back to the question.
+        name = 'reply';
+        roles = { target: [invitation.target], invitation: refs };
+    }
+    // Keep primary endpoints singular so this is still one invitation or one reply.
+    if (body.questionRefs !== undefined) {
+        if (type !== 'INVITE_RESPONSE') throw new DomainError('只有发出邀请时可以划分问题');
+        roles.questions = z.array(referenceSchema).min(1).max(invitationLimits.items).parse(body.questionRefs);
+    }
+    if (body.answerRefs !== undefined) {
+        if (type !== 'INVITE_ANSWER') throw new DomainError('只有受邀回应时可以标注回答片段');
+        roles.answers = z.array(referenceSchema).min(1).max(invitationLimits.items).parse(body.answerRefs);
+    }
     if (sourceRefs.length)
         roles.source = sourceRefs;
     if (['CLASSIFY', 'MERGE', 'SUMMARY', 'ARRANGE'].includes(type)) {
@@ -166,7 +187,7 @@ export async function createRelation(context: CommandContext, parent: string, bo
     const content = text(payload.content ?? payload.title ?? payload.label);
     if (content && !['CORRECT', 'READ', 'UNREAD'].includes(type))
         parts.unshift({ id: 'body', type: 'text', text: content });
-    const data: RecordData = { ...payload, uiType: type };
+    const data: RecordData = { ...payload, uiType: type === 'INVITE_ANSWER' ? 'REPLY' : type };
     delete data.stanceCorrections;
     if (type === 'CORRECT') data.correctionKind = z.enum(['TEXT', 'WIDTH']).parse(payload.correctionKind ?? 'TEXT');
     delete data.membershipHistory;

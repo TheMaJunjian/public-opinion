@@ -86,11 +86,28 @@
 .reader .reader-correction button.reader-quiet, .reader .reader-note button.reader-insert { color: var(--fragment-accent); }
 .reader-byline { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; color: var(--text-secondary); font-size: 13px; }
 .reader-byline strong { color: var(--text-primary); font-size: 14px; }
+.reader .reader-invited-answer { color: var(--fragment-accent); text-decoration: underline; text-underline-offset: 3px; }
+.reader .reader-invite { display: inline-flex; align-items: center; min-height: 36px; color: var(--fragment-accent); font-size: 14px; font-weight: 600; }
+.reader .reader-invite-progress {
+  display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 10px 14px;
+  margin-top: 16px; font-size: 14px; border-radius: 8px; background: var(--soft);
+}
+.reader-invite-progress span { color: var(--fragment-accent); }
 .reader-byline time { margin-left: auto; font-size: 12px; }
 .discussion-original { padding-bottom: 12px; }
 .reader-original-header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
 .reader-original-header .reader-byline { flex: 1 1 155px; overflow-wrap: anywhere; }
 .reader-original-header time { margin-left: 0; }
+.reader button.reader-people-toggle {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 36px; color: var(--text-primary); font-size: 14px;
+}
+.reader-people-toggle::after {
+  content: ''; display: inline-block; width: 6px; height: 6px; border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg);
+}
+.reader-people-toggle[aria-expanded='true']::after { transform: translateY(2px) rotate(225deg); }
+.reader-people { scroll-margin: 70px; outline: none; }
+.reader-people-toggle:hover { text-decoration: underline; text-underline-offset: 4px; }
 .reader .reader-graph-link { flex-shrink: 0; gap: 8px; margin-left: auto; padding-inline: 15px; }
 .reader-submit > a:not(.reader-primary) { display: inline-flex; align-items: center; min-height: 44px; color: var(--fragment-accent); font-weight: 600; }
 .discussion-original h1 { margin: 18px 0 12px; text-wrap: balance; }

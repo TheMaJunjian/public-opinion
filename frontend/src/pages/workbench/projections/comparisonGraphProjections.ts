@@ -16,7 +16,7 @@ import { comparisonMembershipFrames } from './comparisonMembershipFrames';
 export interface DeriveComparisonGraphProjectionsInput {
   comparisonReviewed: boolean;
   comparisonTargetId: string | null;
-  username: string | null;
+  username: import('../../../utils/readingIdentity').ReadingIdentity;
   scopeId: string | null;
   baseScopeId?: string | null;
   sourceEffect?: ContainerEffect;

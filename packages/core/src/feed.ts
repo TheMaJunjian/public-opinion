@@ -13,6 +13,7 @@ export function discussionParts(raw: string, kind: string) {
 }
 export interface ClassificationPathEntry { id: string; title: string }
 export interface FeedPreview {
+  invitations?: import('./invitations.js').InvitationCounts;
   id: string;
   revision: number;
   /** Up to 420 UTF-16 code units. A single LF separates a recorded heading from its summary. */
@@ -43,6 +44,8 @@ export type DiscussionFollowState = typeof discussionFollowStates[number];
 export interface DiscussionParent {
   relation: DiscussionLink;
   message: FeedPreview;
+  /** Present only when the server matched the reply relation to a recorded delivery. */
+  invitation?: { id: string; action: 'answer' | 'supplement' };
 }
 export type DiscussionSearchField = 'text' | 'author';
 /** UTF-16 offsets into the original reader field, before shortening whitespace. */
@@ -63,11 +66,12 @@ export interface DiscussionSearchPage {
 export interface DiscussionResponse extends FeedPreview {
   relationId: string;
   relation: DiscussionLink;
+  invitation?: DiscussionParent['invitation'];
 }
 export interface DiscussionSide {
   people: number;
   points: number;
-  contributors: { username: string; points: number }[];
+  contributors: { id?: string; username: string; points: number }[];
 }
 /** Amounts for the signed-in participant in this exact contract.
  * Payout includes returned principal. It is absent until distributed and
@@ -91,7 +95,7 @@ export interface DiscussionBalance {
   endsAt: string | null;
 }
 export interface DiscussionPage {
-  message: FeedPreview & { content: string };
+  message: FeedPreview & { content: string; textPartId?: string };
   terms?: DiscussionTerms;
   /** Author only. Reading one's own text does not imply it is safe to invite guests. */
   publiclyReadable?: boolean;

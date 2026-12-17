@@ -11,7 +11,7 @@ import { reviewRecordTarget } from '../../../utils/reviewRecords';
 import MessageCard, { type MessageCardContext, type MessageCardProps } from '../../../components/MessageCard';
 import MessageSettlementActions from '../../../components/MessageSettlementActions';
 import {chronologicalOrder} from '../../../utils/discussionOrder';
-import { MessageDisplayMarker } from '../../../components/MessageDisplayHints';
+import { MessageDisplayMarker, useReadingDisplayContext } from '../../../components/MessageDisplayHints';
 import RoundHistory from '../../../components/RoundHistory';
 import SettlementPanel from '../../../components/SettlementPanel';
 import ReviewPanel from '../../../components/ReviewPanel';
@@ -103,6 +103,7 @@ interface Props {
 }
 
 export default function WorkbenchMessageList(props: Props) {
+  const perspectiveName = useReadingDisplayContext()?.input.perspective?.username;
   const navigate = useNavigate();
   const { visibleMessages: messagesToRenderFiltered, scopeMessageId, onJoinFilter, cardHandlers,
     onNavigate: handleNavigateToMessage, onCorrectionNavigate: handleNavigateFromCorrectionTemporaryCategory,
@@ -190,7 +191,7 @@ export default function WorkbenchMessageList(props: Props) {
           const joinRelation = msg.kind === 'join' ? relationById.get(msg.id) : undefined;
           const joinIsEffective = !!joinRelation && effectiveJoinRelationIds.has(joinRelation.id);
           const joinStatus = props.catalog.joinStatusByMessage?.get(msg.id) ?? (joinIsEffective ? 'valid' : 'inactive');
-          const joinPresentation = getJoinStatusPresentation(joinStatus, props.catalog.joinEffectSourcesByMessage?.get(msg.id));
+          const joinPresentation = getJoinStatusPresentation(joinStatus, props.catalog.joinEffectSourcesByMessage?.get(msg.id), perspectiveName);
           const joinEntry=joinEntries.get(msg.id);
           const ctx: MessageCardContext = {
             isRelationRecord: ballot || msg.kind === 'join' || msg.kind === 'round' || msg.kind === 'round_result' || (msg.kind === 'relation' && (!isCardMessage(msg) || hasMetadataOnlyContent(msg))),

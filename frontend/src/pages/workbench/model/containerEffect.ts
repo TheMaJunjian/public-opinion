@@ -1,4 +1,5 @@
 import type { Relation } from '../../../types';
+import type { ReadingIdentity } from '../../../utils/readingIdentity';
 import { computeEffectiveSuppressedRelIds, computeTransitiveVoteStats, type DemoEdge, type DemoMessage } from '../../../utils/modelBridge';
 import { filterContainerEdgesByEffectiveJoins, getEffectiveJoinByTarget, getJoinStatusByMessage, getRejectedJoinRelationIds, projectJoinMembershipEdges } from './membership';
 import { createContainerOwnership } from './ownership';
@@ -11,7 +12,7 @@ export type EffectAssumption = { messageId: string; side: 'agree' | 'disagree' }
 /** Pure organization state shared by normal view, preview and both comparison sides. */
 export function deriveContainerEffect(input: {
   messages: DemoMessage[]; relations: Relation[]; edges: DemoEdge[];
-  username: string | null; assumption?: EffectAssumption;
+  username: ReadingIdentity; assumption?: EffectAssumption;
   /** User-facing views supply counts (including {}); omission projects the protocol index for import/reconciliation. */
   stakeCounts?: JoinStakeCounts;
 }) {

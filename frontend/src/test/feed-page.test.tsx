@@ -26,6 +26,14 @@ it('loads only a light first page, preserves explicit message links and appends 
   expect(getFeed).toHaveBeenLastCalledWith('recommended', 'next', expect.any(AbortSignal));
 });
 
+it('links cumulative positions to the public directory only for their own subject', async () => {
+  getFeed.mockResolvedValueOnce(page([{ ...item('subject'), stance: { status: 'open', result: null,
+    pro: { people: 1, points: 10 }, con: { people: 2, points: 3 } } }]));
+  mount();
+  expect(await screen.findByText('查看参与者 →')).toHaveAttribute('href', '/discussion?msg=subject&people=all');
+  expect(getFeed).toHaveBeenCalledTimes(1);
+});
+
 it('separates a real title and summary in one link without inferring a title from punctuation in older excerpts', async () => {
   const heading = '是否开放阅览室？';
   const summary = '可以先从周六开始。';

@@ -1,38 +1,44 @@
-import { lazy, Suspense, useContext, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { discussionFilters, type DiscussionFilter, type DiscussionMatch, type DiscussionResponse, type FeedPreview } from '@gonglun/core';
+import { discussionFilters, type DiscussionFilter, type DiscussionMatch, type DiscussionResponse, type FeedPreview, type Participant } from '@gonglun/core';
 import { useAuth } from '../context/AuthContext';
 import { ReaderGraphContext } from '../context/ReaderGraphContext';
 import { registerReplyReader, type ReplyNotice } from '../data/notifications';
-import { discussionDate, discussionLinks, discussionPath } from '../utils/discussionRoutes';
+import { discussionDate, discussionLinks, discussionPath, invitePath, personPath } from '../utils/discussionRoutes';
 import GraphLink from './discussion/GraphLink';
 import DiscussionComposer from './discussion/DiscussionComposer';
 import DiscussionText, { discussionText, jumpTo, MatchedText, useReadingLength } from './discussion/DiscussionText';
 import DiscussionFollow from './discussion/DiscussionFollow';
 import DraftReminder from './discussion/DraftReminder';
 import PublicationNotice from './discussion/PublicationNotice';
+import InvitationReply from './discussion/InvitationReply';
 import ParticipationPanel from './discussion/ParticipationPanel';
 import { useDiscussion } from './discussion/useDiscussion';
 import '../theme/reader.css';
 
+const DiscussionPeople = lazy(() => import('./discussion/DiscussionPeople'));
 const ExampleDiscussion = lazy(() => import('./discussion/ExampleDiscussion'));
 const DiscussionShare = lazy(() => import('./discussion/DiscussionShare'));
 const NotificationArrival = lazy(() => import('./discussion/NotificationArrival'));
 
-function Byline({ message, label, match }: { message: FeedPreview; label: string; match?: DiscussionMatch }) {
+function Byline({ message, label, match, invitation }: {
+  message: FeedPreview; label: string; match?: DiscussionMatch; invitation?: DiscussionResponse['invitation'];
+}) {
   return <div className="reader-byline">
-    <strong><MatchedText text={message.author.username} match={match?.field === 'author' ? match : undefined} /></strong>
-    <span>{label}</span>
+    <Link to={personPath(message.author.id)}><strong><MatchedText text={message.author.username} match={match?.field === 'author' ? match : undefined} /></strong></Link>
+    {invitation ? <InvitationReply invitation={invitation} /> : <span>{label}</span>}
     <time dateTime={message.createdAt}>{discussionDate(message.createdAt)}</time>
   </div>;
 }
 
-function Response({ row }: { row: DiscussionResponse }) {
+function Response({ row, onPerson }: { row: DiscussionResponse; onPerson?: (person: Participant, trigger: HTMLButtonElement) => void }) {
   return <article className="discussion-response" data-kind={row.relation}>
-    <Byline message={row} label={discussionLinks[row.relation]} />
+    <Byline message={row} label={discussionLinks[row.relation]} invitation={row.invitation} />
     <p>{row.excerpt}{row.excerpt.length >= 420 && '…'}</p>
     <div className="reader-response-links">
       <Link to={discussionPath(row.id)} state={{ fromDiscussion: true }}>查看原文与回复 →</Link>
+      {onPerson && <button type="button" className="reader-quiet" onClick={event => onPerson(row.author, event.currentTarget)}>只看此人</button>}
+      <Link to={invitePath(row.id)}>请回应{row.invitations && ` · ${row.invitations.answered}/${row.invitations.total} 已回应`}</Link>
       {row.hasCorrections && <span>有更正记录</span>}
     </div>
   </article>;
@@ -46,6 +52,44 @@ function Topic({ id }: { id: string }) {
   const { page, loading, error, load, filter, switching } = useDiscussion(id);
   const { state, key } = useLocation();
   const { user } = useAuth();
+  const [params] = useSearchParams();
+  const requested = params.has('people') ? JSON.stringify([params.get('people'), params.get('person'), params.get('revision')]) : null;
+  const previousRequest = useRef(requested);
+  const [people, setPeople] = useState<{ entry: number; person?: Participant } | null>(() =>
+    requested ? { entry: 0 } : null);
+  const panelId = useId();
+  const opens = useRef(0);
+  const locatedPeople = useRef<number>();
+  const peoplePanel = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const peopleButton = useRef<HTMLButtonElement>(null);
+  // Pasting a new hash link can reuse the same history key and the same topic.
+  // Reset only the participant panel, leaving the editor and reply window intact.
+  useLayoutEffect(() => {
+    if (previousRequest.current === requested) return;
+    previousRequest.current = requested;
+    opener.current = null;
+    setPeople(requested ? { entry: ++opens.current } : null);
+  }, [requested]);
+  function showPeople(person: Participant | undefined, trigger: HTMLButtonElement) {
+    opener.current = trigger;
+    setPeople({ person, entry: ++opens.current });
+  }
+  function closePeople() {
+    setPeople(null);
+    const trigger = opener.current?.isConnected ? opener.current : peopleButton.current;
+    trigger?.focus();
+  }
+  useLayoutEffect(() => {
+    const panel = peoplePanel.current;
+    if (!people || !panel || locatedPeople.current === people.entry) return;
+    locatedPeople.current = people.entry;
+    // On a long original the panel may be many screens below a shared link.
+    // Never jump again on refresh, on Back, or after a graph round-trip.
+    if (opener.current) panel.focus({ preventScroll: true });
+    const { top } = panel.getBoundingClientRect();
+    if (top < 60 || top > window.innerHeight * .55) panel.scrollIntoView?.({ block: 'start' });
+  }, [people, page?.message.revision, page?.publiclyReadable]);
   // History state survives a reload. An old receipt is not a new payment.
   const [receipt, setReceipt] = useState(user && state?.visit === performance.timeOrigin && state.publishedBy === user.id &&
     typeof state.published === 'string' ? state.published : '');
@@ -152,7 +196,12 @@ function Topic({ id }: { id: string }) {
           <span>{page.inReplyTo.message.excerpt}</span>
         </Link>}
         <div className="reader-original-header">
-          <Byline message={message} label={page.inReplyTo ? discussionLinks[page.inReplyTo.relation] : message.kind} match={match} />
+          <Byline message={message} label={page.inReplyTo ? discussionLinks[page.inReplyTo.relation] : message.kind}
+            invitation={page.inReplyTo?.invitation} match={match} />
+          {page.publiclyReadable !== false && <button type="button" ref={peopleButton} className="reader-people-toggle"
+            aria-expanded={!!people} aria-controls={people ? panelId : undefined}
+            onClick={event => people ? closePeople() : showPeople(undefined, event.currentTarget)}>参与者</button>}
+          {page.publiclyReadable !== false && <Link className="reader-invite" to={invitePath(id)}>请回应</Link>}
           <GraphLink id={id} primary>打开消息图</GraphLink>
         </div>
         <DiscussionText {...article} paragraph={paragraph} match={match}>
@@ -166,6 +215,15 @@ function Topic({ id }: { id: string }) {
             </button>
           </div>}
         </DiscussionText>
+        {page.publiclyReadable !== false && people && <div className="reader-people" ref={peoplePanel} tabIndex={-1} id={panelId}>
+          <Suspense fallback={<p role="status">正在读取参与者…</p>}>
+            <DiscussionPeople key={JSON.stringify([message.revision, people.entry])}
+              page={page} owner={user?.id} initial={people.person} close={closePeople} refresh={() => void load()} />
+          </Suspense>
+        </div>}
+        {message.invitations && <Link className="reader-invite-progress" to={invitePath(id)}>
+          邀请 {message.invitations.total} 人 · 已回应 {message.invitations.answered} 人 <span>查看邀答 →</span>
+        </Link>}
         {message.hasCorrections && <p className="reader-correction">这里展示第 {message.revision} 版原文，有更正记录。<GraphLink id={id}>查看版本对照</GraphLink></p>}
         {recap && <Link className="reader-recap" to={discussionPath(recap.id)} state={{ fromDiscussion: true }}>
           <span className="reader-row"><strong>发起人小结</strong><time dateTime={recap.createdAt}>{discussionDate(recap.createdAt)}</time></span>
@@ -201,7 +259,7 @@ function Topic({ id }: { id: string }) {
           {switching && loading && <p className="reader-note reader-empty" role="status">正在查找{filterLabels[filter]}…</p>}
           {!switching && !visible.length && <p className="reader-note reader-empty">{page.nextCursor ? '本页没有可展示的回应，可继续加载。'
             : activeFilter !== 'all' ? `这篇原文还没有可见的${filterLabels[activeFilter]}。` : '还没有直接回应。你可以写下第一条理由。'}</p>}
-          {visible.map(row => <Response key={row.relationId} row={row} />)}
+          {visible.map(row => <Response key={row.relationId} row={row} onPerson={page.publiclyReadable === false ? undefined : showPeople} />)}
           {!switching && page.nextCursor && <button className="reader-more" type="button" disabled={loading} onClick={() => void load(true)}>加载更多回应</button>}
           <p className="reader-note reader-scope">此处显示对本版原文的直接回应。片段引用、其他版本和完整关系请到工作台查看。</p>
         </section>

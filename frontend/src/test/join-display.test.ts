@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { resolveRecommendedMemberships } from '@gonglun/core';
 import type { Message, Relation } from '../types';
+import type { ReadingIdentity } from '../utils/readingIdentity';
 import { convertMessagesToDemoModel } from '../utils/modelBridge';
 import { deriveContainerEffect } from '../pages/workbench/model/containerEffect';
 import { projectContainerCanvas } from '../pages/workbench/projections/containerCanvas';
@@ -29,10 +30,10 @@ function fixture(type = 'CLASSIFY') {
       createdAt: at(sequence), createdBy: author, targetRefs: [{ kind: 'relation', relationId: id }],
       executedStance: { partId: 'stance', sourceRevision: 1, target: { messageId: id, revision: 1, partId: 'join' }, side: side === 'agree' ? 'pro' : 'con' } });
   }
-  function effect(username: string | null = viewer.username) {
+  function effect(username: ReadingIdentity = viewer.username) {
     return deriveContainerEffect({ ...convertMessagesToDemoModel([member], relations), relations, username, stakeCounts: stakes });
   }
-  function check(owner: string, username: string | null = viewer.username) {
+  function check(owner: string, username: ReadingIdentity = viewer.username) {
     const result = effect(username);
     expect(result.joinByTarget.get(member.id)).toBe(`join-${owner}`);
     expect(result.effectiveJoinIds).toEqual(new Set([`join-${owner}`]));
@@ -47,6 +48,19 @@ function fixture(type = 'CLASSIFY') {
   }
   return { member, relations, stakes, stance, effect, check };
 }
+
+it.each(['CLASSIFY', 'SUMMARY', 'MERGE', 'ARRANGE'])('%s keeps the selected account’s membership separate from a namesake and the recommendation', type => {
+  const t = fixture(type);
+  const first = { ...viewer, id: 'one', username: '同名' }, second = { ...first, id: 'two' };
+  t.stance('join-A', 'agree', first);
+  t.stance('join-B', 'agree', second);
+  t.check('A', first);
+  t.check('B', second);
+  t.check('C', { ...first, id: 'unrelated' });
+  t.stance('join-A', 'disagree', first);
+  t.check('C', first);
+  t.check('B', second);
+});
 
 it.each(['CLASSIFY', 'SUMMARY', 'MERGE', 'ARRANGE'])('%s uses the latest personal choice immediately and restores its actual previous choice', type => {
   const t = fixture(type);

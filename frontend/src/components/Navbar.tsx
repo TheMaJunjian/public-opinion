@@ -27,7 +27,8 @@ export default function Navbar({ onOpenViewer, onOpenTutorial, onOpenWelfare, on
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const reading = ['/', '/discussion', '/login', '/register'].includes(location.pathname) || !!readerGraphOrigin(location, user?.id);
+  const reading = ['/', '/discussion', '/login', '/register'].includes(location.pathname) ||
+    /^\/(users|invitations)(\/|$)/.test(location.pathname) || !!readerGraphOrigin(location, user?.id);
   const cloudSource = useCloudViewer(location.state);
   const cloudViewer = location.pathname === '/viewer' && cloudSource;
   const authState = { returnTo: discussionSignInPath(location) };
@@ -100,6 +101,7 @@ export default function Navbar({ onOpenViewer, onOpenTutorial, onOpenWelfare, on
           <span className="text-xs text-[color:var(--ink-a5b4fc-3)] tracking-wide">一切记录在案，是非自有公论</span>
         </Link>
         {user && <Link to="/" aria-current={location.pathname === '/' ? 'page' : undefined} className="text-sm font-medium hover:opacity-80">首页</Link>}
+        {user && reading && <Link to="/invitations" className="text-sm font-medium hover:opacity-80">邀答</Link>}
         <AboutLink className="text-[color:var(--ink-c7d2fe)] hover:text-[color:var(--ink-fff-2)] text-sm font-medium transition-colors">介绍</AboutLink>
         {!reading && <><button
           type="button"
@@ -187,7 +189,10 @@ export default function Navbar({ onOpenViewer, onOpenTutorial, onOpenWelfare, on
           <div onClick={event => {
             if (moreRef.current && (event.target as HTMLElement).closest('button,a')) moreRef.current.open = false;
           }}>
-            {user && <strong>{user.username}</strong>}
+            {user && <>
+              <Link to={'/users/' + encodeURIComponent(user.id)}>我的名片 · {user.username}</Link>
+              <Link to="/invitations">我的邀答</Link>
+            </>}
             <AboutLink>公论介绍</AboutLink>
             <button type="button" onClick={onOpenViewer}>打开讨论或文件</button>
             <Link to={user ? '/messages' : '/login'} state={user ? undefined : { returnTo: '/messages' }}>消息工作台</Link>

@@ -1,14 +1,15 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { DiscussionBalance, DiscussionPage, DiscussionSide } from '@gonglun/core';
-import { discussionDate } from '../../utils/discussionRoutes';
+import { discussionDate, personPath } from '../../utils/discussionRoutes';
 import { PersonalReceipt, SettlementGuide } from './RoundDetails';
 
 function People({ title, side }: { title: string; side: DiscussionSide }) {
   return <div>
     <strong>{title} · {side.people} 人</strong>
     {!side.people && <p>暂无投入</p>}
-    {side.contributors.map(({ username, points }) => <div className="reader-row" key={username}>
-      <span>{username}</span><span>{points} 点</span></div>)}
+    {side.contributors.map(({ id, username, points }, index) => <div className="reader-row" key={id ?? index}>
+      {id ? <Link to={personPath(id)}>{username}</Link> : <span>{username}</span>}<span>{points} 点</span></div>)}
     {side.people > side.contributors.length && <p>仅列出投入最多的 {side.contributors.length} 人</p>}
   </div>;
 }

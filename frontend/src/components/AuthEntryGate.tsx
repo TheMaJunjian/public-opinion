@@ -48,6 +48,7 @@ export default function AuthEntryGate({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const authRoute = pathname === '/login' || pathname === '/register';
   const publicEntry = pathname === '/discussion' || (pathname === '/' && !new URLSearchParams(search).has('msg'))
+    || /^\/(?:invitations(?:\/[^/]+)?|users\/[^/]+)\/?$/.test(pathname)
     || !loading && !!sharedMessageId({ pathname, search });
   const handlesOwnEntry = publicEntry || pathname === '/viewer' || /^\/(?:mail|feishu)(?:\/|$)/.test(pathname) || window.location.protocol === 'file:';
   const needsEntry = !authRoute && !handlesOwnEntry && !user && !dismissed;

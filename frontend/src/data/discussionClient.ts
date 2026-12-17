@@ -19,7 +19,7 @@ export function createDiscussionClient(initialFocus: string, options: {
     index: ReturnType<typeof createZhihuStructuralViewer>; scope: ZhihuViewerScope }): void;
   status(value: DiscussionPageState): void;
   openFull?(query: DiscussionQuery, scope: ZhihuViewerScope): Promise<void>;
-  username: string;
+  username: import('../utils/readingIdentity').ReadingIdentity;
   baseClassificationId?: string;
 }) {
   let focusId = initialFocus, activeScope: ZhihuViewerScope = { classificationId: null };

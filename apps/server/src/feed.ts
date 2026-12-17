@@ -27,7 +27,9 @@ const sessions = new WeakMap<Store,FeedSessions>();
 const CANDIDATES = 180;
 
 const select = `SELECT e.*,COALESCE(mm."parentId",e."contextId",e.id) AS "groupId",COALESCE(u.name,'与会者') AS username,
-  EXISTS(SELECT 1 FROM feed_corrections c WHERE c."targetId"=e.id) AS "hasCorrections"
+  EXISTS(SELECT 1 FROM feed_corrections c WHERE c."targetId"=e.id) AS "hasCorrections",
+  (SELECT jsonb_build_object('total',COUNT(*),'answered',COUNT(*) FILTER(WHERE i.state='answered'))
+    FROM response_invitations i WHERE i."questionId"=e.id AND i.revision=e.revision HAVING COUNT(*)>0) AS invitations
   FROM feed_entries e LEFT JOIN recommended_memberships mm ON mm."memberId"=e.id LEFT JOIN users u ON u.id=e."authorId"`;
 function entries(rows: Array<Record<string, any>>): Entry[] {
   return rows.map(row => ({ ...row, author: { id: row.authorId, username: row.username } } as Entry));
@@ -37,6 +39,7 @@ async function loadEntries(store: Store, ids: string[]) {
 }
 function preview(entry: Entry): FeedPreview {
   return { id: entry.id, revision: entry.revision, excerpt: entry.excerpt, kind: entry.kind, author: entry.author,
+    ...(entry.invitations && { invitations: entry.invitations }),
     createdAt: entry.createdAt, updatedAt: entry.updatedAt, hasCorrections: entry.hasCorrections };
 }
 async function signals(store: Store, userId: string | undefined, rows: Entry[], edges: string[] = [], purpose: 'feed' | 'preview' | 'direct' = 'feed'): Promise<Signals> {
@@ -111,7 +114,7 @@ const reasons = (row: Entry, state: Signals) =>
 
 /** Only visible replies may affect a followed subject's rank. For a writer's
  * own posts show responses from other people without changing post order. */
-async function recentActivity(store: Store, userId: string, ids: string[], mine = false) {
+export async function recentActivity(store: Store, userId: string | undefined, ids: string[], mine = false) {
   const result = new Map<string, { sequence: number; updates: FeedItem['updates'] }>();
   if (!ids.length) return result;
   // Exclude the writer’s own follow-ups before the per-topic limit, so a

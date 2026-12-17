@@ -1,0 +1,55 @@
+.contact-reading-hint { margin-top: -7px; }
+.contact-policy strong { margin-inline-end: 6px; }
+.contact-policy p { margin-top: 4px; }
+.contact-tabs { gap: 0; }
+.contact-subnav { display: flex; flex-wrap: wrap; gap: 6px; }
+.contact-subnav a { font-size: 14px; border-radius: 8px; padding: 7px 14px; color: var(--text-secondary); }
+.contact-subnav a[aria-current] { color: var(--invite-accent); background: var(--invite-wash); font-weight: 650; }
+.contact-speech, .contact-position { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.contact-publications .contact-speech + .contact-speech { border-top: var(--rule); margin-top: 22px; padding-top: 22px; }
+.contact-speech .invite-links a { min-height: 28px; display: inline-flex; align-items: center; }
+.contact-context { border-left: 2px solid var(--border-default); padding-left: 12px; }
+.contact-excerpt { font-size: 17px; font-weight: 550; line-height: 1.75; white-space: pre-line; }
+.contact-replies { padding: 11px 15px; border-radius: 8px; background: var(--soft); }
+.contact-replies p + p { margin-top: 8px; }
+.contact-replies p, .contact-context { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.contact-sides { display: flex; gap: 12px; }
+.contact-match { font-size: 13px; }
+.contact-sides .contact-side {
+  flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: baseline;
+  border-radius: 9px; border: var(--rule); padding: 10px 16px; gap: 5px 10px;
+}
+.contact-side strong { color: var(--positive); }
+.contact-side[data-side='con'] strong { color: var(--negative); }
+.contact-side time { grid-column: 1 / -1; }
+.contact-sides .contact-side:hover { background: var(--soft); text-decoration: none; }
+.contact-speech > .invite-link, .contact-position > .invite-link { justify-self: start; }
+@media (max-width: 580px) {
+  .invite-page.contact-page { gap: 12px; padding-top: 12px; }
+  .contact-page .invite-header .invite-links { width: auto; font-size: 13px; gap: 8px 12px; }
+  .contact-page .invite-header h1 { margin-top: 2px; font-size: 21px; }
+  .contact-page .contact-card.invite-stack { padding: 15px; gap: 12px; }
+  .contact-identity { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 5px 10px; }
+  .contact-identity .invite-profile, .contact-identity .invite-profile > div:last-child { display: contents; }
+  .contact-identity h2 { font-size: 21px; line-height: 1.4; }
+  .contact-identity > a.reader-primary { grid-area: 1 / 3; padding-inline: 12px; font-size: 13px; }
+  .contact-identity .reader-note { grid-column: 1 / -1; font-size: 12px; }
+  .contact-reading-hint { margin-top: -4px; line-height: 1.6; }
+  .contact-policy { padding: 10px 12px; }
+  .contact-policy .reader-note { margin-top: 2px; line-height: 1.6; }
+  .contact-tabs { justify-content: space-between; }
+  .contact-tabs a { padding-inline: 3px; }
+  .contact-subnav { justify-content: space-between; gap: 2px; }
+  .contact-subnav a { padding: 8px 6px; font-size: 13px; }
+  .contact-sides { gap: 8px; }
+  .contact-sides .contact-side { padding: 10px; font-size: 14px; }
+  .contact-side time { font-size: 12px; }
+  .contact-excerpt { font-size: 16px; }
+}
+@media (max-width: 360px) {
+  .contact-page .contact-tabs a { font-size: 12px; padding-inline: 2px; }
+  .contact-page .invite-header { gap: 8px; }
+  .contact-page .invite-header .invite-links { gap: 8px; }
+  .contact-page .contact-card .reader-primary { font-size: 13px; padding-inline: 10px; }
+  .contact-identity { column-gap: 6px; }
+}

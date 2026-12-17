@@ -1,4 +1,28 @@
+import type { Reference } from '@gonglun/core';
 import type { DemoMessage, UnitSelection } from './modelBridge';
+
+export type TextRange = NonNullable<Reference['range']>;
+
+/** Shared by graph selections and text fields that refer to the same published part. */
+export function textPartReference(messageId: string, revision: number, partId: string, range: TextRange, path?: Reference['path']) {
+  return { messageId, revision, partId, ...(path ? { path } : {}), range };
+}
+
+/** Textareas expose LF even for a published CRLF part. Map both endpoints
+ * back to that exact edition before constructing a fragment reference. */
+export function textareaSelection(text: string, field: HTMLTextAreaElement | null): TextRange | undefined {
+  if (!field || field.selectionEnd <= field.selectionStart) return;
+  function offset(index: number) {
+    if (!text.includes('\r\n')) return index;
+    let raw = 0;
+    for (let i = 0; i < index; i++) {
+      raw += text[raw] === '\r' && text[raw + 1] === '\n' ? 2 : 1;
+    }
+    return raw;
+  }
+  const start = offset(field.selectionStart), end = offset(field.selectionEnd);
+  if (text.slice(start, end).trim()) return { start, end };
+}
 
 /** A DOM range must stay inside one versioned content part. Offsets use UTF-16. */
 export function capturePartSelection(container: HTMLElement, message: DemoMessage, selection = window.getSelection()): UnitSelection | null {
@@ -25,7 +49,7 @@ export function capturePartSelection(container: HTMLElement, message: DemoMessag
   const path = textContainer.dataset.messagePartPath ? JSON.parse(textContainer.dataset.messagePartPath) : undefined;
   return {
     messageId: message.id,
-    reference: { messageId: message.id, revision, partId, ...(path ? { path } : {}), range: { start, end: start + text.length } },
+    reference: textPartReference(message.id, revision, partId, { start, end: start + text.length }, path),
     selection: { kind: 'text', start, len: text.length, text },
   };
 }

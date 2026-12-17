@@ -10,9 +10,10 @@ import GitCommentHistory from './GitCommentHistory';
 import SettlementMessageContent from './SettlementMessageContent';
 import MessageElement from './MessageElement';
 import MessageCardSelfStake from './MessageCardSelfStake';
+import { WorkbenchInvitation } from './WorkbenchInvitations';
 import MessageTypeDetails from './MessageTypeDetails';
 import MessageMemberCount from './MessageMemberCount';
-import { MessageDisplayMarker } from './MessageDisplayHints';
+import { MessageDisplayMarker, PerspectiveNote } from './MessageDisplayHints';
 import { getMessageProminence, getMessageTypeLabel, getMessageTypeDetails, hasMetadataOnlyContent } from '../utils/messageDisplay';
 import { activateMessageFromKeyboard } from '../utils/messageKeyboard';
 import { stakeAppearanceAttributes, type StakeAmounts } from '../utils/stakeAppearance';
@@ -85,6 +86,7 @@ export default function MessageCard({
   onMouseUp,
   headerAfterAuthor,
   selectionControl,
+  selectedUnits,
   headerBetweenIdAuthor,
   headerLeading,
   headerExtra,
@@ -209,6 +211,8 @@ export default function MessageCard({
           {' '}
           <HomeFilterBadge label={homeMatch?'命中':homeContextRole==='source'?'来源':homeContextRole==='target'?'目标':homeContextRole==='source-target'?'来源/目标':homeReason?'上下文':null} reason={homeReason}/>
           <MessageCardSelfStake message={msg} />
+          <WorkbenchInvitation message={msg} selectedUnits={selectedUnits} />
+          <PerspectiveNote message={msg} />
           </span>
           <span className="message-card-identity">
           {msg.readerPreview ? <span className="reader-preview-badge">待发布</span>

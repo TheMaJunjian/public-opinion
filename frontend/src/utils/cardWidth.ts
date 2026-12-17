@@ -1,5 +1,6 @@
 import { computeTransitiveVoteStats, computeUserActiveStanceRelIds, type DemoEdge, type DemoMessage } from './modelBridge';
 import { CARD_W } from './layout';
+import type { ReadingIdentity } from './readingIdentity';
 
 export const MAX_CARD_WIDTH = 2400;
 export const isCardWidth = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= CARD_W && value <= MAX_CARD_WIDTH;
@@ -11,7 +12,7 @@ export function cardAuthor(author: string, messageId: string): string {
 }
 
 /** Width corrections choose a display independently of all body corrections. */
-export function effectiveCardWidths(messages: DemoMessage[], edges: DemoEdge[], username: string | null = null,
+export function effectiveCardWidths(messages: DemoMessage[], edges: DemoEdge[], username: ReadingIdentity = null,
   assumption?: { messageId: string; side: 'agree' | 'disagree' }): Record<string, number> {
   const byId = new Map(messages.map(message => [message.id, message]));
   const personal = computeUserActiveStanceRelIds(edges, messages, username);

@@ -20,6 +20,8 @@ npm run build
 
 ```sh
 npx vitest run apps/server/src/ui.test.ts
+npx vitest run --maxWorkers=1 apps/server/src/discussion-people.test.ts apps/server/src/invitation-tasks.test.ts apps/server/src/invitations.test.ts
+npx vitest run --maxWorkers=1 frontend/src/test/discussion-people.test.tsx frontend/src/test/discussion-reader.test.tsx frontend/src/test/invitations.test.tsx
 npx vitest run frontend/src/test/message-workbench-page.test.tsx
 npx vitest run --project web frontend/src/test/meeting- frontend/src/test/export-viewer-opening.test.tsx frontend/src/test/export-viewer-cache.test.ts
 npm run typecheck
@@ -48,6 +50,21 @@ IndexedDB 按 API 地址、账号与讨论范围分别保存已加载窗口和�
 `format=compact-v1` 将响应中重复的关系记录编码为消息数组索引，前端还原完整记录；额外的独立关系字段仍原样传输。内容审核过滤保留同一响应内共享记录的对象身份，启用审核后也能去除重复关系正文；过滤缓存不跨请求或账号。快照接口按 `Accept-Encoding` 协商 gzip，直接通过 Node 和 SSH 隧道访问时也会压缩。工作台 SSE 使用 `mode=cursor`，通知中只传执行序号；旧客户端的完整事件格式保持兼容。
 
 `snapshot-transport.test.ts`、`snapshot-client.test.ts` 和 `migrate-legacy.test.ts` 覆盖无损还原、旧接口兼容、分页期间的变更、原押注池及旧数据完整性。大样本测试实际迁移 420 条旧文本消息及分类、JOIN 和跨页引用，以每页 100 条遍历所有普通与合并分页，逐字段比较最终消息、JOIN、引用、用户和附属状态，同时检查请求次数及传输字节减少。不同服务器上的实际耗时需要另行测量。
+## 在本地核对消息与人的关系
+
+启动 `npm run dev` 后，从讨论首页选一条公开原文。涉及发布和出资的操作请用测试账号。记录的含义见[消息与人的关系](../docs/消息与人的关系.md)。
+
+1. 先以访客打开讨论。收起时不请求名单，点「参与者」后每个账号只出现一次。复制某人的公开表态链接，换一个浏览器窗口打开，确认只包含原文、版本、记录类型和发言人。
+2. 让同一账号先反对后赞同，再核对「表态记录」和累计投入。原作者改版后，确认旧表态只出现在「与我有关」的旧版对照中，不会自动计入新版。
+3. 选中一段话，向报价 20 点的人发起 6 点邀答。修改名片报价后，用另一账号补 14 点。核对原约定、片段和各自出资，确认凑齐后才进入受邀人的待办。
+4. 受邀人静音后在「待我处理」打开邀请并回应。核对两个出资人的确认入口和结算通知。分别检查报酬、发布费用和计时贡献的账本记录。
+5. 在消息图中逆序选取同一条发言的两段，核对邀答页按原顺序编号。再用「按行拆分」列出三问，出资 30 点，取消「逐项结算报酬」后发出，受邀人只填第 2 问。检查只产生一条回答，进度显示「已对应 1 / 3 问」，用访客窗口打开第 2 问链接。
+6. 由出资人勾选第 1、3 问提出异议，受邀人用「整段标注」补答这两问。核对初答仍在、进度变为「已对应 3 / 3 问」、裁决保持一笔。用 `npm test -- apps/server/src/invitation-items.test.ts frontend/src/test/invitations.test.tsx` 复查改版、不可见内容、片段越界和失败回滚。
+7. 从受邀人名片选择一条已有的公开发言作答，确认预览只含一条关系消息。在其他窗口修改这条发言后，验证旧版提交失败且没有新增支出或锁定。选取新版重新标注后，核对引用的消息、版本和本次账本。
+8. 新建三问、出资 30 点并选择「逐项结算报酬」。受邀人先答前两问。出资人在「确认支付」中全选可操作的两问，检查只新增一条确认和一张 20 点的结算记录。切换受邀人查看「继续回答」，确认只列第 3 问。账本单独核对 20 点报酬和仍锁定的 10 点。
+9. 受邀人再答第 3 问。发起人只对第 3 问提出异议，受邀人补答后由独立账号裁决。检查第 3 问的票数和去向，前两问保持已支付。另测 5 点分三问后另一人出 1 点，只获得第 3 问的确认权。用 `npm test -- apps/server/src/invitation-rewards.test.ts apps/migrate/src/migrations.test.ts` 检查分项到期、共筹、并发、裁决和旧约定迁移。
+10. 在两个标签页打开「与我有关」，从其中一页退出，另一页应只剩公开内容。换账号登录后，核对静音偏好、出资和待办都属于新账号。
+
 # 生产容器验证
 
 运行 `npm run test:production`，需要 Docker Compose 2.24.4+ 和空闲的本机 54443、54331 端口。脚本使用独立随机 Compose 项目与临时凭据，验证 PostgreSQL、API、Caddy 内部 CA 的 HTTPS、前端静态页面、协议确认及平等注册、Secure Cookie、CSRF、消息写入、API 重启后的持久化、会话及登录；随后运行实际迁移 CLI，将合成旧 Prisma 数据转换到新 schema，重建生产 API 验证 bcrypt 登录、旧消息及余额、新版写入。结束后删除本轮测试容器和卷。内部 CA 测试不替代真实域名的 DNS 与公网证书验收，合成数据不替代真实备份演练。

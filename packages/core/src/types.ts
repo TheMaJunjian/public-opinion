@@ -1,4 +1,5 @@
 import { DEFAULT_MODERATION_POLICY, type ModerationPolicy } from './moderation.js';
+import { invitationActions } from './invitations.js';
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
 export type BodyVersion = {
@@ -139,6 +140,7 @@ export interface SendResult { message: Message; change: Change; account: Account
 
 export const ORGANIZATIONS = new Set(['classify', 'merge', 'summary', 'arrange']);
 export const RELATION_LABELS: Record<string, string> = {
+  ...invitationActions,
   classify: '分类', merge: '归并', summary: '总结', arrange: '排列', 'member-of': '加入', presentation: '显示方案',
   agree: '赞同', disagree: '反对', reply: '回复', reference: '引用', annotation: '注释',
   evidence: '证据', question: '疑问', answer: '回答', tag: '标注', recommend: '推荐',

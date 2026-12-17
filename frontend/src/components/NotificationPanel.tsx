@@ -81,7 +81,8 @@ export default function NotificationPanel({revision,onClose,owner}:{revision:num
   const open = (item: NotificationItem) => {
     if (!currentPage) return;
     navigate(notificationPath(item, location.pathname, location.search), {
-      state: { notificationEntry: { id: item.id, reader, seen: !!item.seenAt } },
+      state: { notificationEntry: { id: item.id, reader, seen: !!item.seenAt,
+        ...(item.invitationId && { owner, invitationId: item.invitationId }) } },
     });
     onClose();
   };
@@ -105,7 +106,7 @@ export default function NotificationPanel({revision,onClose,owner}:{revision:num
     </button>;
   };
   const renderItem = (item:NotificationItem) => {
-    const reply = reader && owner && item.discussionReply && item.excerpt &&
+    const reply = reader && owner && !item.invitationId && item.discussionReply && item.excerpt &&
       (item.category === 'direct' || item.category === 'following') && !item.reviewTarget && !item.roundId;
     return <article key={item.id} className={`notification-item${item.seenAt?'':' is-unseen'}`} data-notification-id={item.id}>
       <button type="button" className="notification-open" disabled={!currentPage} onClick={()=>reply ? read(item) : open(item)}>
@@ -114,6 +115,7 @@ export default function NotificationPanel({revision,onClose,owner}:{revision:num
         {item.category!=='review'&&item.targetExcerpt&&item.targetExcerpt!==item.excerpt&&<span className="notification-target" title={item.targetExcerpt}>关联：{item.targetExcerpt}</span>}
         {item.availableDelta!==undefined&&<span className="notification-money">可用 {delta(item.availableDelta)} 点{item.lockedDelta?` · 锁定 ${delta(item.lockedDelta)} 点`:''}</span>}
         {reply && <span className="notification-read-reply">阅读回应 <span aria-hidden="true">→</span></span>}
+        {item.invitationId && <span className="notification-read-reply">查看邀答 <span aria-hidden="true">→</span></span>}
       </button>
       {item.category==='review'&&<div className="notification-reference">
         <MessageReferenceControl messageId={item.reviewTarget?.messageId??item.targetId} type={item.targetMessageType??'消息'}

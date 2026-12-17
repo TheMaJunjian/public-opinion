@@ -60,6 +60,7 @@ import { describeUnit } from '../utils/selectionLabel';
 import { PART_SELECTION_EVENT, isWholeMessageSelection } from '../utils/messageElementSelection';
 import MessageElement from './MessageElement';
 import MessageCardSelfStake from './MessageCardSelfStake';
+import { WorkbenchInvitation } from './WorkbenchInvitations';
 import MessageTypeDetails from './MessageTypeDetails';
 import MessageMemberCount from './MessageMemberCount';
 import type { ContainerOwnership } from '../pages/workbench/model/ownership';
@@ -69,7 +70,7 @@ import type { BulkMessageSelection } from '../pages/workbench/useBulkMessageSele
 import { COMPACT_FRAME_HEADER_HEIGHT } from '../utils/layout';
 import OrganizationFrameHeader from './graph/OrganizationFrameHeader';
 import HomeFilterBadge from './HomeFilterBadge';
-import { MessageDisplayMarker, MessageDisplayHintsScope } from './MessageDisplayHints';
+import { MessageDisplayMarker, MessageDisplayHintsScope, PerspectiveNote, useReadingDisplayContext } from './MessageDisplayHints';
 import MessageSettlementActions from './MessageSettlementActions';
 import SettlementPanel from './SettlementPanel';
 import ReviewPanel from './ReviewPanel';
@@ -378,6 +379,7 @@ function ComparisonGraphPair(props: GraphViewProps) {
 }
 
 function GraphViewCanvas(props: GraphViewProps) {
+  const perspectiveName = useReadingDisplayContext()?.input.perspective?.username;
   const startPositioning = useWorkbenchDrawingTask('positioning', true);
   const renderStartedAt = performance.now();
   const {
@@ -1461,7 +1463,7 @@ function GraphViewCanvas(props: GraphViewProps) {
           const isRelationCard = msg.kind !== 'normal';
           const surfaceBorder = isRelationCard ? `1px dashed color-mix(in srgb, ${kindMeta?.color ?? 'var(--line-a78bfa)'} 53.33%, transparent)` : '1px solid var(--line-444)';
           const joinStatus = joinStatusByMessage?.get(msg.id);
-          const joinPresentation = joinStatus ? getJoinStatusPresentation(joinStatus, props.joinEffectSourcesByMessage?.get(msg.id)) : undefined;
+          const joinPresentation = joinStatus ? getJoinStatusPresentation(joinStatus, props.joinEffectSourcesByMessage?.get(msg.id), perspectiveName) : undefined;
           const joinIsInvalid = !!joinStatus && joinStatus !== 'valid';
 
           return (
@@ -1504,6 +1506,8 @@ function GraphViewCanvas(props: GraphViewProps) {
                   <GitCommentHistory message={msg} />
                   <HomeFilterBadge label={homeRoleLabel(msg.id)} reason={props.homeReasonByMessageId?.get(msg.id)}/>
                   <MessageCardSelfStake message={msg} />
+                  <WorkbenchInvitation message={msg} selectedUnits={draftUnits} />
+                  <PerspectiveNote message={msg} />
                 </div>
                 {/* The badge opens the complete correction history; votes belong to each history record. */}
                 {msg.kind==="normal" && correctionBadge && (

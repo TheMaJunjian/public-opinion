@@ -17,6 +17,21 @@ beforeEach(async () => {
 });
 afterEach(() => { resetRequestOperations(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+it('discards late personal discussion and invitation results after an account or session switch', async () => {
+  const fetcher = vi.fn(async () => Response.json({ items: [{ id: 'private' }] }));
+  vi.stubGlobal('fetch', fetcher);
+  const people = api.getDiscussionPeople({ id: 'q & #', revision: 2, section: 'mine' });
+  const tasks = api.getInvitationTasks();
+  localStorage.setItem('user', JSON.stringify({ id: 'b', username: 'bob' }));
+  await expect(people).rejects.toMatchObject({ name: 'AbortError' });
+  await expect(tasks).rejects.toMatchObject({ name: 'AbortError' });
+  const next = api.getInvitationTasks('opaque');
+  api.invalidateSession();
+  await expect(next).rejects.toMatchObject({ name: 'AbortError' });
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(getOperations()).toEqual([]);
+});
+
 const postReply = () => api.withDiscussionBatch('u', () =>
   api.createMessage('root', { content: '核对原来的消息', recommendation: 1, expectedRuleVersion: 3 }));
 

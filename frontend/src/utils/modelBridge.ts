@@ -3,6 +3,7 @@ import { bodyVersion, resolveStance, relationLabelPart, REVIEW_RECORD_RELATIONS,
 import { getPresentationSpec, getRelationLabel, getRelationTitle } from '../types';
 import type {AuthorInvestment} from './messageAuthorship';
 import {chronologicalOrder} from './discussionOrder';
+import { matchesReader, type ReadingIdentity } from './readingIdentity';
 import {reviewDecisionFacts} from '@gonglun/core';
 
 export type MessageKind = "normal" | "join" | "relation" | "round" | "round_result" | "governance" | "code" | "operations";
@@ -618,7 +619,7 @@ export function computeCorrectionVersions(
   messages: DemoMessage[],
   edges: DemoEdge[],
   invalidCorrectionIds: Set<string> = new Set(),
-  currentUsername: string | null = null,
+  currentUsername: ReadingIdentity = null,
   options: { previewCorrectionId?: string } = {},
 ): Map<string, { current?: CorrectionVersion; versions: CorrectionVersion[] }> {
   const msgMap = new Map(messages.map(message => [message.id, message]));
@@ -1049,7 +1050,7 @@ export function computeUserSuppressedRelIds(
 export function computeUserActiveStanceRelIds(
   edges: DemoEdge[],
   messages: DemoMessage[],
-  currentUsername: string | null
+  currentUsername: ReadingIdentity
 ): Map<string, { relMsgId: string; type: 'agree' | 'disagree' }> {
   const empty = new Map<string, { relMsgId: string; type: 'agree' | 'disagree' }>();
   if (!currentUsername) return empty;
@@ -1065,8 +1066,7 @@ export function computeUserActiveStanceRelIds(
     if (e.relationType !== 'agree' && e.relationType !== 'disagree') continue;
 
     const publication = stancePublication(e, msgMap);
-    const author = publication?.author;
-    if (!author || author !== currentUsername) continue;
+    if (!matchesReader(currentUsername, publication?.author, publication?.authorId)) continue;
     const time = publication ? new Date(publication.createdAt).getTime() : 0;
 
     const resolved = resolveDisplayedStance(e, msgMap, stanceMap);
@@ -1084,14 +1084,14 @@ export function computeUserActiveStanceRelIds(
 }
 
 /** Publishing a body correction selects it for its sender; later explicit stances still take precedence. */
-export function computeUserCorrectionChoices(edges:DemoEdge[],messages:DemoMessage[],username:string|null,
+export function computeUserCorrectionChoices(edges:DemoEdge[],messages:DemoMessage[],username:ReadingIdentity,
   stances=computeUserActiveStanceRelIds(edges,messages,username)) {
   const msgMap=new Map(messages.map(message=>[message.id,message]));
   const correctionIds=new Set(edges.filter(edge=>edge.relationType==='correct'&&!edge.proposalOnly).map(edge=>edge.relationMessageId));
   const choices=new Map([...stances].filter(([id])=>correctionIds.has(id)));
   if(!username)return choices;
   for(const message of messages){
-    if(message.author!==username||!correctionIds.has(message.id)||message.relationPayload?.correctionKind==='WIDTH'||isCorrectionProposal(message))continue;
+    if(!matchesReader(username,message.author,message.authorId)||!correctionIds.has(message.id)||message.relationPayload?.correctionKind==='WIDTH'||isCorrectionProposal(message))continue;
     const explicit=choices.get(message.id),previous=explicit&&msgMap.get(explicit.relMsgId);
     if(!explicit||(Date.parse(message.createdAt)||0)>(Date.parse(previous?.createdAt??'')||0))choices.set(message.id,{relMsgId:message.id,type:'agree'});
   }
@@ -1335,7 +1335,7 @@ export function computeGloballySuppressedRelIds(
 export function computeEffectiveSuppressedRelIds(
   edges: DemoEdge[],
   messages: DemoMessage[],
-  currentUsername: string | null,
+  currentUsername: ReadingIdentity,
 ): Set<string> {
   const suppressed = computeGloballySuppressedRelIds(edges, messages);
   const relationIds = new Set(messages.filter(message => message.kind === 'relation').map(message => message.id));

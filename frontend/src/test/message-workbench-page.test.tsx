@@ -26,6 +26,7 @@ import {deriveReadingProgress,influenceReadingMarks} from '../pages/workbench/mo
 import { getZhihuDisplayFields, getZhihuInactiveRelationIds, getZhihuLocalRelations, getZhihuReplyRelations, prepareZhihuForViewing, serializeZhihuViewingData } from '../utils/zhihuArchive';
 import { serializeGonglunZhihuViewingData } from '../utils/zhihuGonglunExport';
 import { validateExportForViewing } from '../utils/exportArchive';
+import { speakerSignatureOf } from '../utils/meetingNotice';
 import { largeStructuralFixture } from './zhihu-structural-fixture';
 import { nativeZhihuDocument, sendNativeZhihuRelation } from '../utils/nativeZhihuEditor';
 import * as exportViewerCache from '../utils/exportViewerCache';
@@ -395,6 +396,7 @@ describe('rejected child container boundaries and single-side comparison',()=>{
     try {
       expect(await screen.findByLabelText('GitHub 用户名')).toHaveValue('git-speaker');
       expect(screen.getByLabelText('GitHub 用户名')).toHaveAttribute('readonly');
+      expect(screen.queryByRole('button', { name: /发言爵位/ })).toBeNull();
       if(metered) {
         await screen.findByText(/仓库协议费 1 点\/条/);
         await waitFor(() => expect(github.rows.length).toBeGreaterThanOrEqual(3), {timeout:8000});
@@ -408,7 +410,11 @@ describe('rejected child container boundaries and single-side comparison',()=>{
         if (viewerRoute.exchangeLoading) {
           expect(send).toBeDisabled();
           await act(async () => { viewerRoute.exchangeLoading = null; finishLoading(); });
+          fireEvent.click(await screen.findByRole('button', { name: /发言爵位/ }));
+          fireEvent.click(screen.getByRole('button', { name: /男爵/ }));
+          fireEvent.click(screen.getByRole('button', { name: '保存设置' }));
         }
+        if (metered) expect(screen.queryByRole('button', { name: /发言爵位/ })).toBeNull();
         await waitFor(() => expect(send).toBeEnabled());
         fireEvent.click(send);
         await waitFor(() => expect(posts).toHaveLength(index + 1));
@@ -422,6 +428,7 @@ describe('rejected child container boundaries and single-side comparison',()=>{
         }
         const request = JSON.parse(post.body.split('\n')[1]);
         const id = (metered ? request.delta : request).entries[0].id;
+        expect((metered ? request.delta : request).entries[0].speakerTitle).toBe(metered ? undefined : '男爵');
         await waitFor(() => expect(latest().messages.some((m: Message) => m.content === content && m.id === id)).toBe(true));
       }
       await waitForWorkbenchIdle();
@@ -433,6 +440,8 @@ describe('rejected child container boundaries and single-side comparison',()=>{
       view = await open('');
       expect(await screen.findByLabelText('GitHub 用户名')).toHaveValue('');
       await waitFor(() => expect(latest().messages.map((m: Message) => m.content)).toEqual(expect.arrayContaining(['第一条发言', '第二条发言'])));
+      if (metered) expect(document.querySelector('[data-speaker-title]')).toBeNull();
+      else await waitFor(() => expect(document.querySelector('[data-msgid] [data-speaker-title="男爵"]')).toBeVisible());
       expect(posts).toHaveLength(2);
     } finally {
       viewerRoute.exchangeLoading = null;
@@ -511,6 +520,13 @@ describe('rejected child container boundaries and single-side comparison',()=>{
       for (const name of ['引用', '回复', '分类', '更正']) expect(screen.getByRole('button', { name: new RegExp(name + '$') })).toBeEnabled();
       for (const [index, author] of ['甲', '乙'].entries()) {
         fireEvent.change(screen.getByPlaceholderText('输入或选择发言人'), { target: { value: author } });
+        const picker = screen.getByRole('button', { name: /发言爵位/ });
+        expect(picker).toHaveTextContent('不佩戴');
+        fireEvent.click(picker);
+        const choices = within(screen.getByRole('dialog', { name: '发言爵位' }));
+        if (!index) fireEvent.click(choices.getByRole('button', { name: /公爵/ }));
+        else fireEvent.change(choices.getByLabelText('自定义称号'), { target: { value: '松风居士' } });
+        fireEvent.click(choices.getByRole('button', { name: '保存设置' }));
         fireEvent.change(screen.getByPlaceholderText('输入一条新文本消息（支持自由换行）'), { target: { value: author + '的发言' } });
         await waitFor(() => expect(screen.getByRole('button', { name: '发送' })).toBeEnabled());
         fireEvent.click(screen.getByRole('button', { name: '发送' }));
@@ -518,6 +534,13 @@ describe('rejected child container boundaries and single-side comparison',()=>{
         await waitForWorkbenchIdle();
       }
       const aliceId = saved.mock.lastCall![0].messages.find(message => message.author === '甲')!.id;
+      expect(document.querySelector('[data-msgid="' + aliceId + '"] [data-speaker-title="公爵"]')).toBeVisible();
+      fireEvent.change(screen.getByPlaceholderText('输入或选择发言人'), { target: { value: '甲' } });
+      expect(screen.getByRole('button', { name: /发言爵位/ })).toHaveTextContent('公爵');
+      fireEvent.change(screen.getByPlaceholderText('输入或选择发言人'), { target: { value: '乙' } });
+      fireEvent.click(screen.getByRole('button', { name: /发言爵位/ }));
+      fireEvent.click(screen.getByRole('button', { name: /不佩戴/ }));
+      fireEvent.click(screen.getByRole('button', { name: '保存设置' }));
       await act(async () => latest().onMessageClick(event(), aliceId));
       fireEvent.click(screen.getByRole('button', { name: /回复$/ }));
       fireEvent.change(screen.getByPlaceholderText('输入一条新文本消息（支持自由换行）'), { target: { value: '乙回复甲' } });
@@ -528,6 +551,7 @@ describe('rejected child container boundaries and single-side comparison',()=>{
       expect(data.messages.filter(message => message.kind === 'TEXT').map(message => [message.author, message.content])).toEqual([['主持人', '会议议题'], ['甲', '甲的发言'], ['乙', '乙的发言'], ['乙', '乙回复甲']]);
       expect(data.relations).toEqual([expect.objectContaining({ relationType: 'REPLY', author: '乙', targetRefs: [expect.objectContaining({ messageId: aliceId })] })]);
       expect(data.users?.map(user => user.username)).toEqual(['主持人', '甲', '乙']);
+      expect(data.messages.map(row => speakerSignatureOf(row)?.title)).toEqual([undefined, '公爵', '松风居士', undefined, undefined]);
       expect(data.view?.username).toBe('乙');
       expect(mockApi.createMessage).not.toHaveBeenCalled(); expect(mockApi.createRelation).not.toHaveBeenCalled();
       expect(mockApi.getMessageStakes).not.toHaveBeenCalled(); expect(mockApi.getWorkbenchSnapshot).not.toHaveBeenCalled();
@@ -536,6 +560,12 @@ describe('rejected child container boundaries and single-side comparison',()=>{
       await screen.findByPlaceholderText('输入一条新文本消息（支持自由换行）'); await waitForWorkbenchIdle();
       expect(screen.getByPlaceholderText('输入或选择发言人')).toHaveValue('乙');
       expect(latest().messages.map((message: Message) => message.content)).toEqual(expect.arrayContaining(['甲的发言', '乙的发言']));
+      expect(document.querySelector('[data-msgid] [data-speaker-title="松风居士"]')).toBeVisible();
+      fireEvent.click(screen.getByRole('button', { name: '切换为消息表' }));
+      await waitForWorkbenchIdle();
+      expect(document.querySelector('[data-msgid] [data-speaker-title="公爵"]')).toBeVisible();
+      fireEvent.click(screen.getByRole('button', { name: '切换为消息图' }));
+      await waitForWorkbenchIdle();
       saved.mockRejectedValueOnce(new Error('本机存储已满'));
       fireEvent.change(screen.getByPlaceholderText('输入一条新文本消息（支持自由换行）'), { target: { value: '失败后保留的输入' } });
       fireEvent.click(screen.getByRole('button', { name: '发送' }));
@@ -567,6 +597,7 @@ describe('rejected child container boundaries and single-side comparison',()=>{
         expect(screen.getByRole('button', { name: '退出分类' })).toBeVisible();
       }
       expect(new URLSearchParams(viewerRoute.query).get('msg')).toBe('category-link');
+      expect(screen.queryByRole('button', { name: /发言爵位/ })).toBeNull();
     } finally { view.unmount(); viewerRoute.query = ''; graphRendering.actual = false; geometry.mockRestore(); }
   });
 

@@ -6,7 +6,12 @@ export interface MeetingIdentity {
   speakerId: string;
   speaker: string;
 }
-export type MeetingEntry = { id: string; speakerId: string; speaker: string; at: string } & (
+/** Optional display text on a single unmetered post, never part of the speaker's identity. */
+export function isSpeakerTitle(value: unknown): value is string {
+  return typeof value === 'string' && /^[\p{L}\p{N}][\p{L}\p{N}·]{0,7}$/u.test(value);
+}
+
+export type MeetingEntry = { id: string; speakerId: string; speaker: string; at: string; speakerTitle?: string } & (
   { type: 'text'; text: string } | { type: 'reply'; source: string; targets: string[] }
   | { type: 'native'; relationType: string | null; parts: Part[] }
 );

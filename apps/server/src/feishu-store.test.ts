@@ -364,10 +364,11 @@ it('commits the text and its graph edge together and reopens both pages from the
   const first = delta(open, root);
   await db.append(source, actor, first);
   const authorB = {id:'user-b', name:'乙'}, otherParticipant = await db.open(source, authorB);
-  const reply = textEntry(otherParticipant, '这里有数据');
+  const reply = { ...textEntry(otherParticipant, '这里有数据'), speakerTitle:'伯爵' };
   const edge: FeishuMeetingEntry = {id:entryId(), speakerId:reply.speakerId, speaker:reply.speaker, at,
-    type:'reply', source:reply.id, targets:[root.id]};
+    type:'reply', source:reply.id, targets:[root.id], speakerTitle:reply.speakerTitle};
   const second = delta(open, reply, edge);
+  await expect(db.append(source, authorB, delta(open, {...reply, speakerTitle:'<冒名>'}))).rejects.toMatchObject({status:400});
   await expect(db.append(source, actor, second)).rejects.toMatchObject({status:409});
   await expect(db.append(source, authorB, delta(open, reply, {...edge, targets:[entryId()]}))).rejects.toMatchObject({status:400});
   cloud.state.rejectCreate = true;
@@ -379,6 +380,7 @@ it('commits the text and its graph edge together and reopens both pages from the
   const reopened = new FeishuStore(config, cloud.send);
   expect(await reopened.open(source, actor)).toEqual(open);
   expect(await reopened.append(source, authorB, second)).toEqual(second);
+  await expect(reopened.append(source, authorB, delta(open, {...reply, speakerTitle:'侯爵'}, edge))).rejects.toMatchObject({status:409});
   await expect(reopened.append(source, authorB, delta(open, reply, {...edge, id:entryId()}))).rejects.toMatchObject({status:409});
   await expect(reopened.append(source, authorB, delta(open, textEntry(otherParticipant, '一'), edge))).rejects.toMatchObject({status:409});
   await expect(reopened.append(source, actor, delta(open, textEntry(open, '长'.repeat(20000))))).rejects.toMatchObject({status:413});

@@ -1,7 +1,7 @@
 import { bindRoles, entryValue, meetingHeader, textOf, type MeetingDelta, type MeetingEntry, type ModifiedMeetingEntry, type Message, type Part } from '@gonglun/core';
 import type { ExportData } from '../api/client';
 import { isNativeLocalMessage } from './nativeZhihuView';
-import { gitCommentOrigin, meetingNotice, type GitCommentObservation, type GitCommentOrigin, type MeetingNotice } from './meetingNotice';
+import { gitCommentOrigin, meetingNotice, speakerSignatureOf, type GitCommentObservation, type GitCommentOrigin, type MeetingNotice } from './meetingNotice';
 import { indexLocalRelation } from './localDiscussion';
 import { markMeetingAppend } from './meetingAppend';
 import { hashBase, meetingUuid as uuid } from './meetingIdentity';
@@ -36,7 +36,8 @@ function extractEntries(data: ExportData): Entry[] {
   const entries = data.messages.filter(row => !(data.meetingIntegrity && meetingNotice(row))).map(row => {
     publicRow(row);
     if (!isNativeLocalMessage(row) || row.revision !== 1) throw new Error(notShared);
-    const common = { id: row.id, speakerId: row.authorId, speaker: row.author, at: row.createdAt };
+    const speakerTitle = speakerSignatureOf(row)?.title;
+    const common = { id: row.id, speakerId: row.authorId, speaker: row.author, at: row.createdAt, ...(speakerTitle && { speakerTitle }) };
     const parts = row.parts!.filter(p => p.id !== 'local-origin');
     if (row.kind === 'TEXT' && !row.relationType && !relations.has(row.id) && parts.length === 1
       && parts[0].type === 'text' && parts[0].id === 'body' && parts[0].text === row.content) {
@@ -130,6 +131,7 @@ function records(entries: Entry[], nativeRelations = false, origins?: ReadonlyMa
     ];
     const gitComment = origins?.get(e.id);
     parts.push({ type: 'data', id: 'local-origin', value: { format: 'gonglun-local-message', version: 1,
+      ...(e.speakerTitle && { speakerTitle: e.speakerTitle }),
       ...(nativeRelations && e.type === 'reply' && { entryType: 'reply' }), ...(gitComment && { gitComment }) } });
     const row: Row = { id: e.id, author: e.speaker, authorId: e.speakerId, createdAt: e.at, sequence: offset + messages.length + 1,
       revision: 1, kind: 'TEXT', contentType: 'TEXT', content: textOf({ parts } as Message), parts,

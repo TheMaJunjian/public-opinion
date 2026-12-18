@@ -57,6 +57,8 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
   const latest = useRef({ data, onSave });
   const [report, setReport] = useState<Status | null>(null);
   const [points, setPoints] = useState<GitPointsView>();
+  // No quote can also mean the wallet is still loading or failed to load.
+  const [unmeteredRoom, setUnmeteredRoom] = useState<string>();
   const refresh = useRef<() => void>(() => {});
   const refreshPoints = useRef<(force?: boolean) => void>(() => {});
   useLayoutEffect(() => { latest.current = { data, onSave }; }, [data, onSave]);
@@ -64,6 +66,7 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
     const meeting = latest.current.data.meeting;
     const reference = getExportCacheReference(latest.current.data);
     setPoints(undefined);
+    setUnmeteredRoom(undefined);
     if (!key || !repository || !issue || !meeting || !reference) { setReport(null); return; }
     const transport = new GitMeetingComments({ repository, issue }, token, account?.id);
     const ledger = new GitRepositoryPoints({repository, issue}, token);
@@ -102,6 +105,8 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
       const room = await transport.open(signal);
       if (room.id !== meeting!.id || room.baseHash !== meeting!.baseHash) throw new Error('无法识别这场讨论，Issue 中的讨论编号已改变。');
       const active = await ledger.policy(signal);
+      signal.throwIfAborted();
+      setUnmeteredRoom(active ? undefined : key);
       if (active) await ledger.refresh(signal, full);
       signal.throwIfAborted();
       if (policyKey(active) !== policyKey(policy)) { history = undefined; nextAuditAt = 0; }
@@ -305,6 +310,9 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
         // The live client can already exist when the initial wallet check failed.
         if (!policy?.service) await checkRoom();
         const billing = policy;
+        if (billing && delta.entries.some(entry => entry.speakerTitle)) {
+          throw new Error('本仓库已启用贡献点，不能使用自选爵位。请查看费用后重新发送。');
+        }
         if (billing && displayedPolicy !== policyKey(billing)) {
           await updatePoints();
           throw new Error('本仓库已启用贡献点，每条文字或关系收取 ' + billing.fee + ' 点。请查看工作台费用后发送。');
@@ -374,6 +382,7 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
     points?.user?.id === account?.id ? points : undefined;
   const usage = useGitUsageClock(activePoints,()=>refreshPoints.current(false));
   return binding && { ...binding, report, authenticated: !!token, syncNow: () => refresh.current(),
+    unmetered: unmeteredRoom === binding.key,
     points: activePoints && { ...activePoints, clockStatus:usage },
     refreshPoints: () => refreshPoints.current() };
 }

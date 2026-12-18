@@ -6,6 +6,7 @@ import type {
   ModifiedMeetingEntry,
 } from './meeting-exchange.js';
 import { isMeetingParts } from './meeting-parts.js';
+import { isSpeakerTitle } from './meeting-exchange.js';
 export { mapMeetingPartReferences } from './meeting-parts.js';
 
 const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
@@ -19,8 +20,10 @@ export const hexBytes = (b: ArrayBuffer) =>
 export const fromHex = (s: string) => Uint8Array.from(s.match(/../g) ?? [], (n) => parseInt(n, 16));
 export const meetingHash = async (s: string) => hexBytes(await crypto.subtle.digest('SHA-256', encode(s)));
 export function entryDigest(e: MeetingEntry) {
+  // Bind a self-chosen title to this post without changing existing untitled signatures.
   return meetingHash(
-    JSON.stringify([e.speaker, e.at, e.type, ...(e.type === 'text' ? [e.text] : e.type === 'native' ? [e.relationType, e.parts] : [e.source, e.targets])]),
+    JSON.stringify([e.speaker, e.at, e.type, ...(e.type === 'text' ? [e.text] : e.type === 'native' ? [e.relationType, e.parts] : [e.source, e.targets]),
+      ...(e.speakerTitle === undefined ? [] : [e.speakerTitle])]),
   );
 }
 export type MeetingScope = Pick<MeetingDelta, 'meetingId' | 'baseHash'>;
@@ -49,16 +52,19 @@ function validHeader(v: Record<string, unknown>) {
 }
 export function entryValue(v: unknown, native = false): MeetingEntry | undefined {
   if (!object(v) || !validHeader(v)) return;
-  const h = meetingHeader(v as MeetingHeader);
-  if (native && v.type === 'native' && Object.keys(v).length === 7
+  const { speakerTitle } = v;
+  if (speakerTitle !== undefined && !isSpeakerTitle(speakerTitle)) return;
+  const h = { ...meetingHeader(v as MeetingHeader), ...(speakerTitle && { speakerTitle }) };
+  const fields = Object.keys(v).length - (speakerTitle ? 1 : 0);
+  if (native && v.type === 'native' && fields === 7
     && (v.relationType === null || typeof v.relationType === 'string' && /^[A-Z][A-Z_]{0,40}$/.test(v.relationType))
     && isMeetingParts(v.parts) && (v.relationType === null || v.parts.some(p => p.type === 'relation' && p.id === 'relation')))
     return { ...h, type: 'native', relationType: v.relationType, parts: v.parts };
-  if (v.type === 'text' && Object.keys(v).length === 6 && typeof v.text === 'string' && v.text.trim())
+  if (v.type === 'text' && fields === 6 && typeof v.text === 'string' && v.text.trim())
     return { ...h, type: 'text', text: v.text };
   if (
     v.type === 'reply' &&
-    Object.keys(v).length === 7 &&
+    fields === 7 &&
     typeof v.source === 'string' &&
     entryId.test(v.source) &&
     Array.isArray(v.targets) &&

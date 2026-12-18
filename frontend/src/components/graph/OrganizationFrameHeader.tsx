@@ -5,6 +5,7 @@ import type { DemoMessage, UnitSelection } from '../../utils/modelBridge';
 import { getRelationTitle } from '../../types';
 import MessageElement from '../MessageElement';
 import MessageCardSelfStake from '../MessageCardSelfStake';
+import { SpeakerTitle } from '../SpeakerTitle';
 import MessageMemberCount from '../MessageMemberCount';
 import { MessageDisplayMarker } from '../MessageDisplayHints';
 import MessageTextPart from '../MessageTextPart';
@@ -45,10 +46,11 @@ export default function OrganizationFrameHeader({ message, messageId, kind, dept
   >{label}</MessageElement>;
   const depthBadge = depth !== undefined && <span className="skin-frame-depth" style={{display:'none'}} title={`框架层级：第 ${depth + 1} 层`}>{['Ⅰ','Ⅱ','Ⅲ'][depth] ?? depth + 1}</span>;
   const identity = <div className="organization-frame-identity" data-card-header="true" style={{fontSize:10,color:'var(--ink-9ca3af)',textAlign:'right'}}><span className="organization-frame-identity-content" data-card-header-content="true" style={{display:'inline-flex',whiteSpace:'nowrap',width:'max-content'}}><StakeTierBadge counts={counts} /><span className="organization-frame-id" title={messageId}><bdi dir="ltr">{messageId}</bdi></span><MessageDisplayMarker messageId={messageId} /><GitCommentHistory message={message}/></span></div>;
+  const sender = message && <><MessageCardSelfStake message={message}/><SpeakerTitle message={message} withName /></>;
   if(hasFrameCard)return <><SkinOrnament />
     <CardWidthHandle messageId={messageId}/>
     <div data-organization-card-header="true" data-card-header="true" data-card-header-content="true" style={{display:'flex',width:'max-content',minWidth:'100%',alignItems:'flex-start',justifyContent:'space-between',gap:8,marginBottom:4}}>
-      <span className="organization-frame-type-group" style={{display:'inline-flex',alignItems:'center',gap:6}}>{depthBadge}{typeBadge}<HomeFilterBadge label={homeLabel} reason={homeReason}/>{message&&<MessageCardSelfStake message={message}/>}</span>
+      <span className="organization-frame-type-group" style={{display:'inline-flex',alignItems:'center',gap:6}}>{depthBadge}{typeBadge}<HomeFilterBadge label={homeLabel} reason={homeReason}/>{sender}</span>
       <div style={{marginLeft:'auto',display:'flex',flexDirection:'column',alignItems:'flex-end',gap:2}}>{identity}
         <MessageSettlementActions messageId={messageId} counts={counts} openMessageId={openMessageId} openType={openType} onTruth={onTruth} onValue={onValue}/>
       </div>
@@ -69,7 +71,7 @@ export default function OrganizationFrameHeader({ message, messageId, kind, dept
         {message ? <MessageTextPart message={message} displayedText={content} activeText={activeText} onMouseUp={onTextMouseUp}/> : content}
       </div>
       <div className="organization-frame-records" style={{display:'contents'}}>{correctionRecords}{joinBadges}</div>
-      <span className="organization-frame-type-group" style={{display:'inline-flex',alignItems:'center',gap:6}}>{depthBadge}{typeBadge}<HomeFilterBadge label={homeLabel} reason={homeReason}/>{message&&<MessageCardSelfStake message={message}/>}</span>
+      <span className="organization-frame-type-group" style={{display:'inline-flex',alignItems:'center',gap:6}}>{depthBadge}{typeBadge}<HomeFilterBadge label={homeLabel} reason={homeReason}/>{sender}</span>
     </div>
     <div className="organization-frame-actions" style={{display:'none'}}>
       <MessageSettlementActions messageId={messageId} counts={counts} openMessageId={openMessageId} openType={openType} onTruth={onTruth} onValue={onValue}/>

@@ -6,6 +6,7 @@ import { clearFeishuDocumentHosts } from './feishuDocumentAccess';
 import { clearPendingFeishuDocumentOpen } from './feishuInvitation';
 
 export const CLOUD_LOGOUT_KEY = 'gonglun:cloud-meeting-logout';
+export const CLOUD_SPEAKER_TITLE_PREFIX = 'gonglun:cloud-speaker-title:';
 export const CLOUD_LOGOUT_REQUEST = 'request-cloud-meeting-logout';
 export const WPS_MEETING_SESSION_KEY = 'gonglun:wps-meeting:v1';
 const legacyChanged = 'legacy-wps-archive-bound';
@@ -154,7 +155,8 @@ export function clearCloudMeetingStorage(verifiedLegacyId?: string) {
     if (key === 'gonglun:wps-meeting:v1' || key.startsWith('gonglun:wps-meeting:v1:')) sessionStorage.removeItem(key);
   }
   for (const key of Object.keys(localStorage)) {
-    if (key.startsWith('gonglun:wps-identity:v1:') || key.startsWith('gonglun:git-room:')) localStorage.removeItem(key);
+    if (key.startsWith('gonglun:wps-identity:v1:') || key.startsWith('gonglun:git-room:')
+      || key.startsWith(CLOUD_SPEAKER_TITLE_PREFIX)) localStorage.removeItem(key);
   }
   localStorage.removeItem('export-viewer-username');
 }

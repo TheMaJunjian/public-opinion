@@ -11,7 +11,7 @@ import { FEISHU_ACCESS_DENIED, type FeishuMeetingSource } from '../utils/feishuM
 import { appendConfirmedFeishuDelta, readFeishuMeetingDelta, readFeishuMeetingStart, type FeishuMeetingDelta } from '../utils/feishuMeetingTransport';
 import { clearPendingGitDeltas } from '../utils/gitMeetingRetry';
 import { LocalDiscussion } from '../utils/localDiscussion';
-import { emptyMeetingIdentity } from '../utils/meetingExchange';
+import { emptyMeetingIdentity, exportMeetingDelta } from '../utils/meetingExchange';
 
 const table: FeishuMeetingSource = { kind: 'feishu', baseToken: 'baseA', tableId: 'tblA' };
 beforeEach(async () => {
@@ -31,8 +31,8 @@ async function openRoom() {
   return { speakerId, start, room: await openFolderMeetingExport(start, table) };
 }
 
-async function speak(data: client.ExportData, text: string) {
-  const draft = new LocalDiscussion(data, '输入的署名');
+async function speak(data: client.ExportData, text: string, title?: string) {
+  const draft = new LocalDiscussion(data, '输入的署名', title);
   await draft.createMessage('root', { content: text });
   let next!: client.ExportData;
   await draft.commit(async value => { next = value; });
@@ -56,12 +56,14 @@ it('stores only the remotely confirmed account and original message after a lost
   }, { wrapper });
   const cached = async () => await loadReferencedExport(getExportCacheReference(room)!) as client.ExportData;
   await waitFor(() => expect(view.result.current.sync?.report.message).toContain('已与飞书'));
-  const first = await speak(room, '原发言');
+  const first = await speak(room, '原发言', '松风居士');
   await act(async () => { await expect(view.result.current.workbench.persistMeetingExport(first, room, true)).rejects.toThrow('连接中断'); });
   expect((await cached()).messages).toHaveLength(0);
-  const retry = await speak(room, '原发言');
+  const retry = await speak(room, '原发言', '松风居士');
   await act(async () => { await view.result.current.workbench.persistMeetingExport(retry, room, true); });
   expect(append).toHaveBeenCalledTimes(1);
+  expect(remote[0].entries[0]).toMatchObject({ speaker: '已登录用户', speakerTitle: '松风居士' });
+  expect((await exportMeetingDelta(await cached())).entries[0].speakerTitle).toBe('松风居士');
   expect((await cached()).messages).toMatchObject([{ id: first.messages[0].id, authorId: speakerId, author: '已登录用户', content: '原发言' }]);
   expect(read.mock.calls.every(call => call[0].tableId === table.tableId)).toBe(true);
   view.unmount();

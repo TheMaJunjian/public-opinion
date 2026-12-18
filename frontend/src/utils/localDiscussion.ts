@@ -1,4 +1,4 @@
-import { bindRoles, replaceReference, resolveReference, reviewContextPart, reviewReasonPart, textOf, type Json, type Message as CoreMessage,
+import { bindRoles, isSpeakerTitle, replaceReference, resolveReference, reviewContextPart, reviewReasonPart, textOf, type Json, type Message as CoreMessage,
   type MembershipAction, type Part, type Reference } from '@gonglun/core';
 import type { ExportData, createMessage, createRelation } from '../api/client';
 import type { Message, Relation, User } from '../types';
@@ -38,9 +38,10 @@ export class LocalDiscussion {
   private count = 0;
   private sealed = false;
   private sequence = 0;
-  constructor(private readonly source: ExportData, speaker: string | User) {
+  constructor(private readonly source: ExportData, speaker: string | User, private readonly speakerTitle?: string) {
     const name = (typeof speaker === 'string' ? speaker : speaker.username).trim();
     if (!name) throw new Error('请先输入本地发言人');
+    if (speakerTitle !== undefined && !isSpeakerTitle(speakerTitle)) throw new Error('发言爵位无效');
     const existing = typeof speaker==='string' && source.users?.find(user => user.username === name);
     const authored = typeof speaker==='string' && !existing ? source.messages.find(message => message.author === name) : undefined;
     this.user = typeof speaker === 'object' ? speaker : existing || { id: authored?.authorId || `local:user:${crypto.randomUUID()}`, username: name, createdAt: new Date().toISOString() };
@@ -100,7 +101,9 @@ export class LocalDiscussion {
   private append(parts: Part[], type?: string, refs: Reference[] = [], sources: Reference[] = [], payload: Record<string, unknown> = {}): Message & Relation {
     const id = `local:${crypto.randomUUID()}`, createdAt = new Date().toISOString();
     const sequence = ++this.sequence;
-    const nativeParts: Part[] = [...parts, { id: 'local-origin', type: 'data', value: { format: 'gonglun-local-message', version: 1 } }];
+    const nativeParts: Part[] = [...parts, { id: 'local-origin', type: 'data', value: {
+      format: 'gonglun-local-message', version: 1, ...(this.speakerTitle && { speakerTitle: this.speakerTitle }),
+    } }];
     const content = textOf({ parts: nativeParts } as CoreMessage);
     const targetRefs = refs.map(reference => ({ kind: 'message' as const, messageId: reference.messageId, reference }));
     const kind = type === 'PROPOSAL' ? 'GOVERNANCE' : type === 'CODE_CHANGE' ? 'CODE' : type === 'OPERATIONS' ? 'OPERATIONS' : type ? 'RELATION' : 'TEXT';

@@ -10,6 +10,13 @@
   --text-muted: #6f685e;
   --border-default: #d8d1c3;
   --selection-accent: #b23a2b;
+  --speaker-crest-bamboo: #16664f;
+  --speaker-crest-cloud: #205d90;
+  --speaker-crest-osmanthus: #895309;
+  --speaker-crest-stars: #694397;
+  --speaker-crest-corona: #a43c25;
+  --speaker-crest-quill: #465769;
+  --speaker-crest-ink: #fff3cf;
   /* Reserve rose for edge selection; relation types use blue/green/red/purple/ochre. */
   --edge-selection-accent: #c21878;
   --edge-selection-bg: #fce7f2;

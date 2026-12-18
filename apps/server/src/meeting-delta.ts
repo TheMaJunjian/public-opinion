@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isSpeakerTitle } from '@gonglun/core';
 
 const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 export const meetingUuid = z.string().regex(new RegExp('^' + uuid + '$', 'i'));
@@ -13,6 +14,8 @@ const common = {
   at: z.string().refine((value) => Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value),
 };
 const historyModified = z.object({ ...common, type: z.enum(['text', 'reply']), currentText: z.string().optional() }).strict();
+// Match entryValue's canonical field order for archive retries and read-back checks.
+const speakerTitle = z.string().refine(isSpeakerTitle, '发言爵位无效').optional();
 const delta = z
   .object({
     format: z.literal('gonglun-meeting-delta'),
@@ -23,12 +26,13 @@ const delta = z
       .array(
         z.discriminatedUnion('type', [
           z
-            .object({ ...common, type: z.literal('text'), text: z.string().refine((value) => !!value.trim()) })
+            .object({ ...common, type: z.literal('text'), speakerTitle, text: z.string().refine((value) => !!value.trim()) })
             .strict(),
           z
             .object({
               ...common,
               type: z.literal('reply'),
+              speakerTitle,
               source: meetingEntryId,
               targets: z.array(meetingEntryId).nonempty(),
             })

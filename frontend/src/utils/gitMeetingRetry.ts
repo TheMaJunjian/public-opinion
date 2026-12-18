@@ -45,9 +45,10 @@ function signature(delta: GitMeetingDelta): string {
     });
   }
   const entries = delta.entries.map(entry => {
-    if (entry.type === 'text') return ['text', entry.speaker, entry.text];
-    if (entry.type === 'native') return ['native', entry.speakerId, entry.speaker, entry.relationType, nativeParts(entry.parts)];
-    return ['reply', entry.speaker, reference(entry.source), entry.targets.map(reference)];
+    const title = entry.speakerTitle ? [entry.speakerTitle] : [];
+    if (entry.type === 'text') return ['text', entry.speaker, entry.text, ...title];
+    if (entry.type === 'native') return ['native', entry.speakerId, entry.speaker, entry.relationType, nativeParts(entry.parts), ...title];
+    return ['reply', entry.speaker, reference(entry.source), entry.targets.map(reference), ...title];
   });
   return JSON.stringify([delta.meetingId, delta.baseHash, entries]);
 }

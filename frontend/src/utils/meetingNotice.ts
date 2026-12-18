@@ -1,14 +1,25 @@
-import type { MeetingEntry, ModifiedMeetingEntry, Part } from '@gonglun/core';
+import { isSpeakerTitle, type MeetingEntry, type ModifiedMeetingEntry, type Part } from '@gonglun/core';
 
 /** Metadata read from GitHub, kept in the display-only local-origin part. */
 export type GitCommentOrigin = { url: string; edited?: true; redacted?: true; localProof?: true };
 export type GitCommentObservation = { origin: GitCommentOrigin; entries: MeetingEntry[]; modified: ModifiedMeetingEntry[] };
 
-export function gitCommentOrigin(row: { parts?: Part[] }): GitCommentOrigin | undefined {
+function localOrigin(row: { parts?: Part[] }) {
   const part = row.parts?.find(p => p.id === 'local-origin');
   if (part?.type !== 'data' || !part.value || typeof part.value !== 'object' || Array.isArray(part.value)
       || part.value.format !== 'gonglun-local-message') return;
-  const origin = part.value.gitComment;
+  return part.value;
+}
+
+/** A local post has a signature even when its speaker has chosen no title. */
+export function speakerSignatureOf(row: { parts?: Part[] }) {
+  const origin = localOrigin(row);
+  if (!origin) return;
+  return { title: isSpeakerTitle(origin.speakerTitle) ? origin.speakerTitle : undefined };
+}
+
+export function gitCommentOrigin(row: { parts?: Part[] }): GitCommentOrigin | undefined {
+  const origin = localOrigin(row)?.gitComment;
   if (!origin || typeof origin !== 'object' || Array.isArray(origin) || typeof origin.url !== 'string' ||
       !/^https:\/\/github\.com\/[\w-]+\/(?!\.{1,2}\/)[\w.-]+\/issues\/[1-9]\d*#issuecomment-[1-9]\d*$/.test(origin.url)) return;
   return { url: origin.url, ...(origin.localProof === true && { localProof: true }),

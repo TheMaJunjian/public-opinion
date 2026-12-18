@@ -70,6 +70,7 @@ export async function verifiedGitPublication(request: Json, scope: MeetingScope,
   if (!object(raw) || !Array.isArray(raw.entries) || !raw.entries.length || !Array.isArray(raw.receipts) ||
       raw.receipts.length !== raw.entries.length || request.fee !== feePerEntry * raw.entries.length) return;
   const checked = await readDeviceBatch(raw, scope, carrier, actor);
+  if (checked.entries.some(entry => entry.speakerTitle !== undefined)) return;
   const ids = checked.entries.map(e => e.id);
   if (checked.modified?.length || ids.length !== raw.entries.length || new Set(ids).size !== ids.length ||
       !raw.entries.every((e, i) => object(e) && e.id === ids[i])) return;

@@ -6,6 +6,7 @@ import * as wpsSync from '../hooks/useWpsMeetingSync';
 import { LocalDiscussion } from '../utils/localDiscussion';
 import { createLocalMessageFile } from '../utils/localMessageFile';
 import { createMeetingStart, exportMeetingDelta, importMeetingDelta } from '../utils/meetingExchange';
+import { speakerSignatureOf } from '../utils/meetingNotice';
 import { prepareExportForViewing } from '../utils/exportArchive';
 import { blobBytes } from '../utils/streamJsonArchive';
 import { downloadExport } from '../utils/saveExport';
@@ -32,8 +33,8 @@ it('shows WPS sync and export without importing local-only records into a cloud 
   } finally { wps.mockRestore(); }
 });
 
-async function speak(source: ExportData, speaker: string, text: string, replyTo?: string) {
-  const draft = new LocalDiscussion(source, speaker), msg = await draft.createMessage('root', { content: text });
+async function speak(source: ExportData, speaker: string, text: string, replyTo?: string, title?: string) {
+  const draft = new LocalDiscussion(source, speaker, title), msg = await draft.createMessage('root', { content: text });
   if (replyTo) await draft.createRelation('root', { relationType: 'REPLY', sourceMessageId: msg.id,
     targetRefs: [{ kind: 'message', messageId: replyTo }] });
   let saved!: ExportData;
@@ -58,6 +59,26 @@ it('reopens the common starting file, merges concurrent speakers in either order
   expect((await importMeetingDelta(start, cumulative)).added).toBe(3);
   expect((await importMeetingDelta(ba.data, db)).added).toBe(0);
   expect((await importMeetingDelta(start, { ...cumulative, entries: [...cumulative.entries].reverse() })).added).toBe(3);
+});
+
+it('preserves each title through offline exchange without changing identities or the starting record', async () => {
+  const agenda = await speak(createLocalMessageFile(), '甲', '议程', undefined, '男爵');
+  const start = await createMeetingStart(agenda);
+  const reply = await speak(start, '甲', '补充意见', agenda.messages[0].id, '山中·客');
+  const next = await speak(reply, '甲', '不佩戴');
+  const delta = await exportMeetingDelta(next);
+  const merged = await importMeetingDelta(start, JSON.parse(JSON.stringify(delta)));
+  const restored = (await prepareExportForViewing(JSON.parse(JSON.stringify(merged.data)))).data;
+  const titles = new Map(restored.messages.map(row => [row.id, speakerSignatureOf(row)?.title]));
+  expect(titles.size).toBe(4);
+  expect(next.messages.map(row => titles.get(row.id))).toEqual(['男爵', '山中·客', '山中·客', undefined]);
+  expect(new Set(restored.messages.map(row => row.authorId))).toEqual(new Set([agenda.messages[0].authorId]));
+  expect(restored.users?.map(user => user.username)).toEqual(['甲']);
+  const changed = structuredClone(start);
+  const origin = changed.messages[0].parts!.find(part => part.id === 'local-origin')!;
+  if (origin.type !== 'data') throw new Error('expected a local origin');
+  (origin.value as { speakerTitle: string }).speakerTitle = '公爵';
+  await expect(prepareExportForViewing(changed)).rejects.toThrow('指纹');
 });
 
 it('rejects a different meeting, wrong baseline, collisions, invalid payloads and missing dependencies without partial import', async () => {

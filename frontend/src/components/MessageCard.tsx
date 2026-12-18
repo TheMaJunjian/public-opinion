@@ -10,6 +10,7 @@ import GitCommentHistory from './GitCommentHistory';
 import SettlementMessageContent from './SettlementMessageContent';
 import MessageElement from './MessageElement';
 import MessageCardSelfStake from './MessageCardSelfStake';
+import { SpeakerTitle } from './SpeakerTitle';
 import { WorkbenchInvitation } from './WorkbenchInvitations';
 import MessageTypeDetails from './MessageTypeDetails';
 import MessageMemberCount from './MessageMemberCount';
@@ -214,6 +215,7 @@ export default function MessageCard({
           <WorkbenchInvitation message={msg} selectedUnits={selectedUnits} />
           <PerspectiveNote message={msg} />
           </span>
+          <SpeakerTitle message={msg} withName />
           <span className="message-card-identity">
           {msg.readerPreview ? <span className="reader-preview-badge">待发布</span>
             : <span className="message-card-id" title={msg.id}><bdi dir="ltr">{headerLabel ?? defaultHeaderLabel}</bdi></span>}

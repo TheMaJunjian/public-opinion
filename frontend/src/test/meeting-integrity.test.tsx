@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { emptyMeetingDelta, type MeetingEntry } from '@gonglun/core';
+import { emptyMeetingDelta, entryDigest, entryValue, meetingHash, verifiedGitPublication, type MeetingEntry } from '@gonglun/core';
+import { gitMeetingPendingKey } from '../utils/gitMeetingRetry';
 import MessageBody from '../components/MessageBody';
 import MessageCard from '../components/MessageCard';
 import GraphView from '../components/GraphView';
@@ -45,6 +46,29 @@ async function fixture() {
   const wire = await signDeviceBatch({ ...base, entries: [first, second, edge] }, carrier);
   return { start, wire, base };
 }
+it('binds the title to the signed post and retry, without changing legacy digests or speaker IDs', async () => {
+  const { wire, base } = await fixture();
+  const original = wire.entries[0];
+  if (original.type !== 'text') throw new Error('expected text');
+  expect(await entryDigest(original)).toBe(await meetingHash(JSON.stringify([original.speaker, original.at, 'text', original.text])));
+  const withTitle = { ...original, speakerTitle: '小林·公爵' };
+  const batch = { ...base, entries: [withTitle] };
+  expect(await gitMeetingPendingKey('local', batch)).not.toBe(await gitMeetingPendingKey('local', { ...base, entries: [original] }));
+  const signed = await signDeviceBatch(batch, carrier);
+  expect(signed.entries[0].speakerId).toBe(original.speakerId);
+  expect((await readDeviceBatch(signed, base, carrier)).entries[0].speakerTitle).toBe('小林·公爵');
+  signed.entries[0].speakerTitle = '子爵';
+  const tampered = await readDeviceBatch(signed, base, carrier);
+  expect(tampered.entries).toHaveLength(0);
+  expect(tampered.modified?.[0]).not.toHaveProperty('speakerTitle');
+  for (const speakerTitle of ['', '123456789', '甲\n乙', '\u202e伪装', '<img>', {}, null]) {
+    expect(entryValue({ ...original, speakerTitle })).toBeUndefined();
+  }
+  const metered = await signDeviceBatch(batch, carrier, 88);
+  expect((await readDeviceBatch(metered, base, carrier, 88)).entries).toHaveLength(1);
+  expect(await verifiedGitPublication({delta: metered, fee: 1}, base, carrier, 88)).toBeUndefined();
+});
+
 it('shows a change at its authenticated ID, keeps its text out of the graph until expanded and out of outgoing speech', async () => {
   const { start, wire } = await fixture();
   const first = wire.entries[0];

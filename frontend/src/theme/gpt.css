@@ -10,6 +10,13 @@
   --text-muted: #94a3b8;
   --border-default: #444;
   --selection-accent: #fbbf24;
+  --speaker-crest-bamboo: #1e765e;
+  --speaker-crest-cloud: #286ba3;
+  --speaker-crest-osmanthus: #945f14;
+  --speaker-crest-stars: #7850a8;
+  --speaker-crest-corona: #b4472e;
+  --speaker-crest-quill: #52667a;
+  --speaker-crest-ink: #fff7dc;
   --edge-selection-accent: var(--selection-accent);
   --edge-selection-bg: var(--selection-bg);
   --edge-fragment-accent: var(--fragment-accent);

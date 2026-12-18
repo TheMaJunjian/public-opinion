@@ -10,6 +10,7 @@ import { activateMessageFromKeyboard } from '../../utils/messageKeyboard';
 import MessageTextPart from '../MessageTextPart';
 import MessageElement from '../MessageElement';
 import MessageCardSelfStake from '../MessageCardSelfStake';
+import { SpeakerTitle } from '../SpeakerTitle';
 import MessageMemberCount from '../MessageMemberCount';
 import { MessageDisplayMarker } from '../MessageDisplayHints';
 import MessageSettlementActions from '../MessageSettlementActions';
@@ -71,6 +72,7 @@ export default function ClassificationCard({
                     <MessageElement data-skin-type-label="true" label="分类" style={{fontSize:10,fontWeight:800,padding:"2px 6px",borderRadius:4,background:isWhole?"var(--surface-fbbf24)":"var(--surface-rgba-167-139-250-0-18)",color:isWhole?"var(--ink-111827)":"var(--ink-a78bfa)",lineHeight:"16px",border:isWhole?"1px solid var(--line-fbbf24)":"1px solid var(--line-rgba-167-139-250-0-35)"}}>分类</MessageElement>
                     <HomeFilterBadge label={homeLabel} reason={homeReason}/>
                     <MessageCardSelfStake message={msg} />
+                    <SpeakerTitle message={msg} withName />
                     {correctionRecords}
                   </span>
                   <div className="message-card-meta" style={{display:"flex",flexDirection:"column",alignItems:"flex-end",gap:2,flexShrink:0,marginLeft:'auto'}}>

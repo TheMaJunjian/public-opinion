@@ -43,8 +43,8 @@ async function openRoom(url = 'https://www.kdocs.cn/l/testRoom') {
   return start;
 }
 
-async function speak(source: ExportData, author: string, text: string, replyTo?: string, persist?: (next: ExportData) => Promise<void>) {
-  const draft = new LocalDiscussion(source, author);
+async function speak(source: ExportData, author: string, text: string, replyTo?: string, persist?: (next: ExportData) => Promise<void>, title?: string) {
+  const draft = new LocalDiscussion(source, author, title);
   const message = await draft.createMessage('root', { content: text });
   if (replyTo) {
     await draft.createRelation('root', { relationType: 'REPLY', sourceMessageId: message.id,
@@ -106,7 +106,7 @@ it('merges remote WPS records once and sends a local reply without republishing 
   const reply = await act(async () => speak(before, '乙', '看过了，这是我的回复', parentId, async next => {
     await confirmWpsMeetingEdit(next, before);
     await participant.result.current.save(next);
-  }));
+  }, '侯爵'));
   await waitFor(() => expect(table.writes.length).toBeGreaterThan(0));
   const exported = await exportMeetingDelta(reply.data);
   const newEntries = exported.entries.filter(entry => entry.id !== parentId);
@@ -122,6 +122,9 @@ it('merges remote WPS records once and sends a local reply without republishing 
       targetRefs: [expect.objectContaining({ messageId: parentId })] }),
   ]));
   expect(other.result.current.data.messages.find(m => m.id === replyId)).toMatchObject({ author: '乙', content: '看过了，这是我的回复' });
+  const synced = await exportMeetingDelta(other.result.current.data);
+  expect(synced.entries.filter(e => e.speaker === '乙').map(e => e.speakerTitle)).toEqual(['侯爵', '侯爵']);
+  expect(synced.entries.find(e => e.id === parentId)?.speakerTitle).toBeUndefined();
   const writes = table.writes.length;
   const reads = table.countRows.mock.calls.length;
   act(() => { window.dispatchEvent(new Event('focus')); });

@@ -3,6 +3,7 @@ import type {DemoMessage} from '../utils/modelBridge';
 import {bodyAuthorInvestment,messageAuthorInvestment,type AuthorContribution,type AuthorInvestment,type MessageAuthorship} from '../utils/messageAuthorship';
 import {cardAuthor} from '../utils/cardWidth';
 import { WorkbenchContact } from './WorkbenchInvitations';
+import { SpeakerTitle } from './SpeakerTitle';
 import {useMessageAuthorship} from './MessageDisplayHints';
 import PopupOverlay from './PopupOverlay';
 import {DIALOG_BACKDROP,dialogStyles} from './dialogStyles';
@@ -26,6 +27,7 @@ function Contribution({source}:{source:AuthorContribution}){
     <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
       <span style={{color:'var(--ink-93c5fd)'}}>{source.kind==='original'?'原文':'修正文字'}</span>
       <WorkbenchContact message={source.message} />
+      <SpeakerTitle message={source.message} />
       <span style={{fontFamily:'monospace',color:'var(--ink-94a3b8)',overflowWrap:'anywhere'}}>{source.message.id}</span>
       <span data-author-investment-details style={{display:'inline-flex',alignItems:'baseline',gap:8,whiteSpace:'nowrap'}}>
         <MessageSelfStake message={{...source.message,authorInvestment:source.investment}}/>
@@ -75,6 +77,7 @@ export default function MessageAuthors({message,prefix='',showSelfStake=false,st
         background:showCount?'var(--surface-rgba-148-163-184-0-12)':'transparent',color:'inherit',font:'inherit',cursor:'pointer',whiteSpace:'nowrap',maxWidth:'100%'}}>
       {prefix}<span style={{display:'inline-grid',minWidth:0}}>{authors.map((author,position)=><span key={author.key} aria-hidden="true"
         style={{gridArea:'1 / 1',visibility:position===index?'visible':'hidden',overflow:'hidden',textOverflow:'ellipsis'}}>{cardAuthor(author.name,message.id)}</span>)}</span>
+      {current.contributions[0] && <SpeakerTitle message={current.contributions[0].message} />}
       {showCount&&<span aria-hidden="true" style={{fontSize:9,color:'var(--ink-94a3b8)'}}>✎ {authors.length}人</span>}
     </button>
     {showSelfStake&&<SelfStake messageId={message.id} investment={bodyAuthorInvestment(current)}

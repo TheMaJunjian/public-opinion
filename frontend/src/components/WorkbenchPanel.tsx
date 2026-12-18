@@ -102,6 +102,7 @@ interface WorkbenchPanelProps {
   hideViewerUser?: boolean;
   viewerUsers?: User[];
   viewerUsername?: string;
+  speakerTitlePicker?: ReactNode;
   localMeetingTitle?: string;
   gitFee?: { fee: number; available?: number };
   onViewerUsernameChange?: (username: string) => void;
@@ -462,6 +463,7 @@ export default function WorkbenchPanel(props: WorkbenchPanelProps) {
             </datalist>
           </label>}
         </div>
+        {p.speakerTitlePicker}
         <button className="workbench-action" onClick={p.onExitViewer} style={{ width: "100%", boxSizing: "border-box", padding: "5px 12px", borderRadius: 4, border: "1px solid var(--line-f59e0b)", background: "var(--surface-2a1a00)", color: "var(--ink-f59e0b)", fontSize: 12, cursor: "pointer" }}>退出阅览</button>
         {p.localEditing && <p style={{ margin: 0, fontSize: 12 }}>{p.localMeetingTitle
           ? p.viewerAccountBound === 'github' ? (p.viewerUsername ? '消息以当前 GitHub 账号署名，保存到此 Issue。' : '公开讨论可匿名阅读。在“会议交换”中连接 GitHub 账号后即可发言。')

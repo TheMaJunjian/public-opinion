@@ -43,6 +43,8 @@ import ZhihuDirectorySync from '../components/ZhihuDirectorySync';
 import { isNativeZhihuView } from '../utils/nativeZhihuView';
 import { nativeZhihuDocument, nativeZhihuEditingView } from '../utils/nativeZhihuEditor';
 import { LocalDiscussion } from '../utils/localDiscussion';
+import { SpeakerSignatureMode, useSpeakerTitle } from '../hooks/useSpeakerTitle';
+import { SpeakerTitlePicker } from '../components/SpeakerTitle';
 import { sendPagedZhihuRelation } from '../utils/pagedZhihuEditor';
 import { getExportCacheReference, saveExportNavigation } from '../utils/exportViewerCache';
 import { configuredWpsMeetingUrl } from '../utils/cloudMeetingAccount';
@@ -849,13 +851,17 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   }, []);
   const [sendInFlight, setSendInFlight] = useState(false);
   const multiSelect = useBulkMessageSelection(sourceUnits, setDraftUnits, activeReviewContext);
-  const meetingReference = localMessageData?.meeting ? getExportCacheReference(localMessageData) : null;
+  const localReference = localMessageData ? getExportCacheReference(localMessageData) : null;
+  const meetingReference = localMessageData?.meeting ? localReference : null;
   const sendDestination = !localMessageData ? 'server'
     : meetingReference?.archiveId.startsWith('git-issue:') ? 'github'
     : meetingReference?.archiveId.startsWith('mail-meeting:') ? 'mail'
     : feishuSourceFromArchiveId(meetingReference?.archiveId) ? 'feishu'
     : configuredWpsMeetingUrl(localMessageData.meeting, meetingReference) ? 'wps' : 'local';
   const activeGitComposer = gitComposer?.archiveId === meetingReference?.archiveId ? gitComposer : undefined;
+  const speakerName = (sendDestination === 'feishu' ? user : viewerUser)?.username;
+  const allowSpeakerTitle = !!localMessageData && (sendDestination !== 'github' || activeGitComposer?.unmetered === true);
+  const speakerTitle = useSpeakerTitle(allowSpeakerTitle, localReference?.viewCacheId, speakerName, sendDestination !== 'local');
   const replyOnlyMeeting = !!localMessageData?.meeting && sendDestination !== 'github';
   const sendingProgress = useWorkbenchSendingProgress(sendInFlight, sendDestination);
   const sendInFlightRef = useRef(false);
@@ -1507,7 +1513,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
       }
       throw e;
     }
-  }, [logout, navigate, isViewerRoute, preloadedData,activeReviewContext,compositionParentId,localMessageData,viewerUser?.username,voteModels]);
+  }, [logout, navigate, isViewerRoute, preloadedData,activeReviewContext,compositionParentId,localMessageData,speakerName,speakerTitle.title,viewerUser?.id,voteModels]);
 
   // Vote results include truth stances and value annotations.
   useEffect(() => {
@@ -3364,8 +3370,8 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
 
   async function runLocalBatch(work: () => Promise<void>, onCommitted: (count: number) => void) {
     if (!localMessageData || localDraftRef.current) throw new Error('本地文件正在保存，请稍候');
-    const speaker = sendDestination === 'github' ? viewerUser : (sendDestination === 'feishu' ? user : viewerUser)?.username;
-    const draft = new LocalDiscussion(localMessageData, speaker ?? '');
+    const speaker = sendDestination === 'github' ? viewerUser : speakerName;
+    const draft = new LocalDiscussion(localMessageData, speaker ?? '', speakerTitle.title || undefined);
     localDraftRef.current = draft;
     try {
       if (sendDestination === 'github') await captureTransient(work);
@@ -3881,6 +3887,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     onSettled:handleReviewSettled,activeId:settlementOpenType==='REVIEW'?settlementOpenMsgId??undefined:undefined,activeTarget:settlementReviewTarget}}>
     <DeferredWorkbench label="显示提示" blocksDrawing>
     <CardWidthContext.Provider value={cardWidthContext}>
+    <SpeakerSignatureMode.Provider value={!allowSpeakerTitle ? 'off' : speakerTitle.hidden ? 'name' : 'full'}>
     <WorkbenchInvitations rows={messageWindow.messages} owner={!isViewerRoute && !isPreloaded && !sendPreview.active ? user?.id : undefined}>
     <ReadingTextLinksContext.Provider value={readingTextLinks}>
     <DiscussionRepliesContext.Provider value={discussionPage ? { state: discussionPage, onMore: handleLoadMoreDiscussion } : null}>
@@ -4189,7 +4196,8 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                 onSent={handleCanvasBlankClick}
                 onSave={saveLocalEditingView} /></DeferredWorkbench> : undefined}
               viewerUsers={viewerUsers}
-              viewerUsername={sendDestination === 'feishu' ? user?.username : viewerUser?.username}
+              viewerUsername={speakerName}
+              speakerTitlePicker={allowSpeakerTitle && <SpeakerTitlePicker key={speakerName} speaker={speakerName} {...speakerTitle}/>}
               viewerAccountBound={sendDestination === 'github' ? 'github' : sendDestination === 'mail' ? 'mail' : sendDestination === 'feishu'}
               mailInvitation={mailIdentity?.owner && <React.Suspense fallback={null}>
                 <MailComposerInvite identity={mailIdentity} enabled={canSubmitDraft && !!newMessageContent.trim()
@@ -4408,6 +4416,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     </DiscussionRepliesContext.Provider>
     </ReadingTextLinksContext.Provider>
     </WorkbenchInvitations>
+    </SpeakerSignatureMode.Provider>
     </CardWidthContext.Provider>
     </DeferredWorkbench>
     </ModerationContext.Provider></ReviewDetailContext.Provider></LocalReviewRecordsContext.Provider>

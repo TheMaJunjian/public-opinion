@@ -33,8 +33,8 @@ afterEach(() => {
   cleanup(); clearGitMeetingTokens();
   vi.restoreAllMocks(); vi.unstubAllGlobals();
 });
-async function speak(room: ExportData, content: string, replyTo?: string): Promise<ExportData> {
-  const draft = new LocalDiscussion(room, { username: 'participant', id: await githubSpeakerId(37), createdAt: '' });
+async function speak(room: ExportData, content: string, replyTo?: string, title?: string): Promise<ExportData> {
+  const draft = new LocalDiscussion(room, { username: 'participant', id: await githubSpeakerId(37), createdAt: '' }, title);
   const message = await draft.createMessage('root', { content });
   if (replyTo) await draft.createRelation('root', { relationType: 'REPLY', sourceMessageId: message.id,
     targetRefs: [{ kind: 'message', messageId: replyTo }] });
@@ -54,7 +54,7 @@ function renderGitWorkbench(room: ExportData) {
 }
 
 function issueStream(room: ExportData, pageSize = 100) {
-  vi.spyOn(GitRepositoryPoints.prototype, 'policy').mockResolvedValue(null);
+  const policy = vi.spyOn(GitRepositoryPoints.prototype, 'policy').mockResolvedValue(null);
   vi.spyOn(GitMeetingComments.prototype, 'open').mockResolvedValue({ ...room.meeting!, title: '讨论', createdAt: room.exportedAt, path: '' });
   const records: GitMeetingDelta['entries'][] = [];
   const read = vi.spyOn(GitMeetingComments.prototype, 'readSince').mockImplementation(async (meeting, stored) => {
@@ -68,7 +68,7 @@ function issueStream(room: ExportData, pageSize = 100) {
   const append = vi.spyOn(GitMeetingComments.prototype, 'append').mockImplementation(async delta => {
     records.push(delta.entries);
   });
-  return { records, read, append };
+  return { records, read, append, policy };
 }
 
 it.each(['confirmed', 'lost'])('creates one Issue from the open discussion and enters it with a %s acknowledgement', async acknowledgement => {
@@ -159,6 +159,31 @@ it('opens isolated Issues and persists only confirmed comments, including both r
   expect((await cached(other)).messages).toHaveLength(0);
   expect(gitMeetingBinding(room)?.key).not.toEqual(gitMeetingBinding(other)?.key);
   expect(gitMeetingBinding(room)?.key).not.toContain('test-credential');
+});
+
+it('stops a titled draft without posting or charging if the repository activates points before send', async () => {
+  const room = await openFolderMeetingExport(await createMeetingStart(createLocalMessageFile()), source);
+  const user = { id: 37, login: 'participant', speakerId: await githubSpeakerId(37) };
+  setGitMeetingToken(source.repository, 'fixture', user);
+  const remote = issueStream(room);
+  const { result } = renderGitWorkbench(room);
+  await waitFor(() => expect(result.current.git?.unmetered).toBe(true));
+  const draft = await speak(room, '还在编辑的发言', undefined, '子爵');
+  const github = gitPointFixture(source.repository, 12, user);
+  remote.policy.mockRestore();
+  const charge = vi.spyOn(GitRepositoryPoints.prototype, 'publish');
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const reply = github.route(url, init);
+    if (reply) return reply;
+    throw new Error('Unexpected GitHub request ' + url);
+  }));
+  await act(async () => {
+    await expect(result.current.view.persistMeetingExport(draft, room, true)).rejects.toThrow('不能使用自选爵位');
+  });
+  expect(result.current.git?.unmetered).toBe(false);
+  expect(remote.append).not.toHaveBeenCalled();
+  expect(charge).not.toHaveBeenCalled();
+  expect(await loadReferencedExport(getExportCacheReference(room)!)).toHaveProperty('messages', []);
 });
 
 it('rechecks saved comments on reopen, resumes incremental reads and clears the cursor on logout', async () => {

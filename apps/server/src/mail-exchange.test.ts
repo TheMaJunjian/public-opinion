@@ -128,7 +128,7 @@ it('exchanges invitations, history and replies between independent installations
   const history = (await guest.agent.get(base + '/records').expect(200)).body;
   expect(history.deltas).toHaveLength(6);
   expect(history.delivery.syncPending).toBe(false);
-  const reply = speech(who, '跨设备回复'),
+  const reply = { ...speech(who, '跨设备回复'), speakerTitle: '观星人' },
     relation = {
       id: 'local:' + randomUUID(),
       type: 'reply' as const,
@@ -136,6 +136,7 @@ it('exchanges invitations, history and replies between independent installations
       targets: [history.deltas[0].entries[0].id],
       speaker: who.speaker,
       speakerId: who.speakerId,
+      speakerTitle: reply.speakerTitle,
       at: reply.at,
     };
   const message = delta([reply, relation]);

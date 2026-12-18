@@ -60,6 +60,7 @@ import { describeUnit } from '../utils/selectionLabel';
 import { PART_SELECTION_EVENT, isWholeMessageSelection } from '../utils/messageElementSelection';
 import MessageElement from './MessageElement';
 import MessageCardSelfStake from './MessageCardSelfStake';
+import { SpeakerTitle } from './SpeakerTitle';
 import { WorkbenchInvitation } from './WorkbenchInvitations';
 import MessageTypeDetails from './MessageTypeDetails';
 import MessageMemberCount from './MessageMemberCount';
@@ -1506,6 +1507,7 @@ function GraphViewCanvas(props: GraphViewProps) {
                   <GitCommentHistory message={msg} />
                   <HomeFilterBadge label={homeRoleLabel(msg.id)} reason={props.homeReasonByMessageId?.get(msg.id)}/>
                   <MessageCardSelfStake message={msg} />
+                  <SpeakerTitle message={msg} withName />
                   <WorkbenchInvitation message={msg} selectedUnits={draftUnits} />
                   <PerspectiveNote message={msg} />
                 </div>

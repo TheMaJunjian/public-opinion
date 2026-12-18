@@ -210,7 +210,8 @@ test('overlapping archives from two rooms preserve both on the shared default br
 test('archives native relations only for the GitHub account that signed the comment', async t => {
   const { discussion, run, archive } = await fixture(t);
   const { metadata, comments } = discussion(9);
-  const speech = post('讨论'), stance = { id: 'local:' + randomUUID(), ...speaker, type: 'native', relationType: 'AGREE', parts: [
+  const speech = { ...post('讨论'), speakerTitle: '子爵' };
+  const stance = { id: 'local:' + randomUUID(), ...speaker, type: 'native', speakerTitle: '云中客', relationType: 'AGREE', parts: [
     { id: 'relation', type: 'relation', relation: 'agree', roles: { target: [{ id: 'target-0', reference: { messageId: speech.id } }] } },
     { id: 'data', type: 'data', value: { uiType: 'AGREE' } },
   ] };
@@ -225,6 +226,7 @@ test('archives native relations only for the GitHub account that signed the comm
   assert.equal(archive(9).length, 1);
   comments.push({ ...original, author: { ...author, login: 'renamed-account' } });
   await run(9);
+  assert.deepEqual(archive(9).slice(1).map(entry => entry.speakerTitle), ['子爵', '云中客']);
   assert.deepEqual(archive(9).slice(1), [speech, stance].map(e => ({ ...issued.get(e.id), speaker: 'renamed-account' })));
 });
 

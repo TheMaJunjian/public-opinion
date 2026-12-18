@@ -177,12 +177,14 @@ const MessagePagination = lazy(() => import('../components/MessagePagination'));
 const CatalogStatus = lazy(() => import('../components/CatalogStatus'));
 const RegistrationGuideHint = lazy(() => import('../components/RegistrationGuideHint'));
 
-
-
-
-
-
-
+type MessageNavigationOptions = {
+  select?: boolean;
+  preserveScope?: boolean;
+  recordHistory?: boolean;
+  enterCategory?: boolean;
+  fromLink?: boolean;
+  onComplete?: ScrollMessageOptions['onComplete'];
+};
 
 export default function MessageWorkbenchPage() {
   const location = useLocation();
@@ -328,7 +330,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   const hiddenInGraphView = useMemo(() => deriveHiddenInGraphView({ messages, edges }), [edges, messages]);
 
   // Auto-enter classify scope if msg belongs to one
-  const [autoClassifyMsgId, setAutoClassifyMsgId] = useState<string | null>(null);
+  const [autoClassify, setAutoClassify] = useState<{ messageId: string; fromLink: boolean } | null>(null);
 
   // Phase 3: auto-open settlement from URL params (triggered by points-navigate)
   const pendingScrollMsgRef = useRef<string | null>(null);
@@ -664,7 +666,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   // View-switch decisions (graph→list for hidden messages) are made in the auto-classify
   // effect above; this effect only handles the actual scrolling.
   useEffect(() => {
-    if (!loading && !autoClassifyMsgId && pendingScrollMsgRef.current && messages.some(m => m.id === pendingScrollMsgRef.current)) {
+    if (!loading && !autoClassify && pendingScrollMsgRef.current && messages.some(m => m.id === pendingScrollMsgRef.current)) {
       // A pending navigation may target a JOIN record itself. Do not resolve
       // it to the joined target; the JOIN card is the requested destination.
       const dependencyIds = pendingScrollDependencyIdsRef.current;
@@ -674,7 +676,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
       scrollMsgToCenter(pendingScrollMsgRef.current, { dependencyIds, onComplete });
       pendingScrollMsgRef.current = null;
     }
-  }, [loading, autoClassifyMsgId, messages, classifyKey, traceKey, scrollKey, viewMode]);
+  }, [loading, autoClassify, messages, classifyKey, traceKey, scrollKey, viewMode]);
 
   useEffect(() => {
     const pendingNavigation = pendingCorrectionNavigationRef.current;
@@ -1224,25 +1226,28 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     return new Set(expandedFrameScope(entry.relMsgId,candidates,containerEffect.traceEdges));
   },[classifyKey,currentClassifyRelMsgId,containerEffect]);
   useLayoutEffect(() => {
-    if (loading || !autoClassifyMsgId) return;
-    const target=messages.find(message=>message.id===autoClassifyMsgId);
+    if (loading || !autoClassify) return;
+    const { messageId, fromLink } = autoClassify;
+    const target=messages.find(message=>message.id===messageId);
     if(isSettlementRecord(target)||target?.kind==='join'){
       // Initial URL navigation must use the same record entry as an in-app link.
-      setAutoClassifyMsgId(null);
-      handleNavigateToMessage(autoClassifyMsgId,{recordHistory:false});
+      setAutoClassify(null);
+      handleNavigateToMessage(messageId,{recordHistory:false});
       return;
     }
     // Locate in the same effective, innermost scope that renders the message.
     // Historical target declarations may still mention members moved elsewhere.
-    const containerId = findContainingClassification(autoClassifyMsgId);
+    const containerId = findContainingClassification(messageId);
     if (containerId !== classifyRelMsgId) {
       if (classifyRelMsgId) exitClassification({ restoreSnapshot: false });
-      if (containerId) enterClassification(containerId, false);
+      // A link to a member skips the parent canvas just like a direct category
+      // link. On exit, locate each skipped category instead of restoring scroll 0.
+      if (containerId) enterClassification(containerId, false, fromLink ? linkedParentOf : undefined);
       else setClassifyRelMsgId(null);
     }
-    if (hiddenInGraphView.has(autoClassifyMsgId)) setViewMode('list');
-    setAutoClassifyMsgId(null);
-  }, [loading, autoClassifyMsgId, containerEffect, hiddenInGraphView]);
+    if (hiddenInGraphView.has(messageId)) setViewMode('list');
+    setAutoClassify(null);
+  }, [loading, autoClassify, containerEffect, hiddenInGraphView]);
 
   const stakeDefaultLoaded = useRef(false);
   const relationStakeMap = useRef<Record<string, number>>({});
@@ -1911,7 +1916,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
 
   function restoreBrowsingSnapshot(snapshot: TraceSnapshot): void {
     relatedViewAbortRef.current?.abort();
-    setAutoClassifyMsgId(null);
+    setAutoClassify(null);
     pendingScrollMsgRef.current = null;
     pendingScrollMsgIdRef.current = null;
     pendingScrollDependencyIdsRef.current = [];
@@ -2453,6 +2458,11 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     if (viewerStructure) return viewerStructure.containingClassification(messageId);
     return runFindContainingClassification({ relationById, relations, rejectedContainerIds, rejectedJoinRelationIds,
       containerOwnership: containerEffect.ownership, edges, msgMap }, messageId);
+  }
+
+  function linkedParentOf(id: string): string | null {
+    const parent = findContainingClassification(id);
+    return parent === scopeMessageId ? null : parent;
   }
 
   function exitClassification(_options?: { restoreSnapshot?: boolean; clearSelectionOnRootExit?: boolean; preserveViewMode?: ViewMode }): void {
@@ -3135,7 +3145,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   }
 
   /** Navigate to a message: switch canvas if needed, scroll, select (clear + add to candidates) */
-  const handleNavigateToMessage = useCallback((messageId: string, options?: { select?: boolean; preserveScope?: boolean; recordHistory?: boolean; enterCategory?: boolean; onComplete?: ScrollMessageOptions['onComplete'] }) => {
+  const handleNavigateToMessage = useCallback((messageId: string, options?: MessageNavigationOptions) => {
     const recordLocation = () => {
       if (!options?.preserveScope && options?.recordHistory !== false) {
         // A jump locates the card; refreshing a container ID must not enter it.
@@ -3150,7 +3160,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
         pendingScrollMsgRef.current=null;
         pendingScrollDependencyIdsRef.current=[];
         pendingScrollCompletionRef.current=undefined;
-        setAutoClassifyMsgId(null);
+        setAutoClassify(null);
         options?.onComplete?.(false);
         showAlert('这条结算记录没有保存目标消息，请从原消息的结算入口查看');return;
       }
@@ -3163,16 +3173,13 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
       pendingScrollMsgRef.current = null;
       pendingScrollDependencyIdsRef.current = [];
       pendingScrollCompletionRef.current = undefined;
-      setAutoClassifyMsgId(null);
+      setAutoClassify(null);
       exitAllTemporaryCategories();
       setTraceEntries([]); setTraceExpandedFrameIds(new Set());
       setContainerPreviewId(null); setComparisonMode(false); setComparisonReviewed(false);
       setCorrectionFilterTargetId(null); setHomeFilterMode(null); clearCleanView();
       setRecordCategory(null); setPreviewClassifyId(null);
-      enterClassification(messageId, options.recordHistory !== false, id => {
-        const parent = findContainingClassification(id);
-        return parent === scopeMessageId ? null : parent;
-      });
+      enterClassification(messageId, options.recordHistory !== false, linkedParentOf);
       setDraftUnits([]); setActiveTextSelectId(null); setLastClickedMessageId(messageId);
       options.onComplete?.(true);
       return;
@@ -3186,7 +3193,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
       pendingScrollDependencyIdsRef.current = [];
       pendingScrollCompletionRef.current = undefined;
       pendingViewportRestoreRef.current = null;
-      setAutoClassifyMsgId(null);
+      setAutoClassify(null);
       navigationTaskRef.current?.cancel();
       if (viewNavigationTimerRef.current !== null) clearTimeout(viewNavigationTimerRef.current);
       viewNavigationTimerRef.current = null;
@@ -3316,7 +3323,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
       setClassifyRelMsgId(null);
       setClassifyKey(k => k + 1);
       setPreviewClassifyId(null);
-      setAutoClassifyMsgId(messageId);
+      setAutoClassify({ messageId, fromLink: !!options?.fromLink });
     } else if (hiddenInGraphView.has(messageId)) {
       // Sending locates the result within the current scope and keeps its history.
       setViewMode('list');
@@ -3335,8 +3342,9 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   }, [cleanMode, joinFilterTargetId, joinFilterDirection, recordCategory, correctionFilterTargetId, msgFilter, clearCleanView, showAlert, hiddenInGraphView, isPreloaded, onDemand, viewerStructure, containerEffect, scopeMessageId, ensureMessages, openSettlement, beginLoading]);
   navigateToMessageRef.current=handleNavigateToMessage;
 
-  const pendingRemoteNavigationRef = useRef<{ messageId: string; options?: { select?: boolean; preserveScope?: boolean; recordHistory?: boolean; enterCategory?: boolean; onComplete?: ScrollMessageOptions['onComplete'] } } | null>(null);
-  useMessageLinkNavigation(!loading && !loadError, handleNavigateToMessage, browsingHistory.handlesCurrentLocation);
+  const pendingRemoteNavigationRef = useRef<{ messageId: string; options?: MessageNavigationOptions } | null>(null);
+  useMessageLinkNavigation(!loading && !loadError,
+    (id, options) => handleNavigateToMessage(id, { ...options, fromLink: true }), browsingHistory.handlesCurrentLocation);
   useNotificationNavigation({ready:!loading&&!isPreloaded&&!loadError,navigate:handleNavigateToMessage,openSettlement,openReview:openReviewSummary,onError:showAlert,
     onLocated:(source,target)=>setNotificationFocusIds(target?[source,target]:[source])});
   useEffect(() => {
@@ -3438,7 +3446,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     const changed=readingMessageIds.length!==1||readingFocusId!==messageId||correctionFilterTargetId!==targetId;
     if(changed)recordReadingNavigation();
     if(changed&&options?.recordHistory!==false)recordBrowsingNavigation();
-    cancelViewNavigation();cancelScrollRafs();pendingViewportRestoreRef.current=null;setAutoClassifyMsgId(null);
+    cancelViewNavigation();cancelScrollRafs();pendingViewportRestoreRef.current=null;setAutoClassify(null);
     if(correctionFilterTargetId!==targetId)enterTemporaryCategory(true,messageId);
     if((traceEntries.length||options?.readingContext)&&!(traceEntries.at(-1)?.ids.length===1&&traceEntries.at(-1)?.ids[0]===messageId))alignReadingTrace([messageId],options?.readingContext??[]);
     setJoinFilterTargetId(null);setContainerPreviewId(null);setComparisonMode(false);setComparisonReviewed(false);
@@ -3711,7 +3719,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
       const origin=temporaryCategoryStackRef.current.at(-1)?.snapshot;
       if(origin)setViewMode(origin.viewMode);
     }
-    cancelViewNavigation();cancelScrollRafs();pendingViewportRestoreRef.current=null;setAutoClassifyMsgId(null);setReadingAnchorId(null);
+    cancelViewNavigation();cancelScrollRafs();pendingViewportRestoreRef.current=null;setAutoClassify(null);setReadingAnchorId(null);
     if(!sameTraceGroup||hasTraceOverlay()){
       alignReadingTrace(groupIds,tasks);
       suspendTraceOverlay();

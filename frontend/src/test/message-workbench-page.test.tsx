@@ -681,7 +681,8 @@ describe('rejected child container boundaries and single-side comparison',()=>{
     }
   });
 
-  it.each(['graph', 'list'])('returns from the related discussion to the owning category card in its parent in %s view', async mode => {
+  it.each(['graph', 'list'].flatMap(mode => ['homepage link', 'related discussion'].map(entry => ({ mode, entry }))))(
+    'returns from a $entry to the owning category card in its parent in $mode view', async ({ mode, entry }) => {
     const focus = makeMessage('intro-message', '首页介绍中的消息');
     const outer = { id: 'intro-outer', title: '外层分类' };
     const inner = { id: 'intro-inner', title: '所属分类' };
@@ -704,7 +705,9 @@ describe('rejected child container boundaries and single-side comparison',()=>{
       return { ...snapshot, discussion: { ...snapshot.discussion, recommendedPath: [outer, inner] } };
     });
     const previousUrl = window.location.href;
-    window.history.replaceState(null, '', `/messages?msg=${focus.id}&locate=1&view=${mode}`);
+    const fromHome = entry === 'homepage link';
+    const Router = fromHome ? HashRouter : BrowserRouter;
+    window.history.replaceState(null, '', `${fromHome ? '/#' : ''}/messages?msg=${focus.id}&locate=1&view=${mode}`);
     viewerRoute.nativeRouter = true;
     graphRendering.actual = true;
     const geometry = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
@@ -712,7 +715,7 @@ describe('rejected child container boundaries and single-side comparison',()=>{
       if (panel && this.closest(`[data-msgid="${inner.id}"]`)) return new DOMRect(20, 1500 - panel.scrollTop, 300, 80);
       return new DOMRect(0, 120, 600, 400);
     });
-    const view = render(<BrowserRouter><Routes><Route path="/messages" element={<MessageWorkbenchPage />} /></Routes></BrowserRouter>);
+    const view = render(<Router><Routes><Route path="/messages" element={<MessageWorkbenchPage />} /></Routes></Router>);
     const clickDetailsAction = (name: string) => {
       fireEvent.click(screen.getByRole('button', { name: '讨论详情' }));
       const dialog = screen.getByRole('dialog', { name: '讨论详情' });
@@ -723,13 +726,19 @@ describe('rejected child container boundaries and single-side comparison',()=>{
     try {
       await screen.findByRole('button', { name: '退出分类' });
       await waitForWorkbenchIdle();
-      clickDetailsAction('展开相关内容');
-      await screen.findByRole('button', { name: '退出查看' });
-      await waitForWorkbenchIdle();
-      clickDetailsAction(inner.title);
+      if (!fromHome) {
+        clickDetailsAction('展开相关内容');
+        await screen.findByRole('button', { name: '退出查看' });
+        await waitForWorkbenchIdle();
+        clickDetailsAction(inner.title);
+      }
       const exit = await screen.findByRole('button', { name: '退出分类' });
       expect(exit.parentElement).toHaveTextContent(inner.title);
       await waitForWorkbenchIdle();
+      if (mode === 'list') {
+        fireEvent.click(screen.getByRole('button', { name: '切换为消息表' }));
+        await waitForWorkbenchIdle();
+      }
       const panel = document.querySelector<HTMLElement>('[data-workbench-left-panel]')!;
       Object.defineProperties(panel, { clientHeight: { configurable: true, value: 400 }, scrollHeight: { configurable: true, value: 4000 } });
       fireEvent.click(exit);
@@ -740,13 +749,16 @@ describe('rejected child container boundaries and single-side comparison',()=>{
       await act(async () => { releaseParent(); });
       await waitFor(() => expect(screen.getByRole('button', { name: '退出分类' }).parentElement).toHaveTextContent(outer.title));
       await waitFor(() => expect(document.querySelector(`[data-message-jump-target="${inner.id}"]`)).not.toBeNull());
+      expect(screen.getByRole('button', { name: mode === 'list' ? '切换为消息图' : '切换为消息表' })).toBeVisible();
       const card = panel.querySelector<HTMLElement>(`[data-msgid="${inner.id}"]`)!;
       expect(card.getBoundingClientRect().bottom).toBeLessThanOrEqual(panel.getBoundingClientRect().bottom);
       expect(card.getBoundingClientRect().top).toBeGreaterThanOrEqual(panel.getBoundingClientRect().top);
+      if (fromHome) expect(window.location.hash).toBe(`#/messages?msg=${inner.id}&locate=1&view=${mode}`);
       expect(screen.queryByRole('button', { name: '退出查看' })).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: '退出分类' }));
       await waitFor(() => expect(document.querySelector(`[data-message-jump-target="${outer.id}"]`)).not.toBeNull());
       expect(screen.queryByRole('button', { name: '退出分类' })).toBeNull();
+      if (fromHome) expect(window.location.hash).toBe(`#/messages?msg=${outer.id}&locate=1&view=${mode}`);
     } finally {
       view.unmount();
       releaseParent();
@@ -932,7 +944,7 @@ describe('rejected child container boundaries and single-side comparison',()=>{
     }
   });
 
-  it('waits for the root scope before highlighting an exited category, then appends root messages below the canvas', async () => {
+  it('scrolls the category from a homepage message link into view after the root loads, then appends root messages', async () => {
     const original = mockApi.getDiscussionSnapshot.getMockImplementation()!;
     const focus=makeMessage('exit-child','分类内消息'),first=makeMessage('root-first','根目录第一批'),second=makeMessage('root-second','根目录下一批');
     const relation:Relation={...makeRelation(),id:'exit-category',relationType:'CLASSIFY',sourceMessageId:null,
@@ -949,13 +961,18 @@ describe('rejected child container boundaries and single-side comparison',()=>{
     const previousUrl=window.location.href;
     window.history.replaceState(null,'',`/messages?msg=${focus.id}&locate=1`);
     viewerRoute.nativeRouter=true;graphRendering.actual=true;
-    const geometry=vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockReturnValue(new DOMRect(0,120,600,400));
+    const geometry=vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockImplementation(function(this:HTMLElement){
+      const panel=this.closest<HTMLElement>('[data-workbench-left-panel]');
+      if(panel&&this.dataset.msgid===category.id)return new DOMRect(20,1500-panel.scrollTop,300,80);
+      return new DOMRect(0,120,600,400);
+    });
     const view=render(<BrowserRouter><Routes><Route path="/messages" element={<MessageWorkbenchPage/>}/></Routes></BrowserRouter>);
     try{
       await screen.findByRole('button',{name:'退出分类'});
       await waitFor(()=>expect(document.querySelector('[aria-busy="true"]')).toBeNull());
       await waitFor(()=>expect(document.querySelector('[data-message-jump-target]')).toBeNull());
-      const right=screen.getByRole('region',{name:'发言与关系操作'}),left=document.querySelector('[data-workbench-left-panel]')!;
+      const right=screen.getByRole('region',{name:'发言与关系操作'}),left=document.querySelector<HTMLElement>('[data-workbench-left-panel]')!;
+      Object.defineProperties(left,{clientHeight:{configurable:true,value:400},scrollHeight:{configurable:true,value:4000}});
       expect(right.contains(screen.getByRole('button',{name:'退出分类'}))).toBe(false);
       expect(document.querySelector('[data-workbench-view-toolbar] .workbench-scope-header')).not.toBeNull();
       const detailsButton = screen.getByRole('button', { name: '讨论详情' });
@@ -976,6 +993,13 @@ describe('rejected child container boundaries and single-side comparison',()=>{
       expect(document.querySelector('[data-message-jump-target="exit-category"]')).toBeNull();
       await act(async()=>{release(response(true));});
       await waitFor(()=>expect(document.querySelector('[data-message-jump-target="exit-category"]')).not.toBeNull());
+      const card=left.querySelector<HTMLElement>('[data-msgid="exit-category"]')!;
+      expect(card.getBoundingClientRect().top).toBeGreaterThanOrEqual(left.getBoundingClientRect().top);
+      expect(card.getBoundingClientRect().bottom).toBeLessThanOrEqual(left.getBoundingClientRect().bottom);
+      expect(mockApi.getDiscussionSnapshot.mock.lastCall?.[0]).toMatchObject({
+        classificationId:'root',extraIds:expect.arrayContaining([category.id]),
+      });
+      expect(window.location.search).toBe(`?msg=${category.id}&locate=1`);
       await waitFor(()=>expect(document.querySelector('[aria-busy="true"]')).toBeNull());
       const more=screen.getByRole('button',{name:'加载更多消息'});
       expect(left.contains(more)).toBe(true);

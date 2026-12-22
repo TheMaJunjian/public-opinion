@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, copyFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { resolve, join, dirname, basename } from 'node:path';
+import { resolve, join, dirname, basename, posix } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import yaml from 'js-yaml';
 import { databaseConfiguration, verifyExistingDatabase } from './image-database.mjs';
@@ -65,6 +65,18 @@ test('read-only deployment preflight accepts pending native upgrades while rejec
 });
 
 const bash = process.platform === 'win32' ? resolve(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '../../../bin/bash.exe') : 'bash';
+
+test('pushes to deployment branches publish verified images and pull requests do not', () => {
+  const { on, jobs } = yaml.load(readFileSync(resolve('.github/workflows/tests.yml'), 'utf8'));
+  const branches = ['main', 'codex/frontend-implementation-rewrite', 'codex/issue-first-discussions'];
+  for (const branch of branches) {
+    assert.ok(on.push.branches.some(pattern => posix.matchesGlob(branch, pattern)), branch);
+  }
+  const refs = branches.map(branch => `github.ref == 'refs/heads/${branch}'`).join(' || ');
+  assert.equal(jobs.images.if, `github.event_name != 'pull_request' && (${refs})`);
+  assert.equal(jobs.images.needs, 'verify');
+  assert.equal(jobs.publish.needs, 'images');
+});
 
 test('only official image releases require every public Firebase build variable', () => {
   const { jobs } = yaml.load(readFileSync(resolve('.github/workflows/tests.yml'), 'utf8'));

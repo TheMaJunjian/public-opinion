@@ -1,59 +1,73 @@
-name: Deploy demo to GitHub Pages
+name: Publish Gonglun to GitHub Pages
 
 on:
   push:
-    branches:
-      - demo-pages-safe
+    branches: [main]
+    paths: ['pages/**', '.github/workflows/deploy-pages.yml']
+  pull_request:
+    branches: [main]
+    paths: ['pages/**', '.github/workflows/deploy-pages.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install frontend deps
-        working-directory: frontend
-        run: npm ci
-
-      - name: Build frontend
-        working-directory: frontend
-        env:
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
-          VITE_DEBUG: 'false'
-        run: |
-          if [ -z "$VITE_API_BASE_URL" ]; then
-            echo "VITE_API_BASE_URL repository variable is required"
-            exit 1
-          fi
-          npm run build
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+          persist-credentials: false
+          sparse-checkout: pages
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          path: frontend/dist
+          node-version: '24'
+          package-manager-cache: false
+      - name: Test the vote and both language editions
+        run: node --test pages/site.test.mjs
+      - name: Build the static site
+        run: node pages/build.mjs "$RUNNER_TEMP/gonglun-pages"
+      - name: Upload only the public files
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/gonglun-pages
 
   deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: Check both published revisions
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          for path in '' 'en/'; do
+            url="${PAGE_URL%/}/${path}?rev=$GITHUB_SHA"
+            for attempt in {1..12}; do
+              if curl --fail --silent --show-error --location --max-time 12 "$url" -o "$RUNNER_TEMP/page.html" &&
+                 grep -Fq "name=\"gonglun-revision\" content=\"$GITHUB_SHA\"" "$RUNNER_TEMP/page.html"; then
+                echo "Verified $url"
+                break
+              fi
+              if [ "$attempt" = 12 ]; then
+                echo "::error::Could not verify $url"
+                exit 1
+              fi
+              sleep 5
+            done
+          done

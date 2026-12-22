@@ -7,6 +7,27 @@ import { expect, it } from 'vitest';
 import { webAssets } from './web.js';
 import { encodeWebAssets, loadWebEncodings } from './web-encoding.js';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
+import { fileURLToPath } from 'node:url';
+
+it('serves the English introduction and its demo without falling back to the app shell', async () => {
+  const directory = fileURLToPath(new URL('../../../frontend/public/', import.meta.url));
+  const app = express().use(webAssets(directory));
+  const chinese = await request(app).get('/about.html').expect(200);
+  expect(chinese.text).toContain('href="/about-en.html"');
+  const english = await request(app).get('/about-en.html').expect(200).expect('Content-Type', /text\/html/);
+  expect(english.text).toContain('<html lang="en">');
+  expect(english.text).toContain('href="about.html"');
+  expect(english.text).toContain('Message graph');
+  expect(english.text).toContain('Contribution points');
+  for (const asset of ['list.png', 'graph.png', 'focus.png', 'Gonglun-EN.png']) {
+    expect(english.text).toContain('gonglun-en/' + asset);
+    await request(app).get('/gonglun-en/' + asset).expect(200).expect('Content-Type', /image\/png/);
+  }
+  await request(app).get('/gonglun-en/page.css').expect(200).expect('Content-Type', /text\/css/);
+  await request(app).get('/gonglun-en/page.js').expect(200).expect('Content-Type', /javascript/);
+  await request(app).get('/gonglun-en/tour.mp4').set('Range', 'bytes=0-31')
+    .expect(206).expect('Content-Type', /video\/mp4/).expect('Content-Range', /^bytes 0-31\//);
+});
 
 it('revalidates entries and deployment metadata, caches hashed assets and preserves missing-module errors', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'gonglun-web-'));

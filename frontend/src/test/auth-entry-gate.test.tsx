@@ -40,7 +40,7 @@ it.each(['/users/reader', '/invitations/record', '/invitations?box=disputes', '/
 it.each(['tutorial', 'welfare'] as const)('会话加载结束后，自动登录等待已打开的%s窗口关闭', async kind => {
   auth.loading = true;
   const view = render(<Entry {...{ [kind]: true }} />);
-  const label = kind === 'tutorial' ? '教程' : '福利';
+  const label = kind === 'tutorial' ? '教程' : '工具';
   expect(screen.getByRole('dialog', { name: label })).toBeVisible();
   auth.loading = false;
   view.rerender(<Entry {...{ [kind]: true }} />);
@@ -62,7 +62,7 @@ it.each(['login', 'register'] as const)('自动%s暂隐并恢复时保留表单�
   fireEvent.change(screen.getByLabelText('与会者名'), { target: { value: '还未提交的账户' } });
   view.rerender(<Entry welfare />);
   await waitFor(() => expect(screen.queryByRole('dialog', { name: label })).toBeNull());
-  expect(screen.getByRole('dialog', { name: '福利' })).toBeVisible();
+  expect(screen.getByRole('dialog', { name: '工具' })).toBeVisible();
   fireEvent.keyDown(window, { key: 'Escape' });
   view.rerender(<Entry />);
   expect(await screen.findByRole('dialog', { name: label })).toBeVisible();
@@ -75,7 +75,7 @@ it('显式登录路由和正常详情嵌套不受自动入口等待规则约束'
     <WelfareModal open onClose={() => undefined} />
   </MemoryRouter>);
   expect(await screen.findByRole('dialog', { name: '登录公论' })).toBeVisible();
-  expect(screen.getByRole('dialog', { name: '福利' })).toBeVisible();
+  expect(screen.getByRole('dialog', { name: '工具' })).toBeVisible();
   expect(screen.getAllByRole('dialog')).toHaveLength(2);
 });
 

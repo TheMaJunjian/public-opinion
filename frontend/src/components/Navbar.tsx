@@ -126,8 +126,8 @@ export default function Navbar({ onOpenViewer, onOpenTutorial, onOpenWelfare, on
           type="button"
           onClick={onOpenWelfare}
           className="text-[color:var(--ink-c7d2fe)] hover:text-[color:var(--ink-fff-2)] text-sm font-medium transition-colors"
-          title={t('打开福利')}
-        >{t('福利')}</button></>}
+          title={t('打开工具')}
+        >{t('工具')}</button></>}
       </div>
       <div aria-hidden="true" className="min-w-0 flex-1" />
       <div ref={rightControlsRef} className="app-navbar-account sticky flex shrink-0 items-center gap-4 bg-[color:var(--surface-4338ca)] pl-2" style={{ right: `${rightControlsRightOffset}px`, zIndex: Z_INDEX.popup }}>
@@ -190,7 +190,7 @@ export default function Navbar({ onOpenViewer, onOpenTutorial, onOpenWelfare, on
             {user && <button type="button" onClick={() => setReviewsOpen(true)}>{t('审核')}</button>}
             {guideEnabled && <button type="button" onClick={onOpenGuide}>{t('入门引导')}</button>}
             <button type="button" onClick={onOpenTutorial}>{t('教程')}</button>
-            <button type="button" onClick={onOpenWelfare}>{t('福利')}</button>
+            <button type="button" onClick={onOpenWelfare}>{t('工具')}</button>
             {user && <button type="button" onClick={handleLogout}>{t('退出登录')}</button>}
           </div>
         </details>}

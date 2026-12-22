@@ -21,6 +21,7 @@ export default function WelfareModal({ open, onClose }: Props) {
 
   if (!open) return null;
 
+  const title = t('工具');
   const handleCopy = async (url: string) => {
     try {
       await navigator.clipboard.writeText(url);
@@ -41,14 +42,14 @@ export default function WelfareModal({ open, onClose }: Props) {
       }}
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
     >
-      <div ref={contentRef} role="dialog" aria-modal="true" aria-label={t('福利')} data-dialog-layout="scroll" style={{
+      <div ref={contentRef} role="dialog" aria-modal="true" aria-label={title} data-dialog-layout="scroll" style={{
         ...dialogStyles.panel, width: 'min(100%, 470px)', maxHeight: '100%', overflow: 'auto',
       }}>
         <div data-dialog-header="true" style={{
           ...dialogStyles.header, display: 'flex', justifyContent: 'space-between', alignItems: 'center',
         }}>
-          <div>{t('福利')}</div>
-          <button data-shortcut-cancel="true" data-dialog-close="true" aria-label={t('关闭福利')} type="button" onClick={onClose} style={dialogStyles.button}>✕</button>
+          <div>{title}</div>
+          <button data-shortcut-cancel="true" data-dialog-close="true" aria-label={t('关闭工具')} type="button" onClick={onClose} style={dialogStyles.button}>✕</button>
         </div>
         <div data-dialog-body="true" style={{ padding: '16px 20px', fontSize: 13, lineHeight: 1.7 }}>
           {welfareLinks.map(({ name, url }) => (

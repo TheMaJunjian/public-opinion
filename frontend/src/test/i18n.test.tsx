@@ -1,8 +1,10 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DEFAULT_RULES } from '@gonglun/core';
 import LanguageSwitcher from '../components/LanguageSwitcher';
+import Navbar from '../components/Navbar';
+import WelfareModal from '../components/WelfareModal';
 import { localeIds, locales, type Locale } from '../i18n/locales';
 import DiscussionPage from '../pages/DiscussionPage';
 import ExampleDiscussion from '../pages/discussion/ExampleDiscussion';
@@ -40,6 +42,30 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   localStorage.removeItem(LOCALE_STORAGE_KEY);
   await setLocale('zh-CN', false);
+});
+
+it.each(['/messages', '/'])('uses the same label for the tools button and dialog on %s', async path => {
+  const open = vi.fn(), close = vi.fn();
+  const view = (shown: boolean) => <MemoryRouter initialEntries={[path]}>
+    <Navbar onOpenWelfare={open} />
+    <WelfareModal open={shown} onClose={close} />
+  </MemoryRouter>;
+  const { rerender } = render(view(false));
+  if (path === '/') fireEvent.click(screen.getByText('更多'));
+  const button = screen.getByRole('button', { name: '工具' });
+  if (path === '/messages') expect(button).toHaveAttribute('title', '打开工具');
+  fireEvent.click(button);
+  expect(open).toHaveBeenCalledOnce();
+  rerender(view(true));
+  const dialog = screen.getByRole('dialog', { name: '工具' });
+  expect(within(dialog).getByText('工具')).toBeVisible();
+  expect(within(dialog).getByRole('button', { name: '关闭工具' })).toBeVisible();
+  await act(() => setLocale('en', false));
+  expect(button).toHaveTextContent('Tools');
+  expect(dialog).toHaveAccessibleName('Tools');
+  expect(within(dialog).getByText('Tools')).toBeVisible();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Close tools' }));
+  expect(close).toHaveBeenCalledOnce();
 });
 
 it('recognizes missing Feishu configuration before translating a legacy API error', async () => {

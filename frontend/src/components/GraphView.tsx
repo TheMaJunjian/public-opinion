@@ -128,6 +128,7 @@ export interface GraphViewProps extends ReviewVoteDecorationProps {
   visibleMessageIds?: ReadonlySet<string>;
   visibleEdgeIds?: ReadonlySet<string>;
   structureOrder?: string[];
+  localAgreeCounts?: ReadonlyMap<string, number>;
   relatedMessages?:DemoMessage[];
   relatedEdges?:DemoEdge[];
   onRelatedRelationView?:(id:string)=>void;
@@ -541,7 +542,8 @@ function GraphViewCanvas(props: GraphViewProps) {
     for(const [host,groups] of props.reviewVoteGroups??[])if(groups.some(group=>group.votes.some(vote=>pending.has(vote.id))))visible.add(host);
     return visible;
   },[expandedDecorationIds,props.pendingMessageIds,props.reviewVoteGroups]);
-  const highlightKey=JSON.stringify([...new Set([...(props.highlightedMessageIds??[]),...props.decorationExpansion?.messageIds??[]])].sort());
+  const highlightKey=JSON.stringify([...new Set([...(props.highlightedMessageIds??[]),...props.decorationExpansion?.messageIds??[],
+    ...props.localAgreeCounts?.keys()??[]])].sort());
   const expansionKey=JSON.stringify([highlightKey,props.decorationExpansion?.requestId]);
   const automaticDecorations=useMemo(()=>JSON.parse(highlightKey) as string[],[highlightKey]);
   useLayoutEffect(()=>{
@@ -795,11 +797,12 @@ function GraphViewCanvas(props: GraphViewProps) {
       maxCol: pipelineMaxCol, correctedTargetIds: hiddenTargetIds,
       frameBlocks, frameViewSizes, frameFullOverrides, collapsedFrameIds, hiddenFrameHeaderIds, expandAllFrames: props.expandAllFrames, availableFrameWidth, allMessages: messages, edges: layoutEdges, traceMode: isTraceWindow,
       structureOrder: props.structureOrder,
+      localAgreeCounts: props.localAgreeCounts,
       discussionLayout: discussionEnabled,
       discussionRegions: discussionRegionInputs,
     } }),
     [normals, pipelineCol, pipelineMaxCol, measuredHeights, measuredWidths,
-      hiddenTargetIds, frameBlocks, frameViewSizes, frameFullOverrides, collapsedFrameIds, hiddenFrameHeaderIds, props.expandAllFrames, availableFrameWidth, messages, layoutEdges, isTraceWindow, props.structureOrder,discussionEnabled,discussionRegionInputs],
+      hiddenTargetIds, frameBlocks, frameViewSizes, frameFullOverrides, collapsedFrameIds, hiddenFrameHeaderIds, props.expandAllFrames, availableFrameWidth, messages, layoutEdges, isTraceWindow, props.structureOrder,props.localAgreeCounts,discussionEnabled,discussionRegionInputs],
   );
   const sceneLayout = useSceneComputation(layoutJob, true, undefined, computeSceneLayout);
   const naturalScene=sceneLayout??EMPTY_SCENE_LAYOUT;
@@ -816,6 +819,25 @@ function GraphViewCanvas(props: GraphViewProps) {
   const frameViews=useMemo(()=>projectFrameViewports(naturalScene.layout,naturalScene.frameRects,naturalScene.frameContentRects??{},frameBlocks,effectiveFrameSizes,frameScrolls,CANVAS_RIGHT_PAD,manualFrameIds),[naturalScene,frameBlocks,effectiveFrameSizes,frameScrolls,manualFrameIds]);
   frameViewsRef.current=frameViews;
   const {layout,frameRects:finalFrameRects}=frameViews;
+  // Give a promoted card a brief accent in place. Never move keyboard focus,
+  // scroll the host's viewport, or cover an editor with a navigation overlay.
+  const lastRankedScene = useRef<{ scene: typeof naturalScene; counts: ReadonlyMap<string, number> }>();
+  useLayoutEffect(() => {
+    const counts = props.localAgreeCounts, previous = lastRankedScene.current;
+    if (!counts) { lastRankedScene.current = undefined; return; }
+    if (previous?.scene === naturalScene) return; // worker still has the previous layout
+    lastRankedScene.current = { scene: naturalScene, counts };
+    if (!previous || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    for (const [id, count] of counts) {
+      const from = previous.scene.layout[id], to = naturalScene.layout[id];
+      if (!from || !to || from.y <= to.y || count <= (previous.counts.get(id) ?? 0)) continue;
+      cardRefs.current[id]?.animate?.([
+        { filter: 'drop-shadow(0 0 5px var(--location-accent))', translate: '0 12px' },
+        { filter: 'drop-shadow(0 0 10px transparent)', translate: '0 0' },
+      ], { duration: 940, easing: 'ease-out' });
+      break;
+    }
+  }, [naturalScene, props.localAgreeCounts]);
   const frameClipFor=useMemo(()=>createFrameClipResolver(frameViews,edges),[frameViews,edges]);
   const {colOf,canvasHeight}=naturalScene;
   const discussionTextStats=useMemo(()=>discussionEnabled?computeDiscussionRegionTextStats({

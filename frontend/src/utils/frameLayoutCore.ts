@@ -46,6 +46,7 @@ export interface SceneLayoutInput {
   edges?: DemoEdge[];
   /** Keep complete loading units contiguous even when relation records have no card. */
   structureOrder?: string[];
+  localAgreeCounts?: ReadonlyMap<string, number>;
   /** Opt-in discussion branches; ordinary graph/organization layout is unchanged. */
   discussionLayout?: boolean;
   discussionRegions?: readonly DiscussionRegionInput[];
@@ -427,7 +428,7 @@ export function computeFrameSceneLayout(input: SceneLayoutInput, discussionCompu
   };
   if(input.discussionLayout){
     const discussion=discussionComputer!(roots.map(root=>({id:root.id,width:root.width,height:root.height,time:root.time,sequence:messages.get(root.id)?.sequence,outset:root.frame?FRAME_PAD:0,
-      topOutset:root.frame&&!root.frame.isMerge&&!root.frame.hasGroupHeader?FRAME_PAD:0})),scopeEdges.get(undefined)??[],{columnGap:COL_GAP,rowGap:ROW_GAP,relationCatalog:messages,textIds,regions:roots.flatMap(root=>regionsByTarget.get(root.id)??[])});
+      topOutset:root.frame&&!root.frame.isMerge&&!root.frame.hasGroupHeader?FRAME_PAD:0})),scopeEdges.get(undefined)??[],{columnGap:COL_GAP,rowGap:ROW_GAP,relationCatalog:messages,textIds,regions:roots.flatMap(root=>regionsByTarget.get(root.id)??[]),localAgreeCounts:input.localAgreeCounts});
     rememberDiscussion(discussion,roots);
     const rootById=new Map(roots.map(root=>[root.id,root]));
     // Outer backgrounds precede regions inside their opaque frame children.
@@ -470,6 +471,10 @@ export function computeFrameSceneLayout(input: SceneLayoutInput, discussionCompu
     positions.xById.forEach((x,id)=>xByRoot.set(id,x));positions.columns.forEach((column,id)=>columns.set(id,column));
   }
   const groups=rootPlacement.groups;
+  if(input.localAgreeCounts){
+    const count=(group:Item[])=>input.localAgreeCounts!.get(group[0].id)??0;
+    groups.sort((a,b)=>count(b)-count(a));
+  }
   if(input.structureOrder){
     const ranks=new Map(input.structureOrder.map((id,index)=>[id,index]));
     const rank=(group:Item[])=>Math.min(...group.map(item=>structureRanks.get(item.id)??ranks.get(item.id)??Infinity));

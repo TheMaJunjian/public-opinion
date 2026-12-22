@@ -8,6 +8,9 @@ import { downloadExport } from '../utils/saveExport';
 import { blobBytes } from '../utils/streamJsonArchive';
 import { supportsDirectoryPicker } from '../utils/directoryPicker';
 import { useMeetingDirectorySync } from '../hooks/useMeetingDirectorySync';
+import type { useLocalCommentFeed } from '../hooks/useLocalCommentFeed';
+import { LocalCommentReview } from './LocalCommentReview';
+import { LivePresenter } from './LivePresenter';
 import { useWpsMeetingSync } from '../hooks/useWpsMeetingSync';
 import { useFeishuMeetingSync } from '../hooks/useFeishuMeetingSync';
 import { useMailMeetingSync } from '../hooks/useMailMeetingSync';
@@ -178,7 +181,8 @@ function ActiveMeetingSetup({ retry }: { retry: () => Promise<void> | undefined 
 }
 
 export type GitComposerState = { archiveId: string; unmetered: boolean; quote?: { fee: number; available?: number } };
-export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey, accountName, onGitComposerChange }: {
+export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey, accountName, onGitComposerChange, commentFeed }: {
+  commentFeed?: ReturnType<typeof useLocalCommentFeed>;
   data: ExportData; onSave(data: ExportData, expected?: ExportData): Promise<void>; viewerInstanceKey?: string; accountName?: string;
   onGitComposerChange?(state?: GitComposerState): void;
 }) {
@@ -219,9 +223,14 @@ export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey
     downloadExport(file, name);
   };
   return <>
+    {commentFeed && <LivePresenter feed={commentFeed} data={data} />}
     <button ref={trigger} type="button" className="workbench-toolbar-action" style={dialogStyles.button}
       aria-haspopup="dialog" aria-expanded={open} aria-label={t('会议交换')} title={mail?.report.message ?? feishu?.report.message ?? git?.report?.message ?? wps?.message ?? (sync.directory ? `${sync.directory.name} · ${sync.report?.message ?? t('等待同步')}` : undefined)}
-      onClick={() => { setNotice(''); setError(''); setOpen(true); }}>{mail?.identity.owner ? t('会议交换 · 邀请成员') : t('会议交换')}{(mail || feishu || git || wps || sync.directory) && ' · ' + syncLabel}</button>
+      onClick={() => { setNotice(''); setError(''); setOpen(true); }}>{mail?.identity.owner ? t('会议交换 · 邀请成员') : t('会议交换')}{(mail || feishu || git || wps || sync.directory) && ' · ' + syncLabel}
+      {commentFeed?.active ? t(' · 跟读中') : commentFeed?.error ? t(' · 跟读已停') : null}
+      {commentFeed?.active && commentFeed.useModel && !commentFeed.hosting ? (commentFeed.repairs ? t(' · AI 已修正 ') + commentFeed.repairs + t(' 条') : t(' · AI 判读')) : null}</button>
+    {commentFeed?.takeDown && <button type="button" className="workbench-toolbar-action" style={dialogStyles.button}
+      title={t('从当前讨论移除所选弹幕的原文并撤下关联票数，保留源文件')} onClick={commentFeed.takeDown}>{t('所选弹幕下屏')}</button>}
     {git?.points && !open && <small role="status">{t('仓库贡献点 · 每条 {0} 点', git.points.policy.fee)}{git.points.balance && t(' · 可用 ') + git.points.balance.available + t(' 点')}
       {!!git.points.recovered?.size && t(' · 已从本机凭据恢复 ') + git.points.recovered.size + t(' 条记录')}
       {git.points.backupUnavailable && t(' · 本机恢复凭据未存全')}
@@ -297,6 +306,29 @@ export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey
               }} />
           </label>}
         </> : <>
+          {commentFeed && <>
+            <label><input type="checkbox" checked={commentFeed.ranked} onChange={event => commentFeed.setRanked(event.target.checked)} />{t(' 消息图按赞同数优先排列')}</label>
+            {commentFeed.available && commentFeed.modelAvailable && !commentFeed.hosting && <>
+              <small>{t('手动挑选弹幕，请用工作台顶部的「直播主持」。从这里跟读会直接上屏。')}</small>
+              <label><input type="checkbox" checked={commentFeed.useModel} disabled={commentFeed.active}
+                onChange={e => commentFeed.setUseModel(e.target.checked)} />{t(' 本地 AI 判断回复对象和关系')}</label>
+              {commentFeed.useModel && <>
+                <label><input type="checkbox" checked={commentFeed.countStances} disabled={commentFeed.active}
+                  onChange={e => commentFeed.setCountStances(e.target.checked)} />{t(' 将不同观众的明确赞反计入本地统计')}</label>
+                <label><input type="checkbox" checked={commentFeed.allowClarifications} disabled={commentFeed.active}
+                  onChange={e => commentFeed.setAllowClarifications(e.target.checked)} />{t(' 根据同一观众的澄清自动修正 AI 判断')}</label>
+                <small>{t('弹幕直接说就行。AI 可能误判，匿名发言不计票。自动修正只调整 AI 生成的关系，保留原话。')}{commentFeed.active && t('停止跟读后可调整选项。')}</small>
+              </>}
+            </>}
+            <LocalCommentReview data={data} feed={commentFeed} />
+            {commentFeed.available && <>
+              <button type="button" style={dialogStyles.button} onClick={commentFeed.active ? commentFeed.stop : commentFeed.connect}>
+                {commentFeed.active ? t('停止跟读') : t('跟读本地弹幕文件')}</button>
+              <small>{t('只选获准展示的评论文件。已有和新增的完整行会直接上屏。平台撤回需要来源同步通知，也可选中弹幕点「所选弹幕下屏」。')}</small>
+              {commentFeed.report && <small role="status">{commentFeed.report}</small>}
+              {commentFeed.error && <small role="alert">{commentFeed.error}</small>}
+            </>}
+          </>}
           <p style={{ margin: 0 }}>{t('用空白本地文件或已有的本地发言准备起点。生成后，将同一份起始文件分给每位成员，自己也从“阅览”打开该文件。')}</p>
           <button type="button" disabled={busy} style={dialogStyles.button} onClick={() => void run(async () => {
             const start = await createMeetingStart(data);

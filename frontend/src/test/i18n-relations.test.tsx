@@ -10,7 +10,12 @@ import { ALL_RELATION_TYPES } from '../pages/workbench/model/relationComposition
 import { renderRelationContentWithTargets } from '../pages/workbench/actions/messageRendering';
 import { getPresentationSpec } from '../types';
 import { getMessageTypeDetails, hasMetadataOnlyContent } from '../utils/messageDisplay';
-import type { DemoMessage } from '../utils/modelBridge';
+import { convertMessagesToDemoModel, type DemoMessage } from '../utils/modelBridge';
+import { getRelationMessageLabel, getRelationRecordContentLabel, getStoredRelationRecordLabel } from '../utils/attachedRelationLabels';
+import { appendLocalComments } from '../utils/localCommentFeed';
+import { createLocalMessageFile } from '../utils/localMessageFile';
+import { archiveToWorkbenchSnapshot } from '../utils/workbenchProjection';
+import { validateExportForViewing } from '../utils/exportArchive';
 
 afterEach(async () => {
   cleanup();
@@ -31,6 +36,25 @@ it('refreshes a summary edge in place when only the language changes', async () 
   expect(edge).toHaveTextContent('Reply group');
   await act(() => setLocale('zh-CN', false));
   expect(edge).toHaveTextContent('汇总回复');
+});
+
+it('translates presenter actions after reopening without translating identical custom references', async () => {
+  const root = await appendLocalComments(createLocalMessageFile(), [{ id: 'a', text: 'A' }]);
+  const { data } = await appendLocalComments(root.data, [{ id: 'b', text: '追问' }], {
+    placement: { intent: '追问', targetId: root.data.messages[0].id },
+  });
+  const snapshot = archiveToWorkbenchSnapshot(validateExportForViewing(JSON.parse(JSON.stringify(data))).data);
+  const graph = convertMessagesToDemoModel(snapshot.messages, snapshot.relations);
+  const generated = graph.messages.find(row => row.id === data.relations[0].id)!;
+  const custom = { ...generated, relationPayload: { label: '追问' } };
+  await setLocale('en', false);
+  for (const display of [getRelationRecordContentLabel, getRelationMessageLabel]) {
+    expect(display(generated)).toBe('Follow-up');
+    expect(display(custom)).toBe('追问');
+  }
+  expect(getStoredRelationRecordLabel(generated)).toBe('追问');
+  expect(graph.edges[0].relationLabel).toBe('追问');
+  expect(graph.messages.find(row => row.id === generated.sourceMessageId)?.content).toBe('追问');
 });
 
 it.each(THEMES)('switches relation controls in $id without toggling a choice or editing a draft', async theme => {

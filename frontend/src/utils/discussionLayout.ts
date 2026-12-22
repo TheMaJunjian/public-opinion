@@ -50,7 +50,8 @@ const branches: Partial<Record<DemoEdge['relationType'], { branch: Branch; prior
  * primary forest controls position only, never authorship, votes or membership.
  */
 export function layoutDiscussion(items: readonly DiscussionLayoutItem[], edges: readonly DemoEdge[],
-  { columnGap = 100, rowGap = 38, relationCatalog, regions = [], textIds }: { columnGap?: number; rowGap?: number;
+  { columnGap = 100, rowGap = 38, relationCatalog, regions = [], textIds, localAgreeCounts }: { columnGap?: number; rowGap?: number;
+    localAgreeCounts?: ReadonlyMap<string, number>;
     regions?: readonly DiscussionRegionInput[];
     textIds?: ReadonlySet<string>;
     relationCatalog?: ReadonlyMap<string, Pick<DemoMessage, 'createdAt' | 'sequence'>> } = {}) {
@@ -124,6 +125,13 @@ export function layoutDiscussion(items: readonly DiscussionLayoutItem[], edges: 
     if (!parent) { roots.push(item.id); continue; }
     const siblings = children.get(parent.id) ?? { above: [], right: [], below: [], recommend: [], archive: [], 'review-pass': [], 'review-reject': [] };
     siblings[parent.branch].push(item.id); children.set(parent.id, siblings);
+  }
+  // Reorder only peers, after ownership and cycle resolution. Stable ties keep
+  // chronology, and every reply travels with its original branch.
+  if (localAgreeCounts) {
+    const bySupport = (a: string, b: string) => (localAgreeCounts.get(b) ?? 0) - (localAgreeCounts.get(a) ?? 0);
+    roots.sort(bySupport);
+    for (const siblings of children.values()) for (const branch of branchOrder) siblings[branch].sort(bySupport);
   }
   const traversal = [...roots];
   for (let index = 0; index < traversal.length; index++) {

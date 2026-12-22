@@ -211,7 +211,7 @@ export function routeGraphEdges(input: GraphRoutingInput): PositionedEdge[] {
       if (e.relationType === 'reply') return replyAdditionalDisplayLabel(e.relationLabel);
       if (e.relationType === 'reference') {
         const payload = msgMap.get(e.relationMessageId)?.relationPayload;
-        return referenceDisplayLabel(payload?.label ?? e.relationLabel);
+        return referenceDisplayLabel(payload?.label ?? e.relationLabel, translate, payload?.source);
       }
       return edgeLabelName(e.relationType);
     };

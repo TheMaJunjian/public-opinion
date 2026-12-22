@@ -46,6 +46,7 @@ import ZhihuDirectorySync from '../components/ZhihuDirectorySync';
 import { isNativeZhihuView } from '../utils/nativeZhihuView';
 import { nativeZhihuDocument, nativeZhihuEditingView } from '../utils/nativeZhihuEditor';
 import { LocalDiscussion } from '../utils/localDiscussion';
+import { useLocalCommentFeed } from '../hooks/useLocalCommentFeed';
 import { SpeakerSignatureMode, useSpeakerTitle } from '../hooks/useSpeakerTitle';
 import { SpeakerTitlePicker } from '../components/SpeakerTitle';
 import { sendPagedZhihuRelation } from '../utils/pagedZhihuEditor';
@@ -307,10 +308,20 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   const localMessageData = isViewerRoute && loadedExport && !nativeZhihuData && !isZhihuViewingData(loadedExport) ? loadedExport : null;
   const zhihuData = useMemo(() => nativeZhihuData ? nativeZhihuEditingView(isNativeZhihuView(viewingExport) ? viewingExport : nativeZhihuData)
     : isZhihuViewingData(loadedExport) ? loadedExport : null, [loadedExport, nativeZhihuData, viewingExport]);
+  const commentFeed = useLocalCommentFeed({
+    source: localMessageData,
+    selectionId: draftUnits.at(-1)?.messageId,
+    locate: id => handleNavigateToMessage(id,{select:false,recordHistory:false}),
+    host: () => ({name:viewerUser?.username ?? '',title:speakerTitle.title || undefined}),
+    hostBusy: () => !!localDraftRef.current || sendInFlightRef.current,
+    publish: next => saveLocalDiscussion({ ...next, viewerUsername: viewerUser?.username ?? null }),
+  });
   // Incoming speeches update the same open document; keep its layout, reading
   // history and selection while the message/relation projections refresh.
   const viewerDocument = loadedExport?.meeting
-    ? getExportCacheReference(loadedExport)?.viewCacheId ?? loadedExport.meeting.id : loadedExport;
+    ? getExportCacheReference(loadedExport)?.viewCacheId ?? loadedExport.meeting.id
+    : commentFeed ? getExportCacheReference(loadedExport)?.viewCacheId ?? (location.state?.viewerInstanceKey as string | undefined) ?? loadedExport
+    : loadedExport;
   const discussion = useDiscussionView(loadedExport, viewerDocument);
   const readingTextLinks = useMemo(() => isViewerRoute && zhihuData ? { linksForMessage: createZhihuReadingLinks(zhihuData) } : false, [isViewerRoute, zhihuData]);
   const [localRelationType, setLocalRelationType] = useState<LocalRelationType | null>('reply');
@@ -546,7 +557,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     restoredExportView.current = loadedExport;
     const sameDocument = restoredDocument.current === viewerDocument;
     restoredDocument.current = viewerDocument;
-    if (loadedExport.meeting && sameDocument) return;
+    if ((loadedExport.meeting || commentFeed) && sameDocument) return;
     if (isNativeZhihuView(previous) && isNativeZhihuView(loadedExport)) {
       const previousCache = getExportCacheReference(previous), currentCache = getExportCacheReference(loadedExport);
       if (previousCache && currentCache && previousCache.viewCacheId === currentCache.viewCacheId) return;
@@ -1195,6 +1206,9 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     () => computeTransitiveVoteStats(edges, messages),
     [edges, messages]
   );
+  const localAgreeCounts = useMemo(() => commentFeed?.ranked
+    ? new Map(Object.entries(voteStats).map(([id, value]) => [id, value.agreeCount])) : undefined,
+  [commentFeed?.ranked, voteStats]);
   // Keep the entering view's scope when the chooser replaces its canvas.
   // Only relations whose effects change the view can be compared.
   const comparisonScopeMessageIds = comparisonOrigin.current?.messageIds;
@@ -3359,7 +3373,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   }
 
   async function runLocalBatch(work: () => Promise<void>, onCommitted: (count: number) => void) {
-    if (!localMessageData || localDraftRef.current) throw new Error(t('本地文件正在保存，请稍候'));
+    if (!localMessageData || localDraftRef.current || commentFeed?.writing.current) throw new Error(t('本地文件正在保存，请稍候'));
     const speaker = sendDestination === 'github' ? viewerUser : speakerName;
     const draft = new LocalDiscussion(localMessageData, speaker ?? '', speakerTitle.title || undefined);
     localDraftRef.current = draft;
@@ -3933,7 +3947,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                 scopeMessageId={scopeMessageId} exportTitle={scope?.title ?? 'export'} showAlert={showAlert}
                 meetingExchange={localMessageData && <React.Suspense fallback={null}><OfflineMeetingExchange
                   key={typeof viewerDocument === 'string' ? viewerDocument : undefined} data={localMessageData}
-                  accountName={user?.username}
+                  accountName={user?.username} commentFeed={commentFeed}
                   onGitComposerChange={setGitComposer}
                   viewerInstanceKey={location.state?.viewerInstanceKey}
                   onSave={(next, expected = localMessageData) => persistMeetingExport(next, expected)} /></React.Suspense>}
@@ -4055,6 +4069,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                     visibleMessageIds={messageWindow.enabled ? messageWindow.visibleIds : undefined}
                     visibleEdgeIds={messageWindow.enabled ? messageWindow.edgeIds : undefined}
                     structureOrder={messageWindow.enabled ? messageWindow.structureOrder : undefined}
+                    localAgreeCounts={!containerPreview && !comparisonReviewed && !recordCategory ? localAgreeCounts : undefined}
                     joinFilterTargetId={joinFilterTargetId}
                     comparisonPair={!containerPreview&&comparisonReviewed} comparisonTargetId={containerPreview?containerPreviewId:comparisonTargetId} comparisonRecommendedDisplay={comparisonRecommendedDisplay}
                     comparisonAgreeMessages={comparisonAgreeGraph?.messages} comparisonAgreeEdges={comparisonAgreeGraph?.edges}

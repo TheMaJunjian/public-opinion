@@ -17,8 +17,14 @@ export function replyAdditionalDisplayLabel(value: string, label: LabelFormatter
   return label('回复');
 }
 
-/** Match only reserved codes, preserving authored labels. */
-export function referenceDisplayLabel(value: string, label: LabelFormatter = translate): string {
+const presenterLabels = ['赞同', '反对', '补充', '追问', '模型关联', '异议', '澄清'] as const;
+
+/** Match only reserved codes and known presenter actions, preserving authored labels. */
+export function referenceDisplayLabel(value: string, label: LabelFormatter = translate, source?: string): string {
+  if (source === 'gonglun-local-comment') {
+    const intent = presenterLabels.find(item => item === value);
+    if (intent) return label(intent);
+  }
   switch (value.trim().toLowerCase()) {
     case 'evidence': return label('证据');
     case 'delegation':
@@ -68,7 +74,7 @@ function recordLabel(message: DemoMessage, t: LabelFormatter): string | undefine
   }
   const label = payload?.label?.trim();
   if (!label) return undefined;
-  const display = type === 'reply' ? replyAdditionalDisplayLabel(label, t) : type === 'reference' ? referenceDisplayLabel(label, t) : label;
+  const display = type === 'reply' ? replyAdditionalDisplayLabel(label, t) : type === 'reference' ? referenceDisplayLabel(label, t, payload?.source) : label;
   const role = type ?? 'relation';
   if (label === getPresentationSpec(role).label || type === 'reply' && display === t('回复')) return;
   if (type === 'reference' && ['reference', 'ref'].includes(label.toLowerCase())) return;
@@ -107,7 +113,7 @@ export function getRelationMessageLabel(message: DemoMessage): string | undefine
   }
   const label = payload?.label?.trim();
   if (label && label === getPresentationSpec(relationType).label && !['tag','reference'].includes(relationType)) return relationDisplayName(relationType);
-  if (label) return relationType === 'reference' ? referenceDisplayLabel(label) : label;
+  if (label) return relationType === 'reference' ? referenceDisplayLabel(label, translate, payload?.source) : label;
   return undefined;
 }
 

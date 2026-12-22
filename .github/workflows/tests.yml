@@ -32,6 +32,20 @@ jobs:
   backend-tests:
     name: Backend Tests (Jest)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d test"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: "postgresql://test:test@127.0.0.1:5432/test"
 
     steps:
       - uses: actions/checkout@v4
@@ -47,9 +61,14 @@ jobs:
         run: npm ci
         working-directory: backend
 
+      - name: Initialize the disposable database and default rules
+        working-directory: backend
+        run: |
+          npm run db:push
+          npm run db:seed
+
       - name: Run backend tests
         env:
           JWT_SECRET: ci-test-secret
-          DATABASE_URL: "postgresql://test:test@localhost:5432/test"
-        run: npm test
+        run: npm test -- --runInBand
         working-directory: backend

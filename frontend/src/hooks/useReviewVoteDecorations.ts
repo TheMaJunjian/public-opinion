@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isRelationView, type ModerationSummary } from '@gonglun/core';
 import { api } from '../api';
@@ -48,7 +49,7 @@ export function useReviewVoteDecorations(messages:DemoMessage[],scope:Scope,onli
     setDetails(previous=>new Map(previous).set(key,{state:'loading'}));
     void api.getReview(id,controller.signal,revision).then(detail=>{
       if(controller.signal.aborted)return;
-      if(detail.summary.messageId!==id||detail.summary.revision!==revision)throw new Error('审核版本已变更');
+      if(detail.summary.messageId!==id||detail.summary.revision!==revision)throw new Error(translate('审核版本已变更'));
       const records=convertMessagesToDemoModel(detail.records,detail.records.filter(isRelationView)).messages;
       const groups=projectReviewVoteDecorations(records).groups.get(id)??[];
       const voteIds=new Set(groups.flatMap(group=>group.votes.map(vote=>vote.id)));

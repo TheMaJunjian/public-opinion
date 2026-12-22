@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { WorkbenchSnapshot, SnapshotQuery } from '../data/workbench';
 import type { ExportData } from '../api/client';
 import { createScopedProjectionCache } from './scopedProjectionCache';
@@ -157,21 +158,21 @@ export async function hydrateOnlineStructure(source: ExportData, window: ExportD
     signal?.throwIfAborted();
     for (const page of batches) {
       if (page.structureOnly || page.regionId !== handle.snapshot.regionId || page.sequence !== handle.snapshot.sequence)
-        throw stale('讨论结构已更新，正在重新加载', page.structureOnly || page.regionId !== handle.snapshot.regionId || page.sequence < handle.snapshot.sequence);
+        throw stale(translate('讨论结构已更新，正在重新加载'), page.structureOnly || page.regionId !== handle.snapshot.regionId || page.sequence < handle.snapshot.sequence);
       const pageRelations = new Map(page.relations.map(row => [row.id, row]));
       for (const row of page.messages) if (expected.has(row.id)) {
         // A permission change can occur without advancing the public cursor.
         // Rebuild the catalog instead of replaying an unchanged empty delta.
-        if (!sameVisibilityAndRevision(row, expected.get(row.id)!)) throw stale('消息已更新，正在重新加载', true);
+        if (!sameVisibilityAndRevision(row, expected.get(row.id)!)) throw stale(translate('消息已更新，正在重新加载'), true);
         const body = bodyFrom(page, row, pageRelations.get(row.id));
         accept(body);
         fetched.push(body);
       }
     }
   }
-  if (ids.some(id => !messages.has(id))) throw stale('消息已移动或删除，正在重新加载', true);
+  if (ids.some(id => !messages.has(id))) throw stale(translate('消息已移动或删除，正在重新加载'), true);
   signal?.throwIfAborted();
-  if (generation !== handle.generation) throw stale('讨论结构已更新，正在重新加载', true);
+  if (generation !== handle.generation) throw stale(translate('讨论结构已更新，正在重新加载'), true);
   for (const body of fetched) cacheBody(handle, body);
   finishTiming();
   return toArchive({ ...handle.snapshot, structureOnly: false, messages: ids.map(id => messages.get(id)!),

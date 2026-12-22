@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { createPortal } from 'react-dom';
 import { useLayoutEffect, useState } from 'react';
 import { Z_INDEX } from '../constants/zIndex';
@@ -9,6 +10,7 @@ interface RegistrationGuideHintProps {
 }
 
 export default function RegistrationGuideHint({ open, onClose }: RegistrationGuideHintProps) {
+  const t = useTranslation();
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
 
   useLayoutEffect(() => {
@@ -53,7 +55,7 @@ export default function RegistrationGuideHint({ open, onClose }: RegistrationGui
       )}
       <div
         role="dialog"
-        aria-label="新手提示"
+        aria-label={t('新手提示')}
         data-dialog-panel="true"
         data-dialog-tone="hint"
         style={{
@@ -67,19 +69,14 @@ export default function RegistrationGuideHint({ open, onClose }: RegistrationGui
           pointerEvents: 'auto',
         }}
       >
-        <div data-dialog-header="true" style={{ ...dialogStyles.header, margin: '-16px -18px 0' }}>欢迎与会者参与公论</div>
-        <p style={{ margin: '10px 0 0', fontSize: 13, lineHeight: 1.7 }}>
-          点击上方的“引导”按钮，可以查看分步骤操作引导。<br />
-          点击“引导”按钮右侧的“教程”按钮可以查看教程。
-        </p>
+        <div data-dialog-header="true" style={{ ...dialogStyles.header, margin: '-16px -18px 0' }}>{t('欢迎与会者参与公论')}</div>
+        <p style={{ margin: '10px 0 0', fontSize: 13, lineHeight: 1.7 }}>{t('点击上方的“引导”按钮，可以查看分步骤操作引导。')}<br />{t('点击“引导”按钮右侧的“教程”按钮可以查看教程。')}</p>
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>
           <button
             type="button"
             onClick={onClose}
             style={dialogStyles.primaryButton}
-          >
-            已阅
-          </button>
+          >{t('已阅')}</button>
         </div>
       </div>
     </div>,

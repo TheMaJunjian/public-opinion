@@ -1,3 +1,6 @@
+import LanguageSwitcher from '../components/LanguageSwitcher';
+import { systemLabel, translate } from '../i18n/messages';
+import { useTranslation } from '../i18n/useTranslation';
 import { useCallback, useContext, useEffect, useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -21,7 +24,8 @@ export default function LoginPage(props: LoginProps = {}) {
   if (location.pathname === '/login' && new URLSearchParams(location.search).has('douyin')) return <DouyinLoginReturn />;
   return <PasswordLogin {...props} />;
 }
-function PasswordLogin({onClose, onRegister, onSuccess, closeText = '返回首页'}: LoginProps) {
+function PasswordLogin({onClose, onRegister, onSuccess, closeText = translate('返回首页')}: LoginProps) {
+  const t = useTranslation();
   const { login } = useAuth();
   const autoAuthEntry = useContext(AutoAuthEntryContext);
   const suspended = autoAuthEntry?.suspended ?? false;
@@ -68,24 +72,24 @@ function PasswordLogin({onClose, onRegister, onSuccess, closeText = '返回首�
   }
 
   return (
-    <PromptModal open title={redirectReason ? '请先登录' : '登录公论'} hideActions onConfirm={() => {}} onCancel={close} onClose={close}
+    <PromptModal open headerAction={<LanguageSwitcher />} title={redirectReason ? t('请先登录') : t('登录公论')} hideActions onConfirm={() => {}} onCancel={close} onClose={close}
       dialogProps={{ style: { width: 'min(400px, 100%)' } }} message={<div style={{ whiteSpace: 'normal' }}>
         <p className="text-center text-[color:var(--ink-d1d5db)] text-sm mb-6">
-          {exit ? `登录后${exit.back ? '打开消息图' : exit.label}，不会自动发布或扣点。` : '登录您的与会者账户，参与公论'}
+          {exit ? t('登录后{0}，不会自动发布或扣点。', exit.back ? t('打开消息图') : exit.label) : t('登录您的与会者账户，参与公论')}
         </p>
         {redirectReason && (
           <div role="status" className="bg-[color:var(--surface-451a03)] border border-[color:var(--line-92400e)] text-[color:var(--ink-fde68a-2)] rounded-lg px-3 py-2 text-sm mb-4">
-            {redirectReason}
+            {systemLabel(redirectReason)}
           </div>
         )}
         {error && (
           <div role="alert" className="bg-[color:var(--surface-450a0a)] border border-[color:var(--line-991b1b)] text-[color:var(--ink-fecaca-2)] rounded-lg px-3 py-2 text-sm mb-4">
-            {error}
+            {systemLabel(error)}
           </div>
         )}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="login-username" className="block text-sm font-medium text-[color:var(--ink-e5e7eb-2)] mb-1">与会者名</label>
+            <label htmlFor="login-username" className="block text-sm font-medium text-[color:var(--ink-e5e7eb-2)] mb-1">{t('与会者名')}</label>
             <input
               id="login-username"
               type="text"
@@ -95,12 +99,12 @@ function PasswordLogin({onClose, onRegister, onSuccess, closeText = '返回首�
               value={username}
               disabled={loading}
               onChange={e => { setUsername(e.target.value); setAgreementRequired(false); setAccepted(false); }}
-              placeholder="请输入与会者名"
+              placeholder={t('请输入与会者名')}
               className="auth-input"
             />
           </div>
           <div>
-            <label htmlFor="login-password" className="block text-sm font-medium text-[color:var(--ink-e5e7eb-2)] mb-1">密码</label>
+            <label htmlFor="login-password" className="block text-sm font-medium text-[color:var(--ink-e5e7eb-2)] mb-1">{t('密码')}</label>
             <input
               id="login-password"
               type="password"
@@ -109,7 +113,7 @@ function PasswordLogin({onClose, onRegister, onSuccess, closeText = '返回首�
               disabled={loading}
               value={password}
               onChange={e => setPassword(e.target.value)}
-              placeholder="请输入密码"
+              placeholder={t('请输入密码')}
               className="auth-input"
             />
           </div>
@@ -120,19 +124,17 @@ function PasswordLogin({onClose, onRegister, onSuccess, closeText = '返回首�
             style={{ ...dialogStyles.primaryButton, padding: '9px 14px' }}
             className="w-full disabled:opacity-50 disabled:cursor-wait"
           >
-            {loading ? '登录中…' : '登录'}
+            {loading ? t('登录中…') : t('登录')}
           </button>
         </form>
         <DouyinLoginButton disabled={loading} onError={setError} returnTo={authReturnPath(location.pathname === '/login'
           ? location.state : {returnTo: location.pathname + location.search})} />
-        <p className="mt-4 text-center text-sm text-[color:var(--ink-9ca3af)]">
-          还没有账户？{' '}
-          {onRegister
-            ? <button type="button" onClick={onRegister} className="text-[color:var(--ink-60a5fa-2)] hover:underline font-medium">立即注册</button>
-            : <Link to="/register" replace={!!exit} state={location.state} className="text-[color:var(--ink-60a5fa-2)] hover:underline font-medium">立即注册</Link>}
+        <p className="mt-4 text-center text-sm text-[color:var(--ink-9ca3af)]">{t('还没有账户？ ')}{onRegister
+            ? <button type="button" onClick={onRegister} className="text-[color:var(--ink-60a5fa-2)] hover:underline font-medium">{t('立即注册')}</button>
+            : <Link to="/register" replace={!!exit} state={location.state} className="text-[color:var(--ink-60a5fa-2)] hover:underline font-medium">{t('立即注册')}</Link>}
         </p>
         <button type="button" onClick={() => { close(); window.dispatchEvent(new Event('open-export-viewer')); }}
-          style={{ ...dialogStyles.button, width: '100%', marginTop: 16 }}>打开讨论或文件</button>
+          style={{ ...dialogStyles.button, width: '100%', marginTop: 16 }}>{t('打开讨论或文件')}</button>
         <button type="button" onClick={close} style={{ ...dialogStyles.button, width: '100%', marginTop: 16 }}>{exit?.label ?? closeText}</button>
       </div>} />
   );

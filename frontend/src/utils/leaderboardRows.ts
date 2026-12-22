@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { User } from '../types';
 import type { buildLeaderboardMetrics } from './leaderboardMetrics';
 import { isTextMessage } from './leaderboardMetrics';
@@ -143,7 +144,7 @@ export function buildLeaderboardRows(metrics: ReturnType<typeof buildLeaderboard
           messageId: message.id,
           userId: (username === message.author ? message.authorId : undefined) ?? nameToId.get(username) ?? '',
           username,
-          preview: (message.content || '').replace(/\s+/g, ' ').slice(0, 60) || '(无内容)',
+          preview: (message.content || '').replace(/\s+/g, ' ').slice(0, 60) || translate('(无内容)'),
           stakeTotal,
           truthStake,
           stanceStake,

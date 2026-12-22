@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 export type FeishuMeetingSource = { kind: 'feishu'; baseToken: string; tableId: string };
 
 const invitePrefix = 'gonglun:feishu-invite:';
@@ -37,13 +38,13 @@ export function parseFeishuDocumentAddress(input: string): { source: FeishuMeeti
     if (url.protocol !== 'https:' || url.port || url.username || url.password || !isFeishuHostname(url.hostname)) continue;
     const base = /^\/base\/([a-zA-Z0-9]+)\/?$/.exec(url.pathname)?.[1];
     const tables = [...new Set(url.searchParams.getAll('table'))];
-    if (tables.length > 1) throw new Error('链接包含多个数据表，请只选择一张表。');
+    if (tables.length > 1) throw new Error(translate('链接包含多个数据表，请只选择一张表。'));
     const source = feishuSourceFromIds(base, tables[0]);
     if (source) sources.set(feishuArchiveOrigin(source), { source, hostname: url.hostname });
   }
-  if (sources.size > 1) throw new Error('检测到多个数据表，请每次选择一张表。');
+  if (sources.size > 1) throw new Error(translate('检测到多个数据表，请每次选择一张表。'));
   const source = sources.values().next().value;
-  if (!source) throw new Error('请在飞书多维表格中打开具体数据表，复制地址栏中含 /base/ 和 table= 的链接。');
+  if (!source) throw new Error(translate('请在飞书多维表格中打开具体数据表，复制地址栏中含 /base/ 和 table= 的链接。'));
   return source;
 }
 
@@ -55,7 +56,7 @@ const invitePattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[
 
 export function parseFeishuInvite(value: string | null | undefined) {
   const invite = value?.trim().toLowerCase() || undefined;
-  if (invite && !invitePattern.test(invite)) throw new Error('邀请码格式有误，请复制完整的邀请码或邀请链接。');
+  if (invite && !invitePattern.test(invite)) throw new Error(translate('邀请码格式有误，请复制完整的邀请码或邀请链接。'));
   return invite;
 }
 

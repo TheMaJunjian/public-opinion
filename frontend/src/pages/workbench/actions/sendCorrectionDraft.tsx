@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/messages';
 import type {
   UnitSelection
 } from "../../../utils/modelBridge";
@@ -26,14 +27,14 @@ export async function prepareAddressedCorrection(dependencies: Pick<DraftSendDep
     if (isReviewAudit(message)) {
       const part=message.parts?.find(part=>part.id===target.reference?.partId);
       if(part?.type!=='text'||target.reference?.memberId||target.reference?.path?.some(key=>key!=='text'))
-        throw new Error('审核只能更正理由文字；改变判断请新增审核消息');
+        throw new Error(translate('审核只能更正理由文字；改变判断请新增审核消息'));
     }
     const current = dependencies.correctionVersions.get(message.id)?.current;
     if (target.reference?.range) {
       const selectedPart = message.parts?.find(part => part.id === target.reference?.partId);
       if (selectedPart?.type === 'data' && target.selection.kind === 'text'
         && resolveReference(target.reference, () => message as unknown as CoreMessage) !== target.selection.text)
-        throw new Error('显示的正文已变化，请重新选字');
+        throw new Error(translate('显示的正文已变化，请重新选字'));
       const displayed = current ? withCorrectionContent(message, current.content, current.changes, current.snapshot) : message;
       let offset = 0;
       for (const part of message.parts ?? []) {
@@ -43,7 +44,7 @@ export async function prepareAddressedCorrection(dependencies: Pick<DraftSendDep
         const shown = displayed.parts?.find(candidate => candidate.id === part.id);
         const content = shown?.type === 'text' ? shown.text : shown?.type === 'code' ? shown.source : shown?.type === 'web' ? shown.excerpt || shown.url : original;
         if (target.selection.kind === 'text' && content.slice(target.reference.range.start, target.reference.range.end) !== target.selection.text)
-          throw new Error('显示的正文已变化，请重新选字');
+          throw new Error(translate('显示的正文已变化，请重新选字'));
         // DOM ranges are local to a part; effective changes use full-body offsets.
         const changes = (current?.changes ?? []).filter(change => change.start >= offset && change.end <= offset + original.length)
           .map(change => ({ ...change, start: change.start - offset, end: change.end - offset }));
@@ -62,7 +63,7 @@ export async function prepareAddressedCorrection(dependencies: Pick<DraftSendDep
       relMsgId: '__new-correction__', x: window.innerWidth / 2, y: window.innerHeight / 2,
       reversePreview: { ...prepared, mode: 'direct', correctionKind: 'TEXT' }
     });
-  } catch (error) { setSendError(error instanceof Error ? error.message : '无法修改所选部件'); }
+  } catch (error) { setSendError(error instanceof Error ? error.message : translate('无法修改所选部件')); }
   return;
 }
 
@@ -70,7 +71,7 @@ export async function prepareTextCorrection(dependencies: Pick<DraftSendDependen
   const { setSendError, msgMap, setComparisonPopup } = dependencies;
   const correctionTarget = effectiveTargets[0];
   if (correctionTarget.selection.kind !== 'text') {
-    setSendError('更正只能选择原始内容中的一个文本字段');
+    setSendError(translate('更正只能选择原始内容中的一个文本字段'));
     return;
   }
   const originalContent = msgMap.get(correctionTarget.messageId)?.content ?? '';
@@ -81,14 +82,14 @@ export async function prepareTextCorrection(dependencies: Pick<DraftSendDependen
     originalContent,
   );
   if (correctedContent == null) {
-    setSendError('更正只能针对一条文本消息或其片段');
+    setSendError(translate('更正只能针对一条文本消息或其片段'));
     return;
   }
   if (correctionSelectionIsStale(
     originalContent,
     correctionTarget.selection,
   )) {
-    setSendError('当前选择已不再匹配原始内容');
+    setSendError(translate('当前选择已不再匹配原始内容'));
     return;
   }
   const beforeContent = originalContent;
@@ -103,7 +104,7 @@ export async function prepareCorrectionChain(dependencies: Pick<DraftSendDepende
   const { showAlert, edges, msgMap, setSendError, setComparisonPopup } = dependencies;
   const uniqueTargetMids = Array.from(new Set(effectiveTargets.map(u => u.messageId)));
   if (uniqueTargetMids.length !== 1) {
-    showAlert("更正关系目前仅支持单个目标消息");
+    showAlert(translate('更正关系目前仅支持单个目标消息'));
     return;
   }
   const rawTargetMid = uniqueTargetMids[0];
@@ -139,7 +140,7 @@ export async function prepareCorrectionChain(dependencies: Pick<DraftSendDepende
     msgMap.get(ancestorTargetMid)?.content,
   );
   if (generated === null) {
-    showAlert("更正关系目标必须是普通文本消息");
+    showAlert(translate('更正关系目标必须是普通文本消息'));
     return;
   }
   if (correctionSelectionIsStale(
@@ -147,7 +148,7 @@ export async function prepareCorrectionChain(dependencies: Pick<DraftSendDepende
     ?? '',
     resolvedTargets[0].selection,
   )) {
-    setSendError('当前片段已被其他更正修改，请基于最新内容新建更正');
+    setSendError(translate('当前片段已被其他更正修改，请基于最新内容新建更正'));
     return;
   }
   const beforeContent = msgMap.get(ancestorTargetMid)?.content ?? generated;

@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/messages';
 import React from "react";
 import type { Relation, TargetRef } from "../../../types";
 import { getPresentationSpec } from "../../../types";
@@ -235,10 +236,10 @@ interface GetContainerMembershipTargetErrorDependencies extends ContainerTargetD
 export function getContainerMembershipTargetError(context: GetContainerMembershipTargetErrorDependencies, units: UnitSelection[]): string | null {
   const { relations } = context;
   if (units.some(unit => !isWholeMessageSelection(unit, unit.messageId) || unit.reference?.revision !== undefined)) {
-    return '组织成员需选择当前完整消息；已选元素、文本片段和历史版本可用于引用或讨论。';
+    return translate('组织成员需选择当前完整消息；已选元素、文本片段和历史版本可用于引用或讨论。');
   }
   const attached = getDependentDisplayTargets({ relationById: new Map(relations.map(relation => [relation.id, relation])),reviewContext:context.reviewContext }, units)[0];
-  if (attached) return `消息 ${attached.messageId} 跟随依赖消息显示，不能作为容器的独立成员。`;
+  if (attached) return translate('消息 {0} 跟随依赖消息显示，不能作为容器的独立成员。', attached.messageId);
   const selectedIds = new Set(wholeMessageUnits(units).map(unit => unit.messageId));
   const blockedContainerIds = new Set(
     relations
@@ -260,19 +261,19 @@ export function getContainerMembershipTargetError(context: GetContainerMembershi
   const errors = memberships.flatMap(membership => {
     if (!membership.sourceMessageId) return [];
     const containerType = relations.find(relation => relation.id === membership.sourceMessageId)?.relationType?.toUpperCase();
-    const containerTypeLabel = containerType === 'ARRANGE' ? '排列'
-      : containerType === 'MERGE' ? '归并'
-        : containerType === 'SUMMARY' ? '总结'
-          : containerType ?? '未知';
+    const containerTypeLabel = containerType === 'ARRANGE' ? translate('排列')
+      : containerType === 'MERGE' ? translate('归并')
+        : containerType === 'SUMMARY' ? translate('总结')
+          : containerType ?? translate('未知');
     return membership.targetRefs
       .filter(ref => isSelectedMember(ref, membership.id))
       .map(ref => {
         const targetId = ref.kind === 'relation' ? ref.relationId : ref.messageId;
-        return `消息(${targetId})已加入${containerTypeLabel}关系消息(${membership.sourceMessageId})，不能作为独立目标。`;
+        return translate('消息({0})已加入{1}关系消息({2})，不能作为独立目标。', targetId, containerTypeLabel, membership.sourceMessageId);
       });
   });
   return errors.length > 0
-    ? `以下消息不能作为具体容器的独立目标：\n${[...new Set(errors)].join('\n')}`
+    ? translate('以下消息不能作为具体容器的独立目标：\n{0}', [...new Set(errors)].join('\n'))
     : null;
 }
 
@@ -296,12 +297,12 @@ export function getContainerCycleError(context: GetContainerCycleErrorDependenci
   const target = wholeMessageUnits(units).find(unit => forbiddenIds.has(unit.messageId));
   if (!target) return null;
   const targetType = relationById.get(target.messageId)?.relationType?.toUpperCase();
-  const targetLabel = targetType === 'ARRANGE' ? '排列'
-    : targetType === 'MERGE' ? '归并'
-      : targetType === 'SUMMARY' ? '总结'
-        : targetType === 'CLASSIFY' ? '分类'
-          : '容器';
-  return `不能将${targetLabel}消息(${target.messageId})作为目标，否则会形成容器循环。`;
+  const targetLabel = targetType === 'ARRANGE' ? translate('排列')
+    : targetType === 'MERGE' ? translate('归并')
+      : targetType === 'SUMMARY' ? translate('总结')
+        : targetType === 'CLASSIFY' ? translate('分类')
+          : translate('容器');
+  return translate('不能将{0}消息({1})作为目标，否则会形成容器循环。', targetLabel, target.messageId);
 }
 
 interface GetJoinContainerCycleErrorDependencies {
@@ -317,15 +318,15 @@ export function getJoinContainerCycleError(context: GetJoinContainerCycleErrorDe
     const target = relationById.get(targetId);
     if (!target || !['CLASSIFY', 'MERGE', 'ARRANGE', 'SUMMARY'].includes(target.relationType.toUpperCase())) continue;
     if (sourceContainerId !== targetId && !getContainerAncestorChain(sourceContainerId, relations).includes(targetId)) continue;
-    const targetLabel = target.relationType.toUpperCase() === 'ARRANGE' ? '排列'
-      : target.relationType.toUpperCase() === 'MERGE' ? '归并'
-        : target.relationType.toUpperCase() === 'SUMMARY' ? '总结'
-          : '分类';
-    const sourceLabel = source.relationType.toUpperCase() === 'ARRANGE' ? '排列'
-      : source.relationType.toUpperCase() === 'MERGE' ? '归并'
-        : source.relationType.toUpperCase() === 'SUMMARY' ? '总结'
-          : '分类';
-    return `已有${targetLabel}消息(${targetId})不能加入${sourceLabel}消息(${sourceContainerId})，因为两者已存在包含关系，会形成容器循环。`;
+    const targetLabel = target.relationType.toUpperCase() === 'ARRANGE' ? translate('排列')
+      : target.relationType.toUpperCase() === 'MERGE' ? translate('归并')
+        : target.relationType.toUpperCase() === 'SUMMARY' ? translate('总结')
+          : translate('分类');
+    const sourceLabel = source.relationType.toUpperCase() === 'ARRANGE' ? translate('排列')
+      : source.relationType.toUpperCase() === 'MERGE' ? translate('归并')
+        : source.relationType.toUpperCase() === 'SUMMARY' ? translate('总结')
+          : translate('分类');
+    return translate('已有{0}消息({1})不能加入{2}消息({3})，因为两者已存在包含关系，会形成容器循环。', targetLabel, targetId, sourceLabel, sourceContainerId);
   }
   return null;
 }
@@ -377,8 +378,8 @@ export function hasCrossNonReferenceTextLinkForClassifyTargets(context: HasCross
     const owned=ownership.owned(container.id);
     const member=[...selected].find(id=>owned.textIds.has(id)||owned.relationIds.has(id));
     if(member){
-      const label=type==='MERGE'?'归并':type==='SUMMARY'?'总结':'排列';
-      return `消息(${member})已在${label}消息(${container.id})中，不能拆分已有容器，请选择整个容器。`;
+      const label=type==='MERGE'?translate('归并'):type==='SUMMARY'?translate('总结'):translate('排列');
+      return translate('消息({0})已在{1}消息({2})中，不能拆分已有容器，请选择整个容器。', member, label, container.id);
     }
   }
   return null;

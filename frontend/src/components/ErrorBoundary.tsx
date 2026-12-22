@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import React from 'react';
 
 interface Props {
@@ -34,8 +35,8 @@ export default class ErrorBoundary extends React.Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
-    console.error('[ErrorBoundary] 渲染崩溃:', error.message);
-    console.error('[ErrorBoundary] 组件栈:', info.componentStack);
+    console.error(translate('[ErrorBoundary] 渲染崩溃:'), error.message);
+    console.error(translate('[ErrorBoundary] 组件栈:'), info.componentStack);
 
     // removeChild NotFoundError is a known React 18 concurrent reconciler
     // race condition.  A synchronous setState in componentDidCatch triggers
@@ -60,7 +61,7 @@ export default class ErrorBoundary extends React.Component<Props, State> {
           fontFamily: 'system-ui, sans-serif',
         }}>
           <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 12, color: 'var(--ink-ff6b6b)' }}>
-            {moduleFailed ? '页面组件加载失败' : '渲染错误'}
+            {moduleFailed ? translate('页面组件加载失败') : translate('渲染错误')}
           </div>
           <pre style={{
             whiteSpace: 'pre-wrap',
@@ -72,7 +73,7 @@ export default class ErrorBoundary extends React.Component<Props, State> {
             maxHeight: 400,
             overflow: 'auto',
           }}>
-            {this.state.error?.message ?? '未知错误'}
+            {this.state.error?.message ?? translate('未知错误')}
           </pre>
           <button
             // React.lazy caches rejected imports. Resetting this boundary alone
@@ -91,7 +92,7 @@ export default class ErrorBoundary extends React.Component<Props, State> {
               fontSize: 13,
             }}
           >
-            {moduleFailed ? '重新加载页面' : '重试'}
+            {moduleFailed ? translate('重新加载页面') : translate('重试')}
           </button>
         </div>
       );

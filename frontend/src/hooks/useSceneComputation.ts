@@ -1,3 +1,4 @@
+import { systemLabel, translate } from '../i18n/messages';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { computeSceneLayout } from '../utils/frameLayout';
 import { planMessageStructures } from '../utils/messageStructurePlan';
@@ -11,7 +12,7 @@ type Result = ReturnType<typeof computeSceneLayout> | ReturnType<typeof planMess
 export type SceneLayoutComputer = typeof computeSceneLayout;
 const compute = (job: Job, layoutComputer?: SceneLayoutComputer): Result => {
   if (job.kind === 'structures') return planMessageStructures(job.input);
-  if (!layoutComputer) throw new Error('图形布局需要提供同步计算器');
+  if (!layoutComputer) throw new Error(translate('图形布局需要提供同步计算器'));
   return layoutComputer(job.input);
 };
 
@@ -53,7 +54,7 @@ export function useSceneComputation<K extends Job['kind']>(inputJob: Extract<Job
       const request = latest.current;
       if (!request) return;
       if (event.data.id === request.id) {
-        if (event.data.error) request.fail(new Error(event.data.error));
+        if (event.data.error) request.fail(new Error(systemLabel(event.data.error)));
         else request.finish(event.data.result);
       } else {
         active.current = request.id;

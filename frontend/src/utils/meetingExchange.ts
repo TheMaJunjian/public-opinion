@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { bindRoles, entryValue, meetingHeader, textOf, type MeetingDelta, type MeetingEntry, type ModifiedMeetingEntry, type Message, type Part } from '@gonglun/core';
 import type { ExportData } from '../api/client';
 import { isNativeLocalMessage } from './nativeZhihuView';
@@ -17,25 +18,25 @@ const invalid = '会议增量格式或发言记录无效，未导入。';
 
 export function parseEntry(input: unknown): Entry {
   const entry = entryValue(input, true);
-  if (!entry) throw new Error(invalid);
+  if (!entry) throw new Error(translate(invalid));
   return entry;
 }
 
 function publicRow(row: object) {
   const value = row as Record<string, unknown>;
   if (value.restricted || value.moderation || value.supersededBy || (isObject(value.state) && value.state.suppressed)) {
-    throw new Error('文件含受限、受审核或已隐藏的消息，不能作为会议文件交换。');
+    throw new Error(translate('文件含受限、受审核或已隐藏的消息，不能作为会议文件交换。'));
   }
 }
 
 function extractEntries(data: ExportData): Entry[] {
-  if (data.format !== 'gonglun-view-3' || data.formatVersion !== 5 || 'source' in data || 'changes' in data) throw new Error(notShared);
+  if (data.format !== 'gonglun-view-3' || data.formatVersion !== 5 || 'source' in data || 'changes' in data) throw new Error(translate(notShared));
   const relations = new Map(data.relations.map(row => [row.id, row]));
-  if (relations.size !== data.relations.length) throw new Error(invalid);
+  if (relations.size !== data.relations.length) throw new Error(translate(invalid));
   for (const row of data.relations) publicRow(row);
   const entries = data.messages.filter(row => !(data.meetingIntegrity && meetingNotice(row))).map(row => {
     publicRow(row);
-    if (!isNativeLocalMessage(row) || row.revision !== 1) throw new Error(notShared);
+    if (!isNativeLocalMessage(row) || row.revision !== 1) throw new Error(translate(notShared));
     const speakerTitle = speakerSignatureOf(row)?.title;
     const common = { id: row.id, speakerId: row.authorId, speaker: row.author, at: row.createdAt, ...(speakerTitle && { speakerTitle }) };
     const parts = row.parts!.filter(p => p.id !== 'local-origin');
@@ -47,13 +48,13 @@ function extractEntries(data: ExportData): Entry[] {
     const link = parts.find(p => p.type === 'relation');
     const origin = row.parts!.find(p => p.id === 'local-origin');
     if (data.meeting?.nativeRelations && !(origin?.type === 'data' && isObject(origin.value) && origin.value.entryType === 'reply')) {
-      if ((row.relationType ?? null) !== (relation?.relationType ?? null)) throw new Error(invalid);
+      if ((row.relationType ?? null) !== (relation?.relationType ?? null)) throw new Error(translate(invalid));
       relations.delete(row.id);
       // The JOIN ID is assigned by the signature. It is implicit in its own history record.
       const nativeParts = parts.map(p => {
         if (p.type !== 'data' || p.id !== 'membership-history' || !isObject(p.value) || !isObject(p.value.membershipHistory)) return p;
         const { id, ...history } = p.value.membershipHistory;
-        if (id !== row.id) throw new Error(invalid);
+        if (id !== row.id) throw new Error(translate(invalid));
         return { ...p, value: { ...p.value, membershipHistory: history } };
       });
       return parseEntry({ ...common, type: 'native', relationType: row.relationType ?? null, parts: JSON.parse(JSON.stringify(nativeParts)) });
@@ -61,36 +62,36 @@ function extractEntries(data: ExportData): Entry[] {
     if (row.relationType !== 'REPLY' || relation?.relationType !== 'REPLY' || row.kind !== 'RELATION'
       || !link || link.relation !== 'reply' || !keysAre(link.roles, ['target', 'source'])
       || parts.some(p => p !== link && !(p.type === 'data' && p.id === 'data' && isObject(p.value) && keysAre(p.value, ['uiType'])))
-      || link.roles.source?.length !== 1 || !Array.isArray(link.roles.target)) throw new Error(notShared);
+      || link.roles.source?.length !== 1 || !Array.isArray(link.roles.target)) throw new Error(translate(notShared));
     const whole = (b: { reference: unknown }) => {
       const r = b.reference;
-      if (!isObject(r) || !keysAre(r, ['messageId', 'revision', 'context']) || (r.revision !== undefined && r.revision !== 1)) throw new Error(notShared);
+      if (!isObject(r) || !keysAre(r, ['messageId', 'revision', 'context']) || (r.revision !== undefined && r.revision !== 1)) throw new Error(translate(notShared));
       if (r.context !== undefined) {
         const c = r.context;
-        if (!isObject(c) || !['BODY', 'MESSAGE'].includes(String(c.kind)) || !keysAre(c, ['kind', 'version'])) throw new Error(notShared);
+        if (!isObject(c) || !['BODY', 'MESSAGE'].includes(String(c.kind)) || !keysAre(c, ['kind', 'version'])) throw new Error(translate(notShared));
         const version = c.version;
         if (version !== undefined && (!isObject(version) || version.format !== 2 || version.messageId !== r.messageId
-          || version.revision !== 1 || !Array.isArray(version.corrections) || version.corrections.length)) throw new Error(notShared);
+          || version.revision !== 1 || !Array.isArray(version.corrections) || version.corrections.length)) throw new Error(translate(notShared));
       }
       return r.messageId;
     };
     relations.delete(row.id);
     return parseEntry({ ...common, type: 'reply', source: whole(link.roles.source[0]), targets: link.roles.target.map(whole) });
   });
-  if (relations.size) throw new Error(invalid);
+  if (relations.size) throw new Error(translate(invalid));
   validateCollection(entries, !!data.meetingIntegrity);
   return entries;
 }
 
 function validateCollection(entries: Entry[], allowMissing = false) {
   const rows = new Map(entries.map(e => [e.id, e]));
-  if (rows.size !== entries.length) throw new Error('会议发言编号重复。');
+  if (rows.size !== entries.length) throw new Error(translate('会议发言编号重复。'));
   const authors = new Map<string, string>();
   for (const e of entries) {
-    if (!allowMissing && authors.has(e.speakerId) && authors.get(e.speakerId) !== e.speaker) throw new Error('同一发言人编号对应不同署名。');
+    if (!allowMissing && authors.has(e.speakerId) && authors.get(e.speakerId) !== e.speaker) throw new Error(translate('同一发言人编号对应不同署名。'));
     authors.set(e.speakerId, e.speaker);
     if (e.type === 'reply' && [e.source, ...e.targets].some(id => !(allowMissing && !rows.has(id)) && rows.get(id)?.type !== 'text')) {
-      throw new Error('缺少回复引用的文字发言。请先导入含原发言的增量，再重新导入此文件。');
+      throw new Error(translate('缺少回复引用的文字发言。请先导入含原发言的增量，再重新导入此文件。'));
     }
   }
 }
@@ -98,16 +99,16 @@ function validateCollection(entries: Entry[], allowMissing = false) {
 async function checkMeeting(data: ExportData) {
   const m = data.meeting;
   if (!m || m.version !== 1 || !uuid.test(m.id) || !Array.isArray(m.baseIds) || new Set(m.baseIds).size !== m.baseIds.length
-    || !/^[0-9a-f]{64}$/.test(m.baseHash)) throw new Error('请先打开组织者分发的会议起始文件。');
+    || !/^[0-9a-f]{64}$/.test(m.baseHash)) throw new Error(translate('请先打开组织者分发的会议起始文件。'));
   const entries = extractEntries(data);
   const rows = new Map(entries.map(e => [e.id, e]));
   const base = m.baseIds.map(id => {
     const e = rows.get(id);
-    if (!e) throw new Error('会议起始文件缺少原始发言。');
+    if (!e) throw new Error(translate('会议起始文件缺少原始发言。'));
     return e;
   });
   validateCollection(base);
-  if (await hashBase(m.id, base) !== m.baseHash) throw new Error('会议起始内容与指纹不一致。');
+  if (await hashBase(m.id, base) !== m.baseHash) throw new Error(translate('会议起始内容与指纹不一致。'));
   return { m, entries, base };
 }
 
@@ -143,7 +144,7 @@ function records(entries: Entry[], nativeRelations = false, origins?: ReadonlyMa
       relations.push({ ...row, ...info });
     } else if (e.type === 'native' && e.relationType) {
       const primary = parts.find(p => p.type === 'relation' && p.id === 'relation');
-      if (primary?.type !== 'relation') throw new Error(invalid);
+      if (primary?.type !== 'relation') throw new Error(translate(invalid));
       const roles = primary.roles;
       const targets = roles.target ?? roles.members ?? roles.member ?? [];
       const sourceRefs = (roles.source ?? roles.parent ?? []).map(b => b.reference);
@@ -163,7 +164,7 @@ function records(entries: Entry[], nativeRelations = false, origins?: ReadonlyMa
 }
 
 export async function createMeetingStart(source: ExportData): Promise<ExportData> {
-  if (source.meeting) throw new Error('已打开会议文件。');
+  if (source.meeting) throw new Error(translate('已打开会议文件。'));
   const base = extractEntries(source), id = crypto.randomUUID();
   return { format: 'gonglun-view-3', formatVersion: 5, exportedAt: new Date().toISOString(),
     scope: { messageId: null, title: '离线会议' }, ...records(base),
@@ -177,7 +178,7 @@ export async function restoreMeetingDocument(data: ExportData, options: { startO
     const empty = { ...data, ...records(base, m.nativeRelations), users: data.users };
     return reconcileMeetingRecords(empty, { entries, modified: modifiedNotices(data) }, undefined, data.messages).data;
   }
-  if (options.startOnly && entries.length !== base.length) throw new Error('所选文件含会后记录，请使用最初生成的会议起始文件。');
+  if (options.startOnly && entries.length !== base.length) throw new Error(translate('所选文件含会后记录，请使用最初生成的会议起始文件。'));
   const baseIds = new Set(m.baseIds);
   const ordered = entries.length === base.length ? base : [...base, ...entries.filter(entry => !baseIds.has(entry.id))];
   return { format: 'gonglun-view-3', formatVersion: 5, exportedAt: data.exportedAt,
@@ -209,9 +210,9 @@ export class MeetingEntryConflict extends Error {
 export async function importMeetingDelta(data: ExportData, input: unknown) {
   const { m, entries, base } = await checkMeeting(data);
   if (!isObject(input) || input.format !== 'gonglun-meeting-delta' || input.version !== 1
-    || !keysAre(input, ['format','version','meetingId','baseHash','entries']) || !Array.isArray(input.entries)) throw new Error(invalid);
-  if (input.meetingId !== m.id || input.baseHash !== m.baseHash) throw new Error('会议编号或起始内容不匹配。');
-  if (!m.nativeRelations && input.entries.some(e => isObject(e) && e.type === 'native')) throw new Error(notShared);
+    || !keysAre(input, ['format','version','meetingId','baseHash','entries']) || !Array.isArray(input.entries)) throw new Error(translate(invalid));
+  if (input.meetingId !== m.id || input.baseHash !== m.baseHash) throw new Error(translate('会议编号或起始内容不匹配。'));
+  if (!m.nativeRelations && input.entries.some(e => isObject(e) && e.type === 'native')) throw new Error(translate(notShared));
   if (data.meetingIntegrity) {
     const parsed = input.entries.map(parseEntry);
     const known = new Map(entries.map(e => [e.id, e]));
@@ -223,7 +224,7 @@ export async function importMeetingDelta(data: ExportData, input: unknown) {
   const incoming = new Map<string, Entry>();
   for (const item of input.entries) {
     const e = parseEntry(item), duplicate = incoming.get(e.id);
-    if (duplicate && JSON.stringify(e) !== JSON.stringify(duplicate)) throw new Error('增量中同一发言编号对应不同内容。');
+    if (duplicate && JSON.stringify(e) !== JSON.stringify(duplicate)) throw new Error(translate('增量中同一发言编号对应不同内容。'));
     incoming.set(e.id, e);
   }
   const conflicts: string[] = [];
@@ -245,7 +246,7 @@ export async function importMeetingDelta(data: ExportData, input: unknown) {
   const users = new Map(data.users?.map(user => [user.id, user]));
   for (const user of normalized.users) {
     const existing = users.get(user.id);
-    if (existing && existing.username !== user.username) throw new Error('发言人与本机用户编号冲突。');
+    if (existing && existing.username !== user.username) throw new Error(translate('发言人与本机用户编号冲突。'));
     if (!existing) users.set(user.id, user);
   }
   return { added, data: { ...data, users: [...users.values()],
@@ -281,9 +282,9 @@ export async function appendedMeetingDelta(data: ExportData, source: ExportData)
   const delta=await exportMeetingDelta({...data,messages:data.messages.slice(source.messages.length),
     relations:data.relations.slice(source.relations.length)});
   for(const entry of delta.entries){
-    if (index.types.has(entry.id)) throw new Error('会议发言编号重复。');
+    if (index.types.has(entry.id)) throw new Error(translate('会议发言编号重复。'));
     if (entry.type==='reply' && references(entry).some(id=>index.types.has(id) && index.types.get(id)!=='text')) {
-      throw new Error('缺少回复引用的文字发言。请先导入含原发言的增量，再重新导入此文件。');
+      throw new Error(translate('缺少回复引用的文字发言。请先导入含原发言的增量，再重新导入此文件。'));
     }
   }
   return delta;

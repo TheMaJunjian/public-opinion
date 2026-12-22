@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { createContext, useContext, useEffect, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { invitationActions, type InvitationCounts } from '@gonglun/core';
@@ -52,21 +53,24 @@ export function WorkbenchInvitations({ rows, owner, children }: {
 
 const stop = (event: SyntheticEvent) => event.stopPropagation();
 function CardLink({ path, children, title }: { path: string; children: ReactNode; title: string }) {
+  const t = useTranslation();
   return <Link to={path} target="_blank" rel="noopener noreferrer" data-gesture-disabled="true" data-rel-overlay="true"
     onMouseDown={stop} onPointerDown={stop} onMouseUp={stop} onDoubleClick={stop} onClick={stop} onKeyDown={stop}
-    title={title + '（新标签页）'} style={{ fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap',
+    title={title + t('（新标签页）')} style={{ fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap',
       color: 'var(--fragment-accent)', textDecoration: 'underline', textUnderlineOffset: 2 }}>{children}</Link>;
 }
 export function WorkbenchContact({ message }: { message: DemoMessage }) {
+  const t = useTranslation();
   const counts = useContext(Invitations);
   if (!counts || !message.authorId || message.authorId === 'system' || message.readerPreview || message.restricted) return null;
   return <>
-    <CardLink path={personPath(message.authorId)} title="查看与会者名片">查看名片</CardLink>
-    {counts[message.id] && <CardLink path={peoplePath(message.id)} title="查看原文的发言、表态与邀答">查看参与者</CardLink>}
+    <CardLink path={personPath(message.authorId)} title={t('查看与会者名片')}>{t('查看名片')}</CardLink>
+    {counts[message.id] && <CardLink path={peoplePath(message.id)} title={t('查看原文的发言、表态与邀答')}>{t('查看参与者')}</CardLink>}
   </>;
 }
 
 export function WorkbenchInvitation({ message, selectedUnits }: { message: DemoMessage; selectedUnits?: readonly UnitSelection[] }) {
+  const t = useTranslation();
   const counts = useContext(Invitations);
   if (!counts || message.readerPreview || message.restricted) return null;
   const event = message.parts?.find(p => p.type === 'relation' &&
@@ -74,13 +78,13 @@ export function WorkbenchInvitation({ message, selectedUnits }: { message: DemoM
   if (event?.type === 'relation') {
     const id = event.relation === 'invite-response' ? message.id :
       (event.roles.invitation ?? event.roles.target)?.[0]?.reference.messageId;
-    return id ? <CardLink path={invitationPath(id)} title="查看该项邀答">邀答详情</CardLink> : null;
+    return id ? <CardLink path={invitationPath(id)} title={t('查看该项邀答')}>{t('邀答详情')}</CardLink> : null;
   }
   const count = counts[message.id];
   if (!count) return null;
   const selected = selectedInvitation(message, selectedUnits);
-  if (selected) return <CardLink path={selected.path} title="在邀答页核对选段和受邀人">{selected.label}</CardLink>;
-  return <CardLink path={invitePath(message.id)} title={count.total ? `邀请 ${count.total} 人，已有 ${count.answered} 人回应` : '请指定的与会者回应'}>
-    {count.total ? `回应 ${count.answered}/${count.total}` : '请回应'}
+  if (selected) return <CardLink path={selected.path} title={t('在邀答页核对选段和受邀人')}>{selected.label}</CardLink>;
+  return <CardLink path={invitePath(message.id)} title={count.total ? t('邀请 {0} 人，已有 {1} 人回应', count.total, count.answered) : t('请指定的与会者回应')}>
+    {count.total ? t('回应 {0}/{1}', count.answered, count.total) : t('请回应')}
   </CardLink>;
 }

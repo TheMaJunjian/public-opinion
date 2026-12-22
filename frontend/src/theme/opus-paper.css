@@ -96,7 +96,7 @@
 :root[data-theme='opus'][data-appearance='opus-paper'] .message-read-stamp { color: var(--text-secondary); border-color: var(--skin-border); }
 
 /* Desk numbering, quieter explanations and a clear final send action. */
-:root[data-theme='opus'][data-appearance='opus-paper'] .app-navbar :is(.theme-trigger, a[href='/about.html']) { font-size: 13px; font-weight: 500; }
+:root[data-theme='opus'][data-appearance='opus-paper'] .app-navbar :is(.theme-trigger, a[href='/about.html'], a[href='/about-en.html']) { font-size: 13px; font-weight: 500; }
 :root[data-theme='opus'][data-appearance='opus-paper'] [data-workbench-view-toolbar] { background: var(--surface-panel) !important; border-bottom: 1px solid var(--skin-border); }
 :root[data-theme='opus'][data-appearance='opus-paper'] [data-workbench-view-toolbar] button { min-height: 28px; }
 :root[data-theme='opus'][data-appearance='opus-paper'] .workbench-operation-panel { padding: 12px !important; gap: 10px !important; }
@@ -181,13 +181,13 @@
 }
 :root[data-theme='opus'][data-appearance='opus-paper'] .themed-message:not([data-skin-carrier='record']) [data-message-settlement-actions] { font-size: 12px !important; gap: 8px !important; color: #696258; }
 :root[data-theme='opus'][data-appearance='opus-paper'] .themed-message:not([data-skin-carrier='record']) [data-message-settlement-actions] button { min-width: 24px; min-height: 24px; padding: 3px !important; color: #696258 !important; }
-:root[data-theme='opus'][data-appearance='opus-paper'] .themed-message:not([data-skin-carrier='record']) button[aria-label^='查看加入消息'],
-:root[data-theme='opus'][data-appearance='opus-paper'] .themed-message:not([data-skin-carrier='record']) button[aria-label^='查看被加入消息'] {
+:root[data-theme='opus'][data-appearance='opus-paper'] .themed-message:not([data-skin-carrier='record']) button[data-join-direction='incoming'],
+:root[data-theme='opus'][data-appearance='opus-paper'] .themed-message:not([data-skin-carrier='record']) button[data-join-direction='outgoing'] {
   padding: 3px 0 !important; font: 400 12px/1.5 system-ui, sans-serif !important;
   color: #696258 !important; background: none !important; border: 0 !important; border-radius: 0 !important;
   text-decoration: underline; text-decoration-color: #c8bfaf; text-underline-offset: 4px;
 }
-:root[data-theme='opus'][data-appearance='opus-paper'] .themed-message:not([data-skin-carrier='record']) button[aria-label^='查看被加入消息'] { margin-left: 4px; }
+:root[data-theme='opus'][data-appearance='opus-paper'] .themed-message:not([data-skin-carrier='record']) button[data-join-direction='outgoing'] { margin-left: 4px; }
 :root[data-theme='opus'][data-appearance='opus-paper'] .themed-message[data-skin-type='classify']:not([data-skin-carrier='record']) .message-card-title,
 :root[data-theme='opus'][data-appearance='opus-paper'] .themed-message[data-skin-type='classify']:not([data-skin-carrier='record']) .message-card-title .message-card-body {
   font-size: calc(18px + var(--recommendation-level, 0) * var(--message-font-range)) !important;
@@ -235,7 +235,7 @@
 :root[data-theme='opus'][data-appearance='opus-paper'] [data-skin-frame-header]:is([data-skin-type='classify'], [data-skin-type='summary']) .organization-frame-members { margin-top: 0 !important; padding-top: 8px; border-top: 1px solid #e8e1d5; color: #696258 !important; font: 400 12px/1.6 system-ui, sans-serif !important; }
 :root[data-theme='opus'][data-appearance='opus-paper'] .organization-frame-heading [data-message-settlement-actions] { font-size: 12px !important; gap: 8px !important; color: #696258; }
 :root[data-theme='opus'][data-appearance='opus-paper'] .organization-frame-heading [data-message-settlement-actions] button { min-width: 24px; min-height: 24px; padding: 3px !important; color: #696258 !important; }
-:root[data-theme='opus'][data-appearance='opus-paper'] .organization-frame-records button:is([aria-label^='查看加入消息'], [aria-label^='查看被加入消息']) {
+:root[data-theme='opus'][data-appearance='opus-paper'] .organization-frame-records button:is([data-join-direction='incoming'], [data-join-direction='outgoing']) {
   padding: 3px 0 !important; font: 400 12px/1.5 system-ui, sans-serif !important; color: #696258 !important;
   background: none !important; border: 0 !important; border-radius: 0 !important;
   text-decoration: underline; text-decoration-color: #c8bfaf; text-underline-offset: 4px;

@@ -1,3 +1,4 @@
+import { useTranslation } from '../../i18n/useTranslation';
 import StakeTierBadge, { SkinOrnament } from '../../theme/StakeTierBadge';
 import DiscussionReplies from '../DiscussionReplies';
 import type { MouseEvent, ReactNode } from 'react';
@@ -37,14 +38,15 @@ export default function OrganizationFrameHeader({ message, messageId, kind, dept
   onValue?: (messageId: string) => void;
   onTextMouseUp?: (event: MouseEvent<HTMLElement>, messageId: string) => void;
 }) {
-  const label = kind === 'summary' ? '总结' : kind === 'merge' ? '归并' : kind === 'arrange' ? '排列' : '分类';
+  const t = useTranslation();
+  const label = kind === 'summary' ? t('总结') : kind === 'merge' ? t('归并') : kind === 'arrange' ? t('排列') : t('分类');
   const hasFrameCard = kind === 'merge' || kind === 'arrange';
   const title = getRelationTitle(message?.relationPayload) || (memberCount === undefined ? label : `${label}（${memberCount}）`);
   const content = kind === 'summary' ? (message?.relationPayload?.separateTitle ? message.content : getRelationTitle(message?.relationPayload) || message?.content) || title : title;
   const typeBadge = <MessageElement data-skin-type-label="true" label={label}
     style={{ flexShrink: 0, fontSize: 10, fontWeight: hasFrameCard?700:600, padding: hasFrameCard?'2px 6px':'1px 6px', borderRadius: hasFrameCard?4:999, background: kind === 'arrange' ? 'var(--surface-rgba-167-139-250-0-2)' : kind === 'merge' ? 'var(--surface-rgba-148-163-184-0-22)' : kind === 'summary' ? 'var(--surface-rgba-52-211-153-0-2)' : 'var(--surface-rgba-34-197-94-0-2)', color: kind === 'arrange' ? 'var(--ink-c4b5fd)' : kind === 'merge' ? 'var(--ink-cbd5e1)' : kind === 'summary' ? 'var(--ink-6ee7b7)' : 'var(--ink-86efac)' }}
   >{label}</MessageElement>;
-  const depthBadge = depth !== undefined && <span className="skin-frame-depth" style={{display:'none'}} title={`框架层级：第 ${depth + 1} 层`}>{['Ⅰ','Ⅱ','Ⅲ'][depth] ?? depth + 1}</span>;
+  const depthBadge = depth !== undefined && <span className="skin-frame-depth" style={{display:'none'}} title={t('框架层级：第 {0} 层', depth + 1)}>{['Ⅰ','Ⅱ','Ⅲ'][depth] ?? depth + 1}</span>;
   const identity = <div className="organization-frame-identity" data-card-header="true" style={{fontSize:10,color:'var(--ink-9ca3af)',textAlign:'right'}}><span className="organization-frame-identity-content" data-card-header-content="true" style={{display:'inline-flex',whiteSpace:'nowrap',width:'max-content'}}><StakeTierBadge counts={counts} /><span className="organization-frame-id" title={messageId}><bdi dir="ltr">{messageId}</bdi></span><MessageDisplayMarker messageId={messageId} /><GitCommentHistory message={message}/></span></div>;
   const sender = message && <><MessageCardSelfStake message={message}/><SpeakerTitle message={message} withName /></>;
   if(hasFrameCard)return <><SkinOrnament />
@@ -63,7 +65,7 @@ export default function OrganizationFrameHeader({ message, messageId, kind, dept
   </>;
   return <><SkinOrnament />
     <CardWidthHandle messageId={messageId} />
-    {activeText && <div style={{fontSize:11,color:'var(--ink-0b84ff)',marginBottom:4}}>拖选文字即可选择片段，或点击已有高亮片段</div>}
+    {activeText && <div style={{fontSize:11,color:'var(--ink-0b84ff)',marginBottom:4}}>{t('拖选文字即可选择片段，或点击已有高亮片段')}</div>}
     <div className="organization-frame-heading" style={{display:'contents'}}>
     {identity}
     <div className="organization-frame-content-row" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>

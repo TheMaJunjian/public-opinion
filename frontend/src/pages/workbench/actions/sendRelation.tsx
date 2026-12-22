@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/messages';
 import { sendErrorMessage } from './sendErrors';
 import React from "react";
 import { api } from "../../../api";
@@ -44,7 +45,7 @@ export async function sendTagRelation(dependencies: SendTagRelationDependencies,
     const anonSrcId = sources[0]?.messageId??`anon:${relId}`;
     return { id: nextId("edge"), relationMessageId: relId, relationType: isReadStatus ? secondaryRelationType : "tag", from: { messageId: anonSrcId, selection: { kind: "whole" } }, to: target, relationLabel: isReadStatus ? secondaryRelationType : tagLabel } as DemoEdge;
   } catch (e) {
-    showAlert(`建立标注关系失败: ${sendErrorMessage(e)}`);
+    showAlert(translate('建立标注关系失败: {0}', sendErrorMessage(e)));
     return null;
   }
 }
@@ -107,7 +108,7 @@ export async function handleCreateRelationWithSourcesAndTargets(dependencies: Ha
           });
           await registerCreatedRelationInCurrentClassify(backendRel);
           newEdgesList.push(buildEdges({ ...src }, { ...t }, "notify", "notify", backendRel.id));
-        } catch (e) { showAlert(`建立通知关系失败: ${sendErrorMessage(e)}`); }
+        } catch (e) { showAlert(translate('建立通知关系失败: {0}', sendErrorMessage(e))); }
       }
     }
   } else if (relationType === "reply") {
@@ -136,7 +137,7 @@ export async function handleCreateRelationWithSourcesAndTargets(dependencies: Ha
             const relId = backendRel.id;
             await registerCreatedRelationInCurrentClassify(backendRel);
             newEdgesList.push(buildEdges({ ...srcUnit }, { ...t }, "reply", replyEdgeLabel, relId));
-          } catch (e) { showAlert(`建立回复关系失败: ${sendErrorMessage(e)}`); }
+          } catch (e) { showAlert(translate('建立回复关系失败: {0}', sendErrorMessage(e))); }
         }
       }
     }
@@ -149,7 +150,7 @@ export async function handleCreateRelationWithSourcesAndTargets(dependencies: Ha
           try {
             const backendRel = await createRel(scopeMessageId, { relationType: relationType.toUpperCase(), sourceMessageId: sourceId, sourceRefs: mergeUnits([], sources.filter(source => source.messageId === sourceId)).map(source => unitSelectionToReference(source, msgMap)), targetRefs: [unitSelectionToTargetRef(t, msgMap)] });
             await registerCreatedRelationInCurrentClassify(backendRel);
-          } catch (e) { showAlert(`建立关系失败: ${sendErrorMessage(e)}`); }
+          } catch (e) { showAlert(translate('建立关系失败: {0}', sendErrorMessage(e))); }
         }
       }
     } else {
@@ -158,7 +159,7 @@ export async function handleCreateRelationWithSourcesAndTargets(dependencies: Ha
         try {
           const backendRel = await createRel(scopeMessageId, { relationType: relationType.toUpperCase(), sourceMessageId: null, targetRefs: [unitSelectionToTargetRef(target, msgMap)] });
           await registerCreatedRelationInCurrentClassify(backendRel);
-        } catch (e) { showAlert(`建立关系失败: ${sendErrorMessage(e)}`); }
+        } catch (e) { showAlert(translate('建立关系失败: {0}', sendErrorMessage(e))); }
       }
     }
   } else if (relationType === "recommend" || relationType === "archive" || relationType === "attention" || relationType === "block") {
@@ -173,7 +174,7 @@ export async function handleCreateRelationWithSourcesAndTargets(dependencies: Ha
         await registerCreatedRelationInCurrentClassify(backendRel);
         const anonSrcId = `anon:${backendRel.id}`;
         newEdgesList.push(buildEdges({ messageId: anonSrcId, selection: { kind: "whole" } }, target, relationType, label, relId));
-      } catch (e) { showAlert(`建立关系失败: ${sendErrorMessage(e)}`); }
+      } catch (e) { showAlert(translate('建立关系失败: {0}', sendErrorMessage(e))); }
     }
   } else if (relationType === "tag") {
     // TAG: user-to-message relation with no source message; label stored as tagLabel.
@@ -214,7 +215,7 @@ export async function handleCreateRelationWithSourcesAndTargets(dependencies: Ha
             const newEdge = buildEdges({ ...srcUnit }, { ...t }, "reference", refEdgeLabel, relId);
             await registerCreatedRelationInCurrentClassify(backendRel);
             setEdges(prev => [...prev, newEdge]);
-          } catch (e) { showAlert(`建立引用关系失败: ${sendErrorMessage(e)}`); }
+          } catch (e) { showAlert(translate('建立引用关系失败: {0}', sendErrorMessage(e))); }
         }
       }
     }
@@ -235,7 +236,7 @@ export async function handleCreateRelationWithSourcesAndTargets(dependencies: Ha
             const relId = backendRel.id;
             await registerCreatedRelationInCurrentClassify(backendRel);
             newEdgesList.push(buildEdges({ ...srcUnit }, { ...t }, "annotation", label, relId));
-          } catch (e) { showAlert(`建立注释关系失败: ${sendErrorMessage(e)}`); }
+          } catch (e) { showAlert(translate('建立注释关系失败: {0}', sendErrorMessage(e))); }
         }
       }
     }
@@ -243,7 +244,7 @@ export async function handleCreateRelationWithSourcesAndTargets(dependencies: Ha
     // Generic types (ARRANGE/CLASSIFY/MERGE/SUMMARY/PROPOSAL/CODE_CHANGE/OPERATIONS etc.) with source message.
     // CORRECT: single target only.
     if (relationType === "correct" && targets.length > 1) {
-      showAlert("更正关系只能有一个目标");
+      showAlert(translate('更正关系只能有一个目标'));
       return;
     }
     const uniqueSources = Array.from(new Set(sources.map(s => s.messageId)));
@@ -264,11 +265,11 @@ export async function handleCreateRelationWithSourcesAndTargets(dependencies: Ha
               newEdgesList.push(buildEdges({ ...srcUnit }, { ...t }, secType, label, relId));
             }
           }
-        } catch (e) { showAlert(`建立关系失败: ${sendErrorMessage(e)}`); }
+        } catch (e) { showAlert(translate('建立关系失败: {0}', sendErrorMessage(e))); }
       }
     }
   }
-  operationLog('创建关系', `type=${relationType} sources=${sources.length} targets=${targets.length} created=${newEdgesList.length} label=${label.slice(0, 80)}`);
+  operationLog(translate('创建关系'), `type=${relationType} sources=${sources.length} targets=${targets.length} created=${newEdgesList.length} label=${label.slice(0, 80)}`);
   setEdges(prev => [...prev, ...newEdgesList]);
 }
 
@@ -291,11 +292,11 @@ export async function createJoinRelationsForContainer(dependencies: CreateJoinRe
     .map(messageId => getDependentDisplayTarget(messageId))
     .find(Boolean);
   if (invalidTarget) {
-    setSendError(`消息 ${invalidTarget.messageId} 依赖消息 ${invalidTarget.dependencyId} 显示，不能创建加入消息`);
+    setSendError(translate('消息 {0} 依赖消息 {1} 显示，不能创建加入消息', invalidTarget.messageId, invalidTarget.dependencyId));
     return false;
   }
   if (targetMids.some(target => typeof target !== 'string' && (target.kind === 'text-fragment' || target.kind === 'relation' && target.part && target.part !== 'whole' || target.reference?.revision !== undefined || target.reference?.partId || target.reference?.memberId || target.reference?.path?.length || target.reference?.range))) {
-    setSendError('加入消息必须选择当前完整消息，不能选择部件、文本片段或历史版本');
+    setSendError(translate('加入消息必须选择当前完整消息，不能选择部件、文本片段或历史版本'));
     return false;
   }
   const joinStake = 1;
@@ -330,7 +331,7 @@ export async function createJoinRelationsForContainer(dependencies: CreateJoinRe
       });
       await appendCreatedRelation(relation);
     } catch (e) {
-      operationLog('加入分类失败', `containerId=${containerId.slice(-6)} target=${typeof target === 'string' ? target.slice(-6) : (target.kind === 'relation' ? target.relationId : target.messageId).slice(-6)} error=${String(e)}`);
+      operationLog(translate('加入分类失败'), `containerId=${containerId.slice(-6)} target=${typeof target === 'string' ? target.slice(-6) : (target.kind === 'relation' ? target.relationId : target.messageId).slice(-6)} error=${String(e)}`);
       throw e;
     }
   }

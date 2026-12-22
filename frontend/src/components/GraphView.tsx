@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { comparisonChanges } from '../pages/workbench/projections/comparisonChanges';
 import DiscussionReplies from './DiscussionReplies';
 import { focusComparisonDifference } from '../pages/workbench/projections/comparisonFocus';
@@ -255,10 +256,11 @@ const EMPTY_SCENE_LAYOUT = { layout: {} as Record<string, LayoutBox>, frameRects
 const COMPARISON_CANVAS_EXTRA_RIGHT_PAD = 96;
 
 function ComparisonGraphPair(props: GraphViewProps) {
+  const t = useTranslation();
   const subject=(props.relatedMessages??props.messages).find(message=>message.id===props.comparisonTargetId);
   const annotation=subject&&annotationAtReference(subject,{messageId:subject.id});
   const inverse=annotation&&oppositeAnnotation(annotation);
-  const annotationLabel=(action:NonNullable<typeof annotation>)=>`${({recommend:'推荐',archive:'冷藏',read:'已阅',unread:'未阅',follow:'关注',block:'拉黑'} as Record<string,string>)[action.relation]??action.relation}${action.payload.subType==='NO'?'（否）':action.payload.subType==='YES'?'（是）':''}生效`;
+  const annotationLabel=(action:NonNullable<typeof annotation>)=>t('{0}{1}生效', ({recommend:t('推荐'),archive:t('冷藏'),read:t('已阅'),unread:t('未阅'),follow:t('关注'),block:t('拉黑')} as Record<string,string>)[action.relation]??action.relation, action.payload.subType==='NO'?t('（否）'):action.payload.subType==='YES'?t('（是）'):'');
   const changes = useMemo(() => comparisonChanges(
     {messages:props.comparisonAgreeMessages??props.messages,edges:props.comparisonAgreeEdges??props.edges,widths:props.comparisonAgreeCardWidths},
     {messages:props.comparisonDisagreeMessages??props.messages,edges:props.comparisonDisagreeEdges??props.edges,widths:props.comparisonDisagreeCardWidths}),
@@ -342,34 +344,34 @@ function ComparisonGraphPair(props: GraphViewProps) {
   return (
     <div ref={pairRef} data-comparison-pair="true" style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 8, width: '100%', minHeight: '100%' }}>
       {agreePulse && <MessageJumpOverlay messageId={agreePulse.messageId} targetElement={agreePulse.element} targetRect={agreePulse.rect}
-        viewportElement={agreeViewportRef.current ?? undefined} hint={focusTargets?.agree.missing ? '此侧不显示该消息' : '已定位当前差异'} />}
+        viewportElement={agreeViewportRef.current ?? undefined} hint={focusTargets?.agree.missing ? t('此侧不显示该消息') : t('已定位当前差异')} />}
       {disagreePulse && <MessageJumpOverlay messageId={disagreePulse.messageId} targetElement={disagreePulse.element} targetRect={disagreePulse.rect}
-        viewportElement={disagreeViewportRef.current ?? undefined} hint={focusTargets?.disagree.missing ? '此侧不显示该消息' : '已定位当前差异'} />}
-      <div className="comparison-difference-toolbar" aria-label="受影响消息">
-        <span className="comparison-difference-count">{changes.length ? `差异 ${Math.min(changeIndex+1,changes.length)}／${changes.length}` : '当前条件下无显示差异'}</span>
-        <span className="comparison-difference-hint">{focusOnly?'当前消息及必要关联':'仅显示相关消息'}</span>
-        <button type="button" aria-label="只看当前差异" aria-pressed={focusOnly} disabled={!changes.length} onClick={()=>setFocusOnly(value=>!value)}
-          title="保留当前差异、发生变化的成员及两侧归属框架；再次点击恢复全部相关消息">只看当前差异：{focusOnly?'已开启':'已关闭'}</button>
-        <button type="button" disabled={!changeIndex} onClick={()=>setChangeIndex(index=>index-1)}>上一个差异</button>
-        <button type="button" disabled={changeIndex>=changes.length-1} onClick={()=>setChangeIndex(index=>index+1)}>下一个差异</button>
-        {changes.length>0&&<select aria-label="选择受影响消息" value={focusedChange?.id} onChange={event=>setChangeIndex(changes.findIndex(change=>change.id===event.target.value))}>
+        viewportElement={disagreeViewportRef.current ?? undefined} hint={focusTargets?.disagree.missing ? t('此侧不显示该消息') : t('已定位当前差异')} />}
+      <div className="comparison-difference-toolbar" aria-label={t('受影响消息')}>
+        <span className="comparison-difference-count">{changes.length ? t('差异 {0}／{1}', Math.min(changeIndex+1,changes.length), changes.length) : t('当前条件下无显示差异')}</span>
+        <span className="comparison-difference-hint">{focusOnly?t('当前消息及必要关联'):t('仅显示相关消息')}</span>
+        <button type="button" aria-label={t('只看当前差异')} aria-pressed={focusOnly} disabled={!changes.length} onClick={()=>setFocusOnly(value=>!value)}
+          title={t('保留当前差异、发生变化的成员及两侧归属框架；再次点击恢复全部相关消息')}>{t('只看当前差异：{0}', focusOnly?t('已开启'):t('已关闭'))}</button>
+        <button type="button" disabled={!changeIndex} onClick={()=>setChangeIndex(index=>index-1)}>{t('上一个差异')}</button>
+        <button type="button" disabled={changeIndex>=changes.length-1} onClick={()=>setChangeIndex(index=>index+1)}>{t('下一个差异')}</button>
+        {changes.length>0&&<select aria-label={t('选择受影响消息')} value={focusedChange?.id} onChange={event=>setChangeIndex(changes.findIndex(change=>change.id===event.target.value))}>
           {changes.map(change=><option key={change.id} value={change.id}>【{getMessageTypeLabel(change.message)}】{change.id} · {change.reasons.join('、')} · {change.message.content.slice(0,40)}</option>)}
         </select>}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: `${agreeRatio}fr 10px ${1 - agreeRatio}fr`, gap: 8, alignItems: 'stretch' }}>
       <ComparisonPane side="agree" label={annotation&&inverse?annotationLabel(annotation):undefined} recommended={props.comparisonRecommendedDisplay === 'agree'}>
-        {focusedChange&&<div style={{padding:6,fontSize:12}}>{focusedChange.id} · {focusedChange.reasons.join('、')}{focusTargets?.agree.missing?' · 此侧不显示'+(focusTargets.agree.id?'，已定位关联框架或消息':''):''}</div>}
-        <WorkbenchScrollViewport ref={agreeViewportRef} data-comparison-viewport="agree" aria-label="对比左侧" style={viewportStyle}>
-          {targetId&&focusTargets?.agree.missing&&!focusTargets.agree.id&&<div data-comparison-missing={targetId} role="status" style={{padding:12}}>此侧不显示此消息</div>}
+        {focusedChange&&<div style={{padding:6,fontSize:12}}>{focusedChange.id} · {focusedChange.reasons.join('、')}{focusTargets?.agree.missing?t(' · 此侧不显示')+(focusTargets.agree.id?t('，已定位关联框架或消息'):''):''}</div>}
+        <WorkbenchScrollViewport ref={agreeViewportRef} data-comparison-viewport="agree" aria-label={t('对比左侧')} style={viewportStyle}>
+          {targetId&&focusTargets?.agree.missing&&!focusTargets.agree.id&&<div data-comparison-missing={targetId} role="status" style={{padding:12}}>{t('此侧不显示此消息')}</div>}
           <GraphView {...props} {...props.comparisonAgreeContext} messages={displayPair.agree.messages} edges={displayPair.agree.edges} correctionVersions={props.comparisonAgreeCorrectionVersions ?? props.correctionVersions} cardWidths={props.comparisonAgreeCardWidths ?? props.cardWidths} invalidCorrectionIds={props.comparisonAgreeSuppressedRelIds ?? props.invalidCorrectionIds} hideMessageIds={props.comparisonAgreeMessages ? props.comparisonAgreeHideMessageIds : props.hideMessageIds} pendingMessageIds={focusTargets?.agree.id?[focusTargets.agree.id]:[]} highlightedMessageIds={new Set(focusTargets?.agree.id?[focusTargets.agree.id]:[])} expandAllFrames comparisonPair={false} comparisonSingle={false} comparisonDisplay="agree" comparisonSuppressedRelIds={props.comparisonAgreeSuppressedRelIds} autoCenterMessageId={null} />
         </WorkbenchScrollViewport>
       </ComparisonPane>
-      <div data-comparison-divider="true" onPointerDown={handleSplitPointerDown} role="separator" aria-orientation="vertical" aria-label="调整对比视图宽度"
+      <div data-comparison-divider="true" onPointerDown={handleSplitPointerDown} role="separator" aria-orientation="vertical" aria-label={t('调整对比视图宽度')}
         style={{ minWidth: 0, cursor: 'col-resize', background: 'var(--surface-3a3a3a)', borderRadius: 4, touchAction: 'none', userSelect: 'none' }} />
       <ComparisonPane side="disagree" label={inverse?annotationLabel(inverse):undefined} recommended={props.comparisonRecommendedDisplay === 'disagree'}>
-        {focusedChange&&<div style={{padding:6,fontSize:12}}>{focusedChange.id} · {focusedChange.reasons.join('、')}{focusTargets?.disagree.missing?' · 此侧不显示'+(focusTargets.disagree.id?'，已定位关联框架或消息':''):''}</div>}
-        <WorkbenchScrollViewport ref={disagreeViewportRef} data-comparison-viewport="disagree" aria-label="对比右侧" style={viewportStyle}>
-          {targetId&&focusTargets?.disagree.missing&&!focusTargets.disagree.id&&<div data-comparison-missing={targetId} role="status" style={{padding:12}}>此侧不显示此消息</div>}
+        {focusedChange&&<div style={{padding:6,fontSize:12}}>{focusedChange.id} · {focusedChange.reasons.join('、')}{focusTargets?.disagree.missing?t(' · 此侧不显示')+(focusTargets.disagree.id?t('，已定位关联框架或消息'):''):''}</div>}
+        <WorkbenchScrollViewport ref={disagreeViewportRef} data-comparison-viewport="disagree" aria-label={t('对比右侧')} style={viewportStyle}>
+          {targetId&&focusTargets?.disagree.missing&&!focusTargets.disagree.id&&<div data-comparison-missing={targetId} role="status" style={{padding:12}}>{t('此侧不显示此消息')}</div>}
           <GraphView {...props} {...props.comparisonDisagreeContext} messages={displayPair.disagree.messages} edges={displayPair.disagree.edges} correctionVersions={props.comparisonDisagreeCorrectionVersions ?? props.correctionVersions} cardWidths={props.comparisonDisagreeCardWidths ?? props.cardWidths} invalidCorrectionIds={props.comparisonDisagreeSuppressedRelIds ?? props.invalidCorrectionIds} hideMessageIds={props.comparisonDisagreeMessages ? props.comparisonDisagreeHideMessageIds : props.hideMessageIds} pendingMessageIds={focusTargets?.disagree.id?[focusTargets.disagree.id]:[]} highlightedMessageIds={new Set(focusTargets?.disagree.id?[focusTargets.disagree.id]:[])} expandAllFrames comparisonPair={false} comparisonSingle={false} comparisonDisplay="disagree" comparisonSuppressedRelIds={props.comparisonDisagreeSuppressedRelIds} autoCenterMessageId={null} />
         </WorkbenchScrollViewport>
       </ComparisonPane>
@@ -380,6 +382,7 @@ function ComparisonGraphPair(props: GraphViewProps) {
 }
 
 function GraphViewCanvas(props: GraphViewProps) {
+  const t = useTranslation();
   const perspectiveName = useReadingDisplayContext()?.input.perspective?.username;
   const startPositioning = useWorkbenchDrawingTask('positioning', true);
   const renderStartedAt = performance.now();
@@ -549,8 +552,8 @@ function GraphViewCanvas(props: GraphViewProps) {
     const expanded=messageIds.some(id=>visibleDecorationIds.has(id));
     return <button key={`decoration-toggle-${messageIds[0]}`} type="button"
       data-decoration-toggle={messageIds[0]} data-rel-overlay="true" data-frame-edge-id={edgeId}
-      aria-label={`${expanded?'收起':'显示'}装饰 ${messageIds[0]}`} aria-expanded={expanded}
-      title={`${expanded?'收起':'显示'}表态、标注和审核投票`}
+      aria-label={t('{0}装饰 {1}', expanded?t('收起'):t('显示'), messageIds[0])} aria-expanded={expanded}
+      title={t('{0}表态、标注和审核投票', expanded?t('收起'):t('显示'))}
       onMouseDown={event=>event.stopPropagation()} onMouseUp={event=>event.stopPropagation()}
       onKeyDown={event=>event.stopPropagation()} onDoubleClick={event=>event.stopPropagation()}
       onClick={event=>{
@@ -748,10 +751,10 @@ function GraphViewCanvas(props: GraphViewProps) {
       const ids = Array.isArray(message.relationPayload?.notifyUserIds)
         ? message.relationPayload.notifyUserIds.filter((id): id is string => typeof id === 'string')
         : [];
-      if (ids.length > 0) result.set(message.id, Array.from(new Set(ids), id => ({ id, username: `与会者 ${id}` })));
+      if (ids.length > 0) result.set(message.id, Array.from(new Set(ids), id => ({ id, username: t('与会者 {0}', id) })));
     }
     return result;
-  }, [messages]);
+  }, [messages, t]);
 
   const correctionVersionsByTargetMsgId = useMemo(
     () => props.correctionVersions ?? computeCorrectionVersions(messages, edges, invalidCorrectionIds),
@@ -1253,7 +1256,7 @@ function GraphViewCanvas(props: GraphViewProps) {
     const open=ids.filter(id=>visibleDecorationIds.has(id)&&overlays.edgeReviewBadges.has(id));
     if(!open.length)return null;
     return <div data-rel-overlay="true" data-frame-edge-id={edgeId} style={{position:'absolute',left,top,zIndex:15,display:'flex',gap:6,alignItems:'flex-start',whiteSpace:'nowrap'}}>
-      {open.map(id=><span key={id} data-review-host={id} role="group" aria-label={`消息 ${id} 的审核投票`}
+      {open.map(id=><span key={id} data-review-host={id} role="group" aria-label={t('消息 {0} 的审核投票', id)}
         style={{display:'inline-flex',alignItems:'flex-start',gap:3}}>
         {ids.length>1&&<span style={{fontSize:10}} title={id}>{msgMap.get(id)?.author} · {id.slice(0,8)}</span>}
         <span style={{display:'flex',flexDirection:'column',gap:TAG_V_GAP}}>
@@ -1319,20 +1322,18 @@ function GraphViewCanvas(props: GraphViewProps) {
       return version ? version.valid && !version.conflicted : !invalidCorrectionIds?.has(id);
     }).length;
     return <span style={{display:'inline-flex',alignItems:'center'}}><span data-skin-selected={isRelWholeSel(latest)} {...skinForMessage(latest)} data-msgid={latest} data-jump-msgids={records.join(' ')} data-rel-overlay="true"
-      data-skin-decoration="correct" title={`更正关系：${latest}；共${records.length}次更正，单击对比原文与当前正文，双击查看历史`}
+      data-skin-decoration="correct" title={t('更正关系：{0}；共{1}次更正，单击对比原文与当前正文，双击查看历史', latest, records.length)}
       onClick={event => { event.stopPropagation(); onInlineBadgeClick?.(event, latest); }}
       onDoubleClick={event => { event.stopPropagation(); onInlineBadgeDoubleClick?.(event, latest); }}
       style={{background:isRelWholeSel(latest)?'var(--surface-fbbf24)':'var(--surface-rgba-170-110-0-0-9)',color:isRelWholeSel(latest)?'var(--ink-111827)':'var(--ink-fff)',
         borderRadius:3,fontSize:9,padding:'0 4px',fontWeight:600,cursor:'pointer',pointerEvents:'auto',
-        whiteSpace:'nowrap',userSelect:'none',opacity:active ? 1 : 0.45}}>
-      ✏更正 {active}/{records.length}
-    </span></span>;
+        whiteSpace:'nowrap',userSelect:'none',opacity:active ? 1 : 0.45}}>{t('✏更正 {0}/{1}', active, records.length)}</span></span>;
   }
 
   const homeRoleLabel = (messageId: string) => {
-    if (props.homeMatchIds?.has(messageId)) return '命中';
+    if (props.homeMatchIds?.has(messageId)) return t('命中');
     const role = props.homeContextRoleByMessageId?.get(messageId);
-    return role === 'source' ? '来源' : role === 'target' ? '目标' : role === 'source-target' ? '来源/目标' : props.homeReasonByMessageId?.has(messageId) ? '上下文' : null;
+    return role === 'source' ? t('来源') : role === 'target' ? t('目标') : role === 'source-target' ? t('来源/目标') : props.homeReasonByMessageId?.has(messageId) ? t('上下文') : null;
   };
   const canvas=(
     <div ref={canvasRef} className={props.bulkSelection ? 'graph-box-select-canvas' : undefined} data-jump-canvas="true" data-discussion-layout={discussionEnabled||undefined} data-scene-instance={sceneInstance} data-layout-revision={sceneRevision.current.revision} style={{position:"relative",width:actualCanvasWidth,height:actualCanvasHeight,zIndex:0}}
@@ -1411,7 +1412,7 @@ function GraphViewCanvas(props: GraphViewProps) {
           }
           const validCorrectionCount = uniqueCorrBadges.filter(b => validCorrectionIds.has(b.relMsgId)).length;
           const correctionBadgeOpacity = validCorrectionCount === 0 ? 0.45 : 1;
-          const correctionBadgeLabel = `✏更正 ${validCorrectionCount}/${correctionCount}`;
+          const correctionBadgeLabel = t('✏更正 {0}/{1}', validCorrectionCount, correctionCount);
 
           // Phase 5: Stance path highlighting
           const isStanceTarget = stanceHighlight?.stanceMsgId === msg.id;
@@ -1470,7 +1471,7 @@ function GraphViewCanvas(props: GraphViewProps) {
           return (
             <div key={msg.id} data-msgid={msg.id} className="themed-message" {...skinForMessage(msg.id)} data-skin-type={msg.relationType ?? msg.kind} data-skin-carrier="content" data-stance-highlight={isStanceTarget ? "target" : isStanceEvidence ? "evidence" : undefined} data-message-kind={msg.kind} data-active-text={isText || undefined} data-whole-selected={isWhole || undefined} data-message-presentation={isRelationCard ? 'relation' : 'text'} ref={el=>{cardRefs.current[msg.id]=el;}}
               data-reader-preview={msg.readerPreview} role="group" tabIndex={0}
-              aria-label={msg.readerPreview ? '待发布的消息' : `消息 ${msg.id}，${isWhole ? '已选中' : '未选中'}`}
+              aria-label={msg.readerPreview ? t('待发布的消息') : t('消息 {0}，{1}', msg.id, isWhole ? t('已选中') : t('未选中'))}
               aria-keyshortcuts="Enter Space Shift+Enter" onKeyDown={activateMessageFromKeyboard}
               onClick={e=>openBranchFromCard(e,msg.id)} onDoubleClick={e=>onMessageDoubleClick(e,msg.id)}
               onMouseDown={e=>onMessageMouseDown?.(e,msg.id)} onMouseUp={e=>onMessageMouseUp?.(e,msg.id)}
@@ -1487,7 +1488,7 @@ function GraphViewCanvas(props: GraphViewProps) {
                       data-skin-selected={isRelWholeSel(correctionBadge.relMsgId)} {...skinForMessage(correctionBadge.relMsgId)} data-msgid={correctionBadge.relMsgId} data-jump-msgids={correctionBadgeJumpIds} data-rel-overlay="true"
                       onClick={ev=>{ev.stopPropagation();onInlineBadgeClick?.(ev,correctionBadge.relMsgId);}}
                       onDoubleClick={ev=>{ev.stopPropagation();onInlineBadgeDoubleClick?.(ev,correctionBadge.relMsgId);}}
-                      data-skin-decoration="correct" title={`更正关系：${correctionBadge.relMsgId}；共${correctionCount}次更正，单击对比原文与当前正文，双击查看历史`}
+                      data-skin-decoration="correct" title={t('更正关系：{0}；共{1}次更正，单击对比原文与当前正文，双击查看历史', correctionBadge.relMsgId, correctionCount)}
                       style={{background:isRelWholeSel(correctionBadge.relMsgId)?"var(--surface-fbbf24)":"var(--surface-rgba-170-110-0-0-9)",
                         color:isRelWholeSel(correctionBadge.relMsgId)?"var(--ink-111827)":"var(--ink-fff)",borderRadius:3,fontSize:9,padding:"0 4px",fontWeight:600,
                         cursor:"pointer",pointerEvents:"auto",
@@ -1522,7 +1523,7 @@ function GraphViewCanvas(props: GraphViewProps) {
                             data-skin-selected={isRelWholeSel(b.relMsgId)} {...skinForMessage(b.relMsgId)} data-msgid={b.relMsgId} data-jump-msgids={correctionBadgeJumpIds} data-rel-overlay="true"
                             onClick={ev=>{ev.stopPropagation();onInlineBadgeClick?.(ev,b.relMsgId);}}
                             onDoubleClick={ev=>{ev.stopPropagation();onInlineBadgeDoubleClick?.(ev,b.relMsgId);}}
-                            data-skin-decoration="correct" title={`更正关系：${b.relMsgId}；共${correctionCount}次更正，单击对比原文与当前正文，双击查看历史`}
+                            data-skin-decoration="correct" title={t('更正关系：{0}；共{1}次更正，单击对比原文与当前正文，双击查看历史', b.relMsgId, correctionCount)}
                             style={{background:isRelWholeSel(b.relMsgId)?"var(--surface-fbbf24)":"var(--surface-rgba-170-110-0-0-9)",
                               color:isRelWholeSel(b.relMsgId)?"var(--ink-111827)":"var(--ink-fff)",borderRadius:3,fontSize:9,padding:"0 4px",fontWeight:600,
                               cursor:"pointer",pointerEvents:"auto",
@@ -1538,12 +1539,12 @@ function GraphViewCanvas(props: GraphViewProps) {
                 )}
                 <div className="message-card-meta" style={{flexShrink:0,marginLeft:'auto',display:"flex",justifyContent:"flex-end",flexDirection:"column",alignItems:"flex-end"}}>
                   <span className="message-card-identity" style={{display:'inline-flex',alignItems:'center'}}>
-                  {msg.readerPreview ? <span className="reader-preview-badge">待发布</span> : msg.kind === "join" && onNavigateToMessage ? (
+                  {msg.readerPreview ? <span className="reader-preview-badge">{t('待发布')}</span> : msg.kind === "join" && onNavigateToMessage ? (
                     <span className="message-card-id"
                       data-rel-overlay="true"
                       onClick={e => { e.stopPropagation(); onNavigateToMessage(msg.id); }}
                       style={{opacity:0.95,fontFamily:"monospace",fontSize:10,color:"var(--ink-93c5fd)",cursor:"pointer",padding:"1px 4px",borderRadius:3,background:"var(--surface-rgba-59-130-246-0-15)",textDecoration:"underline",textUnderlineOffset:2}}
-                      title={`跳转到加入消息 ${msg.id} 的当前实际位置`}
+                      title={t('跳转到加入消息 {0} 的当前实际位置', msg.id)}
                     ><bdi dir="ltr">{msg.id}</bdi></span>
                   ) : (
                     <span className="message-card-id" title={msg.id} style={{opacity:0.7}}><bdi dir="ltr">{msg.id}</bdi></span>
@@ -1557,11 +1558,11 @@ function GraphViewCanvas(props: GraphViewProps) {
               </div>
               </div>
               {msg.state?.suppressed && ['summary', 'merge', 'arrange', 'classify'].includes(msg.relationType ?? '') && (
-                <div style={{ fontSize: 11, color: 'var(--ink-fcd34d)' }}>{msg.relationType === 'summary' ? '覆盖已取消' : '显示组织已取消'} · 原消息已恢复，仍可查看和表态</div>
+                <div style={{ fontSize: 11, color: 'var(--ink-fcd34d)' }}>{t('{0} · 原消息已恢复，仍可查看和表态', msg.relationType === 'summary' ? t('覆盖已取消') : t('显示组织已取消'))}</div>
               )}
               {isRejectedRelation(msg,rejectedRelationIds)&&<div style={{fontSize:11,color:'var(--ink-fcd34d)',display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
-                <span>显示效果已取消 · 记录与表态保留</span>
-                {props.onRelatedMessageNavigate&&<button onClick={event=>{event.stopPropagation();props.onRelatedMessageNavigate?.(msg.id);}}>查看有效时的效果</button>}
+                <span>{t('显示效果已取消 · 记录与表态保留')}</span>
+                {props.onRelatedMessageNavigate&&<button onClick={event=>{event.stopPropagation();props.onRelatedMessageNavigate?.(msg.id);}}>{t('查看有效时的效果')}</button>}
               </div>}
               {joinStatus && (
                 <div title={joinPresentation?.hint} style={{ fontSize: 10, fontWeight: 600, color: joinIsInvalid ? 'var(--ink-fca5a5)' : 'var(--ink-86efac)', alignSelf: 'flex-start', padding: '1px 6px', borderRadius: 4, background: joinIsInvalid ? 'var(--surface-rgba-239-68-68-0-16)' : 'var(--surface-rgba-34-197-94-0-15)', border: `1px solid ${joinIsInvalid ? 'var(--line-rgba-239-68-68-0-35)' : 'var(--line-rgba-34-197-94-0-3)'}` }}>
@@ -1570,10 +1571,10 @@ function GraphViewCanvas(props: GraphViewProps) {
               )}
               {msg.executedStance && needsSeparateStanceCard(msg, msgMap) && (
                 <div style={{ fontSize: 11, color: msg.executedStance.side === 'pro' ? 'var(--ink-86efac)' : 'var(--ink-fca5a5)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-                  {msg.executedStance.side === 'pro' ? '赞同' : '反对'}：{describeUnit({ messageId: msg.executedStance.target.messageId, reference: msg.executedStance.target, selection: { kind: 'whole' } }, msgMap.get(msg.executedStance.target.messageId))}
+                  {msg.executedStance.side === 'pro' ? t('赞同') : t('反对')}：{describeUnit({ messageId: msg.executedStance.target.messageId, reference: msg.executedStance.target, selection: { kind: 'whole' } }, msgMap.get(msg.executedStance.target.messageId))}
                 </div>
               )}
-              {isText&&<div style={{fontSize:11,color:"var(--ink-0b84ff)",marginBottom:4}}>拖选文字即可选择片段，或点击已有高亮片段</div>}
+              {isText&&<div style={{fontSize:11,color:"var(--ink-0b84ff)",marginBottom:4}}>{t('拖选文字即可选择片段，或点击已有高亮片段')}</div>}
               {msg.previewStance && <div><span data-jump-msgids={msg.previewStance.id} className="reader-preview-badge">{msg.previewStance.label}</span></div>}
               <MessageBody message={msg}>{(msg.kind === 'round' || msg.kind === 'round_result') ? (
                 <div ref={el=>{contentRefs.current[msg.id]=el;}} style={{fontSize:13,color:"var(--ink-f5f5f5)"}} onMouseUp={e=>onTextMouseUp(e,msg.id)}>
@@ -1597,14 +1598,12 @@ function GraphViewCanvas(props: GraphViewProps) {
               <DiscussionReplies messageId={msg.id} />
               {shareBadge(msg.id)}
               {(notifyUsersByRelationMsg.get(msg.id)?.length ?? 0) > 0 && (
-                <div style={{ marginTop: 6, fontSize: 11, color: 'var(--ink-67e8f9)' }}>
-                  通知与会者：
-                  {notifyUsersByRelationMsg.get(msg.id)!.map((notifyUser, index) => (
+                <div style={{ marginTop: 6, fontSize: 11, color: 'var(--ink-67e8f9)' }}>{t('通知与会者：')}{notifyUsersByRelationMsg.get(msg.id)!.map((notifyUser, index) => (
                     <React.Fragment key={notifyUser.id}>
                       {index > 0 && '、'}
                       <span
                         style={{ color: 'var(--ink-a5f3fc)' }}
-                        title={`通知与会者 ${notifyUser.username}`}
+                        title={t('通知与会者 {0}', notifyUser.username)}
                       >
                         {notifyUser.username}
                       </span>
@@ -1623,7 +1622,7 @@ function GraphViewCanvas(props: GraphViewProps) {
                         <span
                             onClick={(e) => { e.stopPropagation(); onNavigateToMessage(containerId); }}
                           style={{ fontSize: 10, fontFamily: "monospace", color: "var(--ink-93c5fd)", cursor: "pointer", padding: "1px 4px", borderRadius: 3, background: "var(--surface-rgba-59-130-246-0-15)", textDecoration: "underline", textUnderlineOffset: 2 }}
-                          title={`跳转到容器消息 ${containerId}`}
+                          title={t('跳转到容器消息 {0}', containerId)}
                         >{containerId}</span>
                       ) : (
                         <span style={{ fontSize: 10, fontFamily: "monospace", color: "var(--ink-6b7280-2)", padding: "1px 4px", borderRadius: 3, background: "var(--surface-rgba-107-114-128-0-1)" }}>{containerId}</span>
@@ -1631,7 +1630,7 @@ function GraphViewCanvas(props: GraphViewProps) {
                     </div>
                     {targetIds.length > 0 && (
                       <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
-                        <span style={{ fontSize: 10, color: "var(--ink-9ca3af)", flexShrink: 0 }}>目标:</span>
+                        <span style={{ fontSize: 10, color: "var(--ink-9ca3af)", flexShrink: 0 }}>{t('目标:')}</span>
                         {targetIds.map(tid => <span key={tid} data-join-target={tid} style={{display:'inline-flex',alignItems:'center',gap:4}}>
                           <JoinEndpointType messageId={tid} messages={relatedCatalog}/>
                           {
@@ -1640,13 +1639,13 @@ function GraphViewCanvas(props: GraphViewProps) {
                               key={tid}
                               onClick={(e) => { e.stopPropagation(); onNavigateToMessage(tid); }}
                               style={{ fontSize: 10, fontFamily: "monospace", color: "var(--ink-93c5fd)", cursor: "pointer", padding: "1px 4px", borderRadius: 3, background: "var(--surface-rgba-59-130-246-0-15)", textDecoration: "underline", textUnderlineOffset: 2 }}
-                              title={`跳转到消息 ${tid}`}
+                              title={t('跳转到消息 {0}', tid)}
                             >{tid}</span>
                           ) : (
                             <span key={tid} style={{ fontSize: 10, fontFamily: "monospace", color: "var(--ink-6b7280-2)", padding: "1px 4px", borderRadius: 3, background: "var(--surface-rgba-107-114-128-0-1)" }}>{tid}</span>
                           )
                           }
-                          {tid===props.joinFilterTargetId&&<span data-join-target-self={tid} style={{fontSize:10,color:'var(--ink-9ca3af)',whiteSpace:'nowrap'}}>（自身）</span>}
+                          {tid===props.joinFilterTargetId&&<span data-join-target-self={tid} style={{fontSize:10,color:'var(--ink-9ca3af)',whiteSpace:'nowrap'}}>{t('（自身）')}</span>}
                           </span>)}
                       </div>
                     )}
@@ -1661,7 +1660,7 @@ function GraphViewCanvas(props: GraphViewProps) {
         <div
           key={`actual-rect-${messageId}`}
           data-actual-message-rect={messageId}
-          title={`实际矩形：${messageId}（${Math.round(rect.width)} × ${Math.round(rect.height)}）`}
+          title={t('实际矩形：{0}（{1} × {2}）', messageId, Math.round(rect.width), Math.round(rect.height))}
           style={{
             position: 'absolute',
             left: rect.x,
@@ -1795,7 +1794,7 @@ function GraphViewCanvas(props: GraphViewProps) {
           const CORR_BADGE_W_EDGE=44;
           const relId=pe.edge.relationMessageId;
           const relation = msgMap.get(relId);
-          const previewLabel = relation?.readerPreview ? `待发布的${getMessageTypeLabel(relation)}` : undefined;
+          const previewLabel = relation?.readerPreview ? t('待发布的{0}', getMessageTypeLabel(relation)) : undefined;
           const showStatisticalStatus=!previewLabel&&!statusRendered.has(relId)&&!visibleNormalIds.includes(relId);
           if(showStatisticalStatus)statusRendered.add(relId);
           // A correction badge is shown either when this relation's edge label has been corrected
@@ -1815,7 +1814,7 @@ function GraphViewCanvas(props: GraphViewProps) {
           const box:LayoutBox={x:bb.x-padX-extraLeft,y:bb.y-padY,width:bb.width+padX*2+extraLeft+(showStatisticalStatus?EDGE_LABEL_HINT_GAP+EDGE_HINT_W:0),height:bb.height+padY*2};
           const isWhole=isRelWholeSel(relId),isFrag=isEdgeLabelFragSel(relId,pe.edge.id);
           return (
-            <div key={`hit-${pe.drawId}`} role="group" tabIndex={previewLabel ? undefined : 0} aria-label={previewLabel ?? `关系消息 ${relId}`}
+            <div key={`hit-${pe.drawId}`} role="group" tabIndex={previewLabel ? undefined : 0} aria-label={previewLabel ?? t('关系消息 {0}', relId)}
               aria-keyshortcuts={previewLabel ? undefined : 'Enter Space Shift+Enter'} onKeyDown={previewLabel ? undefined : activateMessageFromKeyboard}
               data-msgid={relId} data-jump-msgids={relId} data-directed-edge-label={relId} className="graph-edge-label-hit" data-frame-edge-id={pe.edge.id} data-rel-overlay="true" onClick={e=>onEdgeLabelSingleClick(e,relId,pe.edge.id)} onDoubleClick={e=>onEdgeLabelDoubleClick(e,relId)}
               style={{position:"absolute",left:box.x,top:box.y,width:box.width,height:box.height,zIndex:13,cursor:"pointer",pointerEvents:"auto",background:isWhole||isFrag?"var(--surface-rgba-91-65-0-0-35)":"transparent",borderRadius:6,border:isWhole||isFrag?"1px solid var(--line-rgba-251-191-36-0-95)":"1px solid transparent",boxShadow:isWhole||isFrag?"0 1px 4px var(--shadow-rgba-251-191-36-0-35)":"none"}}
@@ -1834,7 +1833,7 @@ function GraphViewCanvas(props: GraphViewProps) {
                   <div key={`corr-edge-${corrRelMsgId}`} data-msgid={corrRelMsgId} data-jump-msgids={corrRelMsgId} data-rel-overlay="true"
                     onClick={ev=>{ev.stopPropagation();onInlineBadgeClick?.(ev,corrRelMsgId);}}
                     onDoubleClick={ev=>{ev.stopPropagation();onInlineBadgeDoubleClick?.(ev,corrRelMsgId);}}
-                    data-skin-decoration="correct" data-skin-selected={isCorrSel} {...skinForMessage(corrRelMsgId)} title={`更正关系：${corrRelMsgId}；单击对比原文与当前正文，双击查看历史`}
+                    data-skin-decoration="correct" data-skin-selected={isCorrSel} {...skinForMessage(corrRelMsgId)} title={t('更正关系：{0}；单击对比原文与当前正文，双击查看历史', corrRelMsgId)}
                     style={{position:"absolute",left:2,top:"50%",transform:"translateY(-50%)",
                       width:CORR_BADGE_W_EDGE-4,background:isCorrSel?"var(--surface-fbbf24)":"var(--surface-rgba-170-110-0-0-9)",
                       color:isCorrSel?"var(--ink-111827)":"var(--ink-fff)",borderRadius:3,fontSize:9,padding:"0 3px",fontWeight:600,
@@ -1842,9 +1841,7 @@ function GraphViewCanvas(props: GraphViewProps) {
                       border:isCorrSel?"2px solid var(--line-fbbf24)":"1px solid var(--line-rgba-255-255-255-0-15)",
                       boxShadow:isCorrSel?"0 1px 4px var(--shadow-rgba-251-191-36-0-35)":"none",
                       whiteSpace:"nowrap",userSelect:"none",display:"flex",alignItems:"center",
-                      justifyContent:"center",boxSizing:"border-box" as const}}>
-                    ✏更正
-                  </div>
+                      justifyContent:"center",boxSizing:"border-box" as const}}>{t('✏更正')}</div>
                 );
               })()}
             </div>
@@ -1883,13 +1880,13 @@ function GraphViewCanvas(props: GraphViewProps) {
             const isSelected=isDecorationSelected(relId,kind);
             const bgColor=kind==="agree"?"var(--ink-rgba-2-150-80-0-9)":"var(--ink-rgba-200-40-40-0-9)";
             const icon=<ThemeIcon name={kind} fallback={kind==="agree"?"👍":"👎"} />;
-            const label=kind==="agree"?"赞":"反";
+            const label=kind==="agree"?t('赞'):t('反');
             items.push(
               <div key={`reldec-${kind}-${relId}`} {...skinForGroup(kind==='agree'?dec?.agreeRelMsgIds:dec?.disagreeRelMsgIds)} data-skin-decoration={kind} data-skin-selected={isSelected} data-msgid={relId}
                 data-jump-msgids={(kind==='agree'?dec?.agreeRelMsgIds:dec?.disagreeRelMsgIds)?.join(' ')} data-rel-overlay="true"
                 onClick={ev=>{ev.stopPropagation();}}
                 onDoubleClick={ev=>{ev.stopPropagation();onDecorationDoubleClick?.(ev,relId,kind);}}
-                title={`${kind==="agree"?"赞同":"反对"}：点击图标快速发送，点击数字区域切换选中，双击进入临时分类`}
+                title={t('{0}：点击图标快速发送，点击数字区域切换选中，双击进入临时分类', kind==="agree"?t('赞同'):t('反对'))}
                 style={{position:"absolute",left:decLeft,top:decTop,width:DEC_W,height:DEC_H,zIndex:14,
                   background:isSelected?"var(--surface-fbbf24)":bgColor,color:isSelected?"var(--ink-111827)":"var(--ink-fff)",borderRadius:4,display:"flex",alignItems:"center",
                   fontSize:11,pointerEvents:"auto",boxShadow:isSelected?"0 2px 6px var(--shadow-rgba-0-0-0-0-5)":"0 2px 6px var(--shadow-rgba-0-0-0-0-5)",border:isSelected?"2px solid var(--line-fbbf24)":"1px solid var(--line-rgba-255-255-255-0-08)",
@@ -1897,7 +1894,7 @@ function GraphViewCanvas(props: GraphViewProps) {
                 <div onClick={ev=>{ev.stopPropagation();onDecorationIconClick?.(relId,kind);}}
                   style={{width:DEC_ICON_W,height:"100%",display:"flex",alignItems:"center",justifyContent:"center",
                     cursor:"pointer",flexShrink:0,background:"var(--surface-rgba-0-0-0-0-15)",fontSize:12}}
-                  title={`点击：快速发送${kind==="agree"?"赞同":"反对"}`}>{icon}</div>
+                  title={t('点击：快速发送{0}', kind==="agree"?t('赞同'):t('反对'))}>{icon}</div>
                 <div onClick={ev=>{ev.stopPropagation();onDecorationBodyClick?.(ev,relId,kind);}}
                   style={{flex:1,height:"100%",display:"flex",alignItems:"center",justifyContent:"center",gap:2,cursor:"pointer"}}>
                   <span style={{fontWeight:700}}>{count}</span>
@@ -1921,13 +1918,13 @@ function GraphViewCanvas(props: GraphViewProps) {
           for (const {label:tagLabel,relMsgIds} of tagGroupMap.values()) {
             if(!visibleDecorationIds.has(relId))continue;
             const count=relMsgIds.length;
-            const displayLabel=count>1?`${tagLabel}（${count}人）`:tagLabel;
+            const displayLabel=count>1?t('{0}（{1}人）', tagLabel, count):tagLabel;
             const tagW=Math.max(TAG_MIN_W,displayLabel.length*8+8+28);
             items.push(
               <div key={`reltag-${relMsgIds[0]}`} data-msgid={relId} data-jump-msgids={[relId, ...relMsgIds].join(' ')} data-rel-overlay="true"
                 onClick={ev=>{ev.stopPropagation();onTagBodyClick?.(ev,relId,tagLabel,relMsgIds);}}
                 onDoubleClick={ev=>{ev.stopPropagation();onTagDoubleClick?.(ev,relId,tagLabel,relMsgIds);}}
-                data-skin-tag="true" data-skin-selected={relMsgIds.some(isRelWholeSel)} {...skinForGroup(relMsgIds)} title={`标注：${displayLabel}；单击选中，双击进入临时分类`}
+                data-skin-tag="true" data-skin-selected={relMsgIds.some(isRelWholeSel)} {...skinForGroup(relMsgIds)} title={t('标注：{0}；单击选中，双击进入临时分类', displayLabel)}
                 style={{position:"absolute",left:annotation.x-TAG_HIT_PAD_X,top:decTop-TAG_HIT_PAD,
                   width:tagW+2*TAG_HIT_PAD_X,height:TAG_H+2*TAG_HIT_PAD,
                   zIndex:14,cursor:"pointer",pointerEvents:"auto",background:"transparent",
@@ -1983,7 +1980,7 @@ function GraphViewCanvas(props: GraphViewProps) {
         // Nested frames need higher zIndex so clicks hit inner frame before outer
         const frameZ = 4 + (frameDepthMap.get(sf.relMsgId) ?? 0);
         const stripBase: React.CSSProperties={position:"absolute",zIndex:frameZ,cursor:"pointer",pointerEvents:"auto",background:"transparent"};
-        const title=`排列关系：${sf.relMsgId}；单击选中，双击展开详情`;
+        const title=t('排列关系：{0}；单击选中，双击展开详情', sf.relMsgId);
         const sfCorrInfo=correctedRelMsgTargets.get(sf.relMsgId);
         const cardHeaderRect = getMergeCardHeaderRect(sf.rect, measuredWidths[sf.relMsgId]);
         return (
@@ -2004,8 +2001,8 @@ function GraphViewCanvas(props: GraphViewProps) {
                 style={{...stripBase,left:x+width-HH,top:y+HH,width:HH,height:height-HH*2}}/>
             </>}
             {!sf.isBlankCorrected && <button type="button" data-arrange-card-toggle={sf.relMsgId}
-              aria-label={`${cardFrameIds.has(sf.relMsgId) ? '收起' : '显示'}排列消息卡 ${sf.relMsgId}`}
-              aria-expanded={cardFrameIds.has(sf.relMsgId)} title={`${cardFrameIds.has(sf.relMsgId) ? '收起' : '显示'}排列消息卡`}
+              aria-label={t('{0}排列消息卡 {1}', cardFrameIds.has(sf.relMsgId) ? t('收起') : t('显示'), sf.relMsgId)}
+              aria-expanded={cardFrameIds.has(sf.relMsgId)} title={t('{0}排列消息卡', cardFrameIds.has(sf.relMsgId) ? t('收起') : t('显示'))}
               onMouseDown={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}
               onClick={event => { event.stopPropagation(); setExpandedFrameIds(previous => previous.includes(sf.relMsgId)
                 ? previous.filter(id => id !== sf.relMsgId) : [...previous, sf.relMsgId]); }}
@@ -2016,7 +2013,7 @@ function GraphViewCanvas(props: GraphViewProps) {
             </button>}
             {cardFrameIds.has(sf.relMsgId) && virtual.mounted.has(sf.relMsgId) && <div data-msgid={sf.relMsgId} data-rel-overlay="true" data-frame-header="true" data-structural-card="true" data-frame-depth={frameDepthMap.get(sf.relMsgId) ?? 0} data-skin-frame-header="true" {...skinForMessage(sf.relMsgId)} data-skin-type="arrange" data-skin-selected={isRelWholeSel(sf.relMsgId)}
               data-measure-min-height={MERGE_CARD_H} ref={el => { cardRefs.current[sf.relMsgId] = el; }}
-              role="group" tabIndex={0} aria-label={`组织消息 ${sf.relMsgId}`} aria-keyshortcuts="Enter Space Shift+Enter"
+              role="group" tabIndex={0} aria-label={t('组织消息 {0}', sf.relMsgId)} aria-keyshortcuts="Enter Space Shift+Enter"
               onKeyDown={activateMessageFromKeyboard} onClick={handleClick} onDoubleClick={handleDblClick} title={title}
               style={{ position: 'absolute', left: cardHeaderRect.x, top: cardHeaderRect.y, width: cardHeaderRect.width, minHeight: cardHeaderRect.height,
                 zIndex: isRelWholeSel(sf.relMsgId)||activeTextSelectId===sf.relMsgId ? Math.max(GRAPH_SELECTED_CARD_LAYER, frameZ + 1) : frameZ + 1, cursor: 'pointer', pointerEvents: 'auto', userSelect: 'none', boxSizing: 'border-box',
@@ -2043,7 +2040,7 @@ function GraphViewCanvas(props: GraphViewProps) {
                 <div key={`corr-supp-${ci.corrRelMsgId}`} data-jump-visual-msgids={`${sf.relMsgId} ${ci.corrRelMsgId}`} data-rel-overlay="true"
                   onClick={ev=>{ev.stopPropagation();onInlineBadgeClick?.(ev,ci.corrRelMsgId);}}
                   onDoubleClick={ev=>{ev.stopPropagation();onInlineBadgeDoubleClick?.(ev,ci.corrRelMsgId);}}
-                  data-skin-decoration="correct" data-skin-selected={isCorrSel} {...skinForMessage(ci.corrRelMsgId)} title={`更正关系：${ci.corrRelMsgId}；单击对比原文与当前正文，双击查看历史`}
+                  data-skin-decoration="correct" data-skin-selected={isCorrSel} {...skinForMessage(ci.corrRelMsgId)} title={t('更正关系：{0}；单击对比原文与当前正文，双击查看历史', ci.corrRelMsgId)}
                   style={{position:"absolute",left:x+4,top:y-HH+1,zIndex:5,
                     background:isCorrSel?"var(--surface-fbbf24)":"var(--surface-rgba-170-110-0-0-9)",
                     color:isCorrSel?"var(--ink-111827)":"var(--ink-fff)",borderRadius:3,fontSize:9,padding:"0 4px",fontWeight:600,
@@ -2051,9 +2048,7 @@ function GraphViewCanvas(props: GraphViewProps) {
                     border:isCorrSel?"2px solid var(--line-fbbf24)":"1px solid var(--line-rgba-255-255-255-0-15)",
                     boxShadow:isCorrSel?"0 1px 4px var(--shadow-rgba-251-191-36-0-35)":"none",
                     whiteSpace:"nowrap",userSelect:"none",
-                    height:HH*2-2,display:"flex",alignItems:"center"}}>
-                  ✏更正
-                </div>
+                    height:HH*2-2,display:"flex",alignItems:"center"}}>{t('✏更正')}</div>
               );
             })()}
           </React.Fragment>
@@ -2075,8 +2070,8 @@ function GraphViewCanvas(props: GraphViewProps) {
         const headerKindColor = isSummaryHeader ? "var(--ink-34d399)" : "var(--ink-a78bfa)";
         const stripBase: React.CSSProperties={position:"absolute",zIndex:gfZ,cursor:"pointer",pointerEvents:"auto",background:"transparent"};
         const title=(gf.relType === "classify" || gf.relType === "summary")
-          ? `${gf.relType === "summary" ? "总结" : "分类"}：${gf.relMsgId}；单击选中，双击展开或收起框架`
-          : `${gf.relLabel}关系：${gf.relMsgId}；单击选中，双击展开详情`;
+          ? t('{0}：{1}；单击选中，双击展开或收起框架', gf.relType === "summary" ? t('总结') : t('分类'), gf.relMsgId)
+          : t('{0}关系：{1}；单击选中，双击展开详情', gf.relLabel, gf.relMsgId);
         const gfCorrInfo=correctedRelMsgTargets.get(gf.relMsgId);
         return (
           <React.Fragment key={`gf-hit-${gf.relMsgId}`}>
@@ -2099,7 +2094,7 @@ function GraphViewCanvas(props: GraphViewProps) {
                 <div key={`corr-gf-${ci.corrRelMsgId}`} data-jump-visual-msgids={`${gf.relMsgId} ${ci.corrRelMsgId}`} data-rel-overlay="true"
                   onClick={ev=>{ev.stopPropagation();onInlineBadgeClick?.(ev,ci.corrRelMsgId);}}
                   onDoubleClick={ev=>{ev.stopPropagation();onInlineBadgeDoubleClick?.(ev,ci.corrRelMsgId);}}
-                  data-skin-decoration="correct" data-skin-selected={isCorrSel} {...skinForMessage(ci.corrRelMsgId)} title={`更正关系：${ci.corrRelMsgId}；单击对比原文与当前正文，双击查看历史`}
+                  data-skin-decoration="correct" data-skin-selected={isCorrSel} {...skinForMessage(ci.corrRelMsgId)} title={t('更正关系：{0}；单击对比原文与当前正文，双击查看历史', ci.corrRelMsgId)}
                   style={{position:"absolute",left:x+4,top:y-HH+1,zIndex:5,
                     background:isCorrSel?"var(--surface-fbbf24)":"var(--surface-rgba-170-110-0-0-9)",
                     color:isCorrSel?"var(--ink-111827)":"var(--ink-fff)",borderRadius:3,fontSize:9,padding:"0 4px",fontWeight:600,
@@ -2107,19 +2102,17 @@ function GraphViewCanvas(props: GraphViewProps) {
                     border:isCorrSel?"2px solid var(--line-fbbf24)":"1px solid var(--line-rgba-255-255-255-0-15)",
                     boxShadow:isCorrSel?"0 1px 4px var(--shadow-rgba-251-191-36-0-35)":"none",
                     whiteSpace:"nowrap",userSelect:"none",
-                    height:HH*2-2,display:"flex",alignItems:"center"}}>
-                  ✏更正
-                </div>
+                    height:HH*2-2,display:"flex",alignItems:"center"}}>{t('✏更正')}</div>
               );
             })()}
             {virtual.mounted.has(gf.relMsgId) && (gf.relType === "classify" || gf.relType === "summary" || gf.relType === "merge") && (
               <div key={headerHidden?'controls':'card'} data-msgid={gf.relMsgId} data-rel-overlay="true" data-frame-header="true" data-structural-card={gf.relType==='merge'||undefined} data-frame-card-hidden={headerHidden||undefined} data-frame-depth={frameDepthMap.get(gf.relMsgId) ?? 0} data-skin-frame-header={headerHidden?undefined:'true'} {...(headerHidden?{}:skinForMessage(gf.relMsgId))} data-skin-type={headerHidden?undefined:gf.relType} data-skin-selected={isRelWholeSel(gf.relMsgId)}
                 data-measure-min-height={headerHidden?COMPACT_FRAME_HEADER_HEIGHT:gf.relType === 'merge' ? MERGE_CARD_H : GROUP_HEADER_HEIGHT}
                 ref={el => { cardRefs.current[gf.relMsgId] = el; }}
-                role="group" tabIndex={0} aria-label={`${headerHidden?'框架控制':'组织消息'} ${gf.relMsgId}`} aria-keyshortcuts="Enter Space Shift+Enter" onKeyDown={activateMessageFromKeyboard}
+                role="group" tabIndex={0} aria-label={`${headerHidden?t('框架控制'):t('组织消息')} ${gf.relMsgId}`} aria-keyshortcuts="Enter Space Shift+Enter" onKeyDown={activateMessageFromKeyboard}
                 onClick={handleClick}
                 onDoubleClick={e=>props.onFrameHeaderDoubleClick?props.onFrameHeaderDoubleClick(e,gf.relMsgId):handleDblClick(e)}
-                title={gf.relType==='classify'||gf.relType==='summary'?`${gf.relType==='summary'?'总结':'分类'}：${gf.relMsgId}；单击选中${canEnterHeader&&!headerHidden?'，双击进入临时分类':''}`:title}
+                title={gf.relType==='classify'||gf.relType==='summary'?t('{0}：{1}；单击选中{2}', gf.relType==='summary'?t('总结'):t('分类'), gf.relMsgId, canEnterHeader&&!headerHidden?t('，双击进入临时分类'):''):title}
                 style={{
                   ...(gf.relType === "merge"
                     ? (() => {
@@ -2174,7 +2167,7 @@ function GraphViewCanvas(props: GraphViewProps) {
                   counts={stakeCounts?.[gf.relMsgId]} openMessageId={settlementOpenMsgId} openType={settlementOpenType}
                   onTruth={onSettlementToggleTruth} onValue={onSettlementToggleValue} />}
                 {(gf.relType==='classify'||gf.relType==='summary')&&<FrameViewportTools id={gf.relMsgId} size={frameViewSizes[gf.relMsgId]}
-                  compactTitle={headerHidden?`${gf.relType==='summary'?'总结':'分类'} · ${frameMessage?(gf.relType==='summary'&&frameMessage.content||getOrganizationTitle(frameMessage)):gf.relMsgId}`:undefined}
+                  compactTitle={headerHidden?`${gf.relType==='summary'?t('总结'):t('分类')} · ${frameMessage?(gf.relType==='summary'&&frameMessage.content||getOrganizationTitle(frameMessage)):gf.relMsgId}`:undefined}
                   collapsed={collapsedFrameIds.has(gf.relMsgId)} onToggleCollapsed={()=>toggleFrameVisibility(gf.relMsgId)}
                   headerHidden={headerHidden} onToggleHeader={()=>toggleFrameVisibility(gf.relMsgId,true)}
                   full={naturalScene.fullFrameIds.includes(gf.relMsgId)} onToggleFull={()=>setFrameFullOverrides(previous=>({...previous,[gf.relMsgId]:!naturalScene.fullFrameIds.includes(gf.relMsgId)}))}
@@ -2220,13 +2213,13 @@ function GraphViewCanvas(props: GraphViewProps) {
           const isSelected=isDecorationSelected(sf.relMsgId,kind);
           const bgColor=kind==="agree"?"var(--ink-rgba-2-150-80-0-9)":"var(--ink-rgba-200-40-40-0-9)";
           const icon=<ThemeIcon name={kind} fallback={kind==="agree"?"👍":"👎"} />;
-          const label=kind==="agree"?"赞":"反";
+          const label=kind==="agree"?t('赞'):t('反');
           nodes.push(
             <div key={`sf-${kind}-${sf.relMsgId}`} {...skinForGroup(kind==='agree'?sf.relAgreeMsgIds:sf.relDisagreeMsgIds)} data-skin-decoration={kind} data-skin-selected={isSelected} data-msgid={sf.relMsgId}
               data-jump-msgids={(kind === 'agree' ? sf.relAgreeMsgIds : sf.relDisagreeMsgIds).join(' ')} data-rel-overlay="true"
               onClick={ev=>{ev.stopPropagation();}}
               onDoubleClick={ev=>{ev.stopPropagation();onDecorationDoubleClick?.(ev,sf.relMsgId,kind);}}
-              title={`${kind==="agree"?"赞同":"反对"}：点击图标快速发送，点击数字区域切换选中，双击进入临时分类`}
+              title={t('{0}：点击图标快速发送，点击数字区域切换选中，双击进入临时分类', kind==="agree"?t('赞同'):t('反对'))}
               style={{position:"absolute",left:sfDecLeft+EDGE_HINT_W+DEC_GAP,top:sfDecTop,width:DEC_W,height:DEC_H,zIndex:7,
                 background:isSelected?"var(--surface-fbbf24)":bgColor,color:isSelected?"var(--ink-111827)":"var(--ink-fff)",borderRadius:4,display:"flex",alignItems:"center",
                 fontSize:11,pointerEvents:"auto",boxShadow:isSelected?"0 2px 6px var(--shadow-rgba-0-0-0-0-5)":"0 2px 6px var(--shadow-rgba-0-0-0-0-5)",border:isSelected?"2px solid var(--line-fbbf24)":"1px solid var(--line-rgba-255-255-255-0-08)",
@@ -2234,7 +2227,7 @@ function GraphViewCanvas(props: GraphViewProps) {
               <div onClick={ev=>{ev.stopPropagation();onDecorationIconClick?.(sf.relMsgId,kind);}}
                 style={{width:DEC_ICON_W,height:"100%",display:"flex",alignItems:"center",justifyContent:"center",
                   cursor:"pointer",flexShrink:0,background:"var(--surface-rgba-0-0-0-0-15)",fontSize:12}}
-                title={`点击：快速发送${kind==="agree"?"赞同":"反对"}`}>{icon}</div>
+                title={t('点击：快速发送{0}', kind==="agree"?t('赞同'):t('反对'))}>{icon}</div>
               <div onClick={ev=>{ev.stopPropagation();onDecorationBodyClick?.(ev,sf.relMsgId,kind);}}
                 style={{flex:1,height:"100%",display:"flex",alignItems:"center",justifyContent:"center",gap:2,cursor:"pointer"}}>
                 <span style={{fontWeight:700}}>{count}</span>
@@ -2261,13 +2254,13 @@ function GraphViewCanvas(props: GraphViewProps) {
           const isSelected=isDecorationSelected(gf.relMsgId,kind);
           const bgColor=kind==="agree"?"var(--ink-rgba-2-150-80-0-9)":"var(--ink-rgba-200-40-40-0-9)";
           const icon=<ThemeIcon name={kind} fallback={kind==="agree"?"👍":"👎"} />;
-          const label=kind==="agree"?"赞":"反";
+          const label=kind==="agree"?t('赞'):t('反');
           nodes.push(
             <div key={`gf-${kind}-${gf.relMsgId}`} {...skinForGroup(kind==='agree'?gf.relAgreeMsgIds:gf.relDisagreeMsgIds)} data-skin-decoration={kind} data-skin-selected={isSelected} data-msgid={gf.relMsgId}
               data-jump-msgids={(kind==='agree'?gf.relAgreeMsgIds:gf.relDisagreeMsgIds).join(' ')} data-jump-visual-msgids={gf.relMsgId} data-rel-overlay="true"
               onClick={ev=>{ev.stopPropagation();}}
               onDoubleClick={ev=>{ev.stopPropagation();onDecorationDoubleClick?.(ev,gf.relMsgId,kind);}}
-              title={`${kind==="agree"?"赞同":"反对"}：点击图标快速发送，点击数字区域切换选中，双击进入临时分类`}
+              title={t('{0}：点击图标快速发送，点击数字区域切换选中，双击进入临时分类', kind==="agree"?t('赞同'):t('反对'))}
               style={{position:"absolute",left:gfDecLeft+EDGE_HINT_W+DEC_GAP,top:gfDecTop,width:DEC_W,height:DEC_H,zIndex:7,
                 background:isSelected?"var(--surface-fbbf24)":bgColor,color:isSelected?"var(--ink-111827)":"var(--ink-fff)",borderRadius:4,display:"flex",alignItems:"center",
                 fontSize:11,pointerEvents:"auto",boxShadow:isSelected?"0 2px 6px var(--shadow-rgba-0-0-0-0-5)":"0 2px 6px var(--shadow-rgba-0-0-0-0-5)",border:isSelected?"2px solid var(--line-fbbf24)":"1px solid var(--line-rgba-255-255-255-0-08)",
@@ -2275,7 +2268,7 @@ function GraphViewCanvas(props: GraphViewProps) {
               <div onClick={ev=>{ev.stopPropagation();onDecorationIconClick?.(gf.relMsgId,kind);}}
                 style={{width:DEC_ICON_W,height:"100%",display:"flex",alignItems:"center",justifyContent:"center",
                   cursor:"pointer",flexShrink:0,background:"var(--surface-rgba-0-0-0-0-15)",fontSize:12}}
-                title={`点击：快速发送${kind==="agree"?"赞同":"反对"}`}>{icon}</div>
+                title={t('点击：快速发送{0}', kind==="agree"?t('赞同'):t('反对'))}>{icon}</div>
               <div onClick={ev=>{ev.stopPropagation();onDecorationBodyClick?.(ev,gf.relMsgId,kind);}}
                 style={{flex:1,height:"100%",display:"flex",alignItems:"center",justifyContent:"center",gap:2,cursor:"pointer"}}>
                 <span style={{fontWeight:700}}>{count}</span>
@@ -2295,7 +2288,7 @@ function GraphViewCanvas(props: GraphViewProps) {
           getDecorationColumnWidth(item.relAgreeCount>0||item.relDisagreeCount>0)),0);
         return groups.map(group=>{
           const count=group.relMsgIds.length;
-          const displayLabel=count>1?`${group.label}（${count}人）`:group.label;
+          const displayLabel=count>1?t('{0}（{1}人）', group.label, count):group.label;
           // Full-size agree/disagree decoration badges to the right of the tag badge, stacked vertically.
           // For icon click: quick-send targeting the first tag relation message in the group.
           // For body click: toggle selection of agree/disagree relations targeting any tag in the group.
@@ -2309,7 +2302,7 @@ function GraphViewCanvas(props: GraphViewProps) {
                 data-msgid={_mid} data-jump-msgids={[_mid, ...group.relMsgIds].join(' ')} data-rel-overlay="true"
                 onClick={ev=>{ev.stopPropagation();onTagBodyClick?.(ev,_mid,group.label,group.relMsgIds);}}
                 onDoubleClick={ev=>{ev.stopPropagation();onTagDoubleClick?.(ev,_mid,group.label,group.relMsgIds);}}
-                data-skin-tag="true" data-skin-selected={group.relMsgIds.some(isRelWholeSel)} {...skinForGroup(group.relMsgIds)} title={`标注：${group.label}（${count}人）；单击选中，双击进入临时分类`}
+                data-skin-tag="true" data-skin-selected={group.relMsgIds.some(isRelWholeSel)} {...skinForGroup(group.relMsgIds)} title={t('标注：{0}（{1}人）；单击选中，双击进入临时分类', group.label, count)}
                 style={{position:"absolute",left:group.rect.x-TAG_HIT_PAD_X,top:group.rect.y-TAG_HIT_PAD,
                   width:group.rect.width+2*TAG_HIT_PAD_X,height:group.rect.height+2*TAG_HIT_PAD,
                   zIndex:7,cursor:"pointer",pointerEvents:"auto",background:"transparent",
@@ -2332,7 +2325,7 @@ function GraphViewCanvas(props: GraphViewProps) {
                 data-msgid={_mid} data-jump-msgids={[_mid, ...group.relMsgIds].join(' ')} data-rel-overlay="true"
                 onClick={ev=>{ev.stopPropagation();onTagBodyClick?.(ev,_mid,group.label,group.relMsgIds);}}
                 onDoubleClick={ev=>{ev.stopPropagation();onTagDoubleClick?.(ev,_mid,group.label,group.relMsgIds);}}
-                data-skin-tag="true" data-skin-selected={group.relMsgIds.some(isRelWholeSel)} {...skinForGroup(group.relMsgIds)} title={`标注：${group.label}（${count}人）；单击选中，双击进入临时分类`}
+                data-skin-tag="true" data-skin-selected={group.relMsgIds.some(isRelWholeSel)} {...skinForGroup(group.relMsgIds)} title={t('标注：{0}（{1}人）；单击选中，双击进入临时分类', group.label, count)}
                 style={{position:"absolute",left:group.rect.x-TAG_HIT_PAD_X,top:group.rect.y-TAG_HIT_PAD,
                   width:group.rect.width+2*TAG_HIT_PAD_X,height:group.rect.height+2*TAG_HIT_PAD,
                   zIndex:7,cursor:"pointer",pointerEvents:"auto",background:"transparent",
@@ -2363,13 +2356,13 @@ function GraphViewCanvas(props: GraphViewProps) {
                   const top=curTop; curTop+=DEC_H+DEC_GAP;
                   const bgColor=kind==="agree"?"var(--ink-rgba-2-150-80-0-9)":"var(--ink-rgba-200-40-40-0-9)";
                   const icon=<ThemeIcon name={kind} fallback={kind==="agree"?"👍":"👎"} />;
-                  const label=kind==="agree"?"赞":"反";
+                  const label=kind==="agree"?t('赞'):t('反');
                   return (
                     <div key={`tag-dec-${kind}-${_mid}-${group.label}`} {...skinForGroup(selectedDecorationIds)} data-skin-decoration={kind} data-skin-selected={isDecorationSel} data-msgid={tagIconRelMsgId} data-jump-msgids={selectedDecorationIds.join(' ')}
                       data-jump-visual-msgids={[...group.relMsgIds, ...selectedDecorationIds].join(' ')} data-rel-overlay="true"
                       onClick={ev=>{ev.stopPropagation();}}
                       onDoubleClick={ev=>{ev.stopPropagation();onDecorationDoubleClick?.(ev,tagIconRelMsgId,kind);}}
-                      title={`${kind==="agree"?"赞同":"反对"}：点击图标快速发送，点击数字区域切换选中，双击进入临时分类`}
+                      title={t('{0}：点击图标快速发送，点击数字区域切换选中，双击进入临时分类', kind==="agree"?t('赞同'):t('反对'))}
                       style={{position:"absolute",left:tagDecLeft,top:top,width:DEC_W,height:DEC_H,zIndex:7,
                         background:bgColor,color:"var(--ink-fff)",borderRadius:4,display:"flex",alignItems:"center",
                         fontSize:11,pointerEvents:"auto",boxShadow:isDecorationSel?"0 2px 6px var(--shadow-rgba-0-0-0-0-5)":"0 2px 6px var(--shadow-rgba-0-0-0-0-5)",border:isDecorationSel?"2px solid var(--line-fbbf24)":"1px solid var(--line-rgba-255-255-255-0-08)",
@@ -2377,7 +2370,7 @@ function GraphViewCanvas(props: GraphViewProps) {
                       <div onClick={ev=>{ev.stopPropagation();onDecorationIconClick?.(tagIconRelMsgId,kind);}}
                         style={{width:DEC_ICON_W,height:"100%",display:"flex",alignItems:"center",justifyContent:"center",
                           cursor:"pointer",flexShrink:0,background:"var(--surface-rgba-0-0-0-0-15)",fontSize:12}}
-                        title={`点击：快速发送${kind==="agree"?"赞同":"反对"}`}>{icon}</div>
+                        title={t('点击：快速发送{0}', kind==="agree"?t('赞同'):t('反对'))}>{icon}</div>
                       <div onClick={ev=>{ev.stopPropagation();onDecorationBodyClick?.(ev,tagIconRelMsgId,kind);}}
                         style={{flex:1,height:"100%",display:"flex",alignItems:"center",justifyContent:"center",gap:2,cursor:"pointer"}}>
                         <span style={{fontWeight:700}}>{cnt}</span>
@@ -2425,7 +2418,7 @@ function GraphViewCanvas(props: GraphViewProps) {
             data-rel-overlay="true"
             onClick={ev=>{ev.stopPropagation();}}
             onDoubleClick={ev=>{ev.stopPropagation();onDecorationDoubleClick?.(ev,v.messageId,v.kind);}}
-            title={`${v.kind==="agree"?"赞同":"反对"}${isSel?"（已选中）":""}：点击图标快速发送，点击数字区域切换选中，双击进入临时分类`}
+            title={t('{0}{1}：点击图标快速发送，点击数字区域切换选中，双击进入临时分类', v.kind==="agree"?t('赞同'):t('反对'), isSel?t('（已选中）'):"")}
             style={{position:"absolute",left:v.rect.x,top:v.rect.y,width:v.rect.width,height:v.rect.height,zIndex:7,
               background:bgColor,color:"var(--ink-fff)",borderRadius:4,display:"flex",alignItems:"center",
               fontSize:11,pointerEvents:"auto",boxShadow:shadowStyle,border:borderStyle,
@@ -2435,7 +2428,7 @@ function GraphViewCanvas(props: GraphViewProps) {
               onClick={ev=>{ev.stopPropagation();onDecorationIconClick?.(v.messageId,v.kind);}}
               style={{width:DEC_ICON_W,height:"100%",display:"flex",alignItems:"center",justifyContent:"center",
                 cursor:"pointer",flexShrink:0,background:"var(--surface-rgba-0-0-0-0-15)",fontSize:12}}
-              title={`点击：快速发送${v.kind==="agree"?"赞同":"反对"}`}>
+              title={t('点击：快速发送{0}', v.kind==="agree"?t('赞同'):t('反对'))}>
               {icon}
             </div>
             {/* Body area: click = toggle selection */}
@@ -2444,7 +2437,7 @@ function GraphViewCanvas(props: GraphViewProps) {
               style={{flex:1,height:"100%",display:"flex",alignItems:"center",justifyContent:"center",
                 gap:2,cursor:"pointer"}}>
               <span style={{fontWeight:700}}>{cnt}</span>
-              <span style={{fontSize:9,opacity:0.85}}>{v.kind==="agree"?"赞":"反"}</span>
+              <span style={{fontSize:9,opacity:0.85}}>{v.kind==="agree"?t('赞'):t('反')}</span>
             </div>
           </div>
         );
@@ -2484,11 +2477,11 @@ function GraphViewCanvas(props: GraphViewProps) {
           const firstColumn=voteColumn;
           voteColumn+=voteGroups.length;
           const tooltip = badge.subDetails && badge.subDetails.length > 0
-            ? `${badge.relLabel}\n${badge.subDetails.map(d => {
-                const stLabels: Record<string,string> = { SPAM:'垃圾', OFFTOPIC:'跑题', LOWVALUE:'低质', IMPORTANT:'重要', CUSTOM:'自定义', YES:'是', NO:'否' };
-                return `  ${d.customLabel || stLabels[d.subType] || d.subType}: ${d.count}人`;
-              }).join('\n')}\n双击查看详情`
-            : `${badge.relLabel}；双击展开操作详情`;
+            ? t('{0}\n{1}\n双击查看详情', badge.relLabel, badge.subDetails.map(d => {
+                const stLabels: Record<string,string> = { SPAM:t('垃圾'), OFFTOPIC:t('跑题'), LOWVALUE:t('低质'), IMPORTANT:t('重要'), CUSTOM:t('自定义'), YES:t('是'), NO:t('否') };
+                return t('  {0}: {1}人', d.customLabel || stLabels[d.subType] || d.subType, d.count);
+              }).join('\n'))
+            : t('{0}；双击展开操作详情', badge.relLabel);
           return <React.Fragment key={`inline-${badge.relMsgId}`}>
             <div key={`badge-${badge.relMsgId}`} {...skinForGroup(badge.relMsgIds??[badge.relMsgId])} data-skin-decoration="annotation" data-skin-operation={badge.relColor} data-skin-selected={isWholeSel} data-msgid={badge.relMsgId} data-jump-msgids={[badge.relMsgId, ...(badge.relMsgIds ?? [])].join(' ')} data-rel-overlay="true"
               onClick={ev=>{ev.stopPropagation();onInlineBadgeClick?.(ev,badge.relMsgId);}}
@@ -2516,18 +2509,18 @@ function GraphViewCanvas(props: GraphViewProps) {
                 return <div key={`inline-vote-${id}-${kind}`} {...skinForGroup(ids)} data-skin-decoration={kind} data-skin-selected={selected} data-msgid={id} data-jump-msgids={ids.join(' ')} data-rel-overlay="true"
                   onClick={event=>event.stopPropagation()}
                   onDoubleClick={event=>{event.stopPropagation();onDecorationDoubleClick?.(event,id,kind);}}
-                  title={`${kind==='agree'?'赞同':'反对'}：点击图标快速发送，点击数字区域切换选中，双击进入临时分类`}
+                  title={t('{0}：点击图标快速发送，点击数字区域切换选中，双击进入临时分类', kind==='agree'?t('赞同'):t('反对'))}
                   style={{position:'absolute',left:voteLeft+(firstColumn+index)*(DEC_W+DEC_GAP),top:y,width:DEC_W,height:DEC_H,zIndex:14,
                     background:selected?'var(--surface-fbbf24)':kind==='agree'?'var(--surface-rgba-2-150-80-0-9)':'var(--surface-rgba-200-40-40-0-9)',color:selected?'var(--ink-111827)':'var(--ink-fff)',
                     display:'flex',alignItems:'center',borderRadius:4,fontSize:11,pointerEvents:'auto',overflow:'hidden',
                     border:selected?'2px solid var(--line-fbbf24)':'1px solid var(--line-rgba-255-255-255-0-08)',boxShadow:'0 2px 6px var(--shadow-rgba-0-0-0-0-5)'}}>
                   <div onClick={event=>{event.stopPropagation();onDecorationIconClick?.(id,kind);}}
-                    title={`点击：快速发送${kind==='agree'?'赞同':'反对'}`}
+                    title={t('点击：快速发送{0}', kind==='agree'?t('赞同'):t('反对'))}
                     style={{width:DEC_ICON_W,height:'100%',display:'flex',alignItems:'center',justifyContent:'center',cursor:'pointer',
                       flexShrink:0,background:'var(--surface-rgba-0-0-0-0-15)',fontSize:12}}><ThemeIcon name={kind} fallback={kind==='agree'?'👍':'👎'} /></div>
                   <div onClick={event=>{event.stopPropagation();onDecorationBodyClick?.(event,id,kind);}}
                     style={{flex:1,height:'100%',display:'flex',alignItems:'center',justifyContent:'center',gap:2,cursor:'pointer'}}>
-                    <span style={{fontWeight:700}}>{count}</span><span style={{fontSize:9,opacity:0.85}}>{kind==='agree'?'赞':'反'}</span>
+                    <span style={{fontWeight:700}}>{count}</span><span style={{fontSize:9,opacity:0.85}}>{kind==='agree'?t('赞'):t('反')}</span>
                   </div>
                 </div>;
               });

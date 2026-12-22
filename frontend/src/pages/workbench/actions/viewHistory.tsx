@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/messages';
 import React from "react";
 import type { WorkbenchDrawingTask } from '../../../context/WorkbenchDrawingContext';
 import { REVEAL_VIRTUAL_MESSAGE } from '../../../hooks/useVirtualMessageMounts';
@@ -264,7 +265,7 @@ interface EnterTraceDependencies {
 export function enterTrace(dependencies: EnterTraceDependencies, messageId: string, options?: { replace?: boolean; mode?: "trace" | "scope"; scopeRelationMessageId?: string; relatedView?: boolean }): void {
   const { captureSnapshot, classifyRelMsgId, classifyStackRef, setTraceExpandedFrameIds, setTraceEntries, setClassifyRelMsgId, setClassifyKey, cancelScrollRafs, scrollRequestIdRef, leftPanelRef } = dependencies;
   if (!messageId) return;
-  operationLog(`进入${options?.mode === 'scope' ? '分类' : '追溯'}`, `message=${messageId}`);
+  operationLog(translate('进入{0}', options?.mode === 'scope' ? translate('分类') : translate('追溯')), `message=${messageId}`);
   const snapshot = captureSnapshot();
   const entry: TraceEntry = {
     ids: [messageId], originMessageId: messageId, snapshot, mode: options?.mode ?? "trace", scopeRelationMessageId: options?.scopeRelationMessageId, relatedView: options?.relatedView,
@@ -306,7 +307,7 @@ interface EnterTraceMultipleDependencies {
 export function enterTraceMultiple(dependencies: EnterTraceMultipleDependencies, messageIds: string[], options?: { replace?: boolean; mode?: "trace" | "scope"; scopeRelationMessageId?: string }): void {
   const { captureSnapshot, classifyRelMsgId, classifyStackRef, setTraceExpandedFrameIds, setTraceEntries, setClassifyRelMsgId, setClassifyKey, cancelScrollRafs, scrollRequestIdRef, leftPanelRef, setTraceKey } = dependencies;
   if (!messageIds || messageIds.length === 0) return;
-  operationLog(`进入${options?.mode === 'scope' ? '分类' : '追溯'}`, `messages=${messageIds.join(',')}`);
+  operationLog(translate('进入{0}', options?.mode === 'scope' ? translate('分类') : translate('追溯')), `messages=${messageIds.join(',')}`);
   const snapshot = captureSnapshot();
   const entry: TraceEntry = {
     ids: messageIds, originMessageId: messageIds[0], snapshot, mode: options?.mode ?? "trace", scopeRelationMessageId: options?.scopeRelationMessageId,
@@ -351,7 +352,7 @@ export function exitTrace(dependencies: ExitTraceDependencies): void {
   // avoiding React 18 concurrent reconciliation bugs (removeChild errors).
   const entry = traceEntries.length > 0 ? traceEntries[traceEntries.length - 1] : null;
   const snapshot = entry?.snapshot ?? null;
-  operationLog('退出追溯', `depth=${traceEntries.length}`);
+  operationLog(translate('退出追溯'), `depth=${traceEntries.length}`);
   setTraceEntries(prev => {
     if (prev.length === 0) return prev;
     return prev.slice(0, -1);
@@ -378,7 +379,7 @@ interface ExitAllTraceDependencies {
 export function exitAllTrace(dependencies: ExitAllTraceDependencies): void {
   const { traceEntries, setTraceEntries, setTraceExpandedFrameIds, setTraceKey, classifyStackRef, setClassifyRelMsgId, setClassifyKey, restoreSnapshot } = dependencies;
   const snapshot = traceEntries.length > 0 ? traceEntries[0].snapshot : null;
-  operationLog('退出全部追溯', `depth=${traceEntries.length}`);
+  operationLog(translate('退出全部追溯'), `depth=${traceEntries.length}`);
   setTraceEntries(prev => {
     if (prev.length === 0) return prev;
     return [];
@@ -500,11 +501,11 @@ export function confirmMessageIdNavigation(dependencies: ConfirmMessageIdNavigat
   const { messageIdInput, showAlert, messagesRef, handleNavigateToMessage } = dependencies;
   const messageId = messageIdInput.trim();
   if (!messageId) {
-    showAlert('请输入消息 ID');
+    showAlert(translate('请输入消息 ID'));
     return;
   }
   if (!messagesRef.current.some(message => message.id === messageId)) {
-    showAlert(`未找到消息 ${messageId}`);
+    showAlert(translate('未找到消息 {0}', messageId));
     return;
   }
   handleNavigateToMessage(messageId);

@@ -1,3 +1,5 @@
+import { getLocale, translate } from '../i18n/messages';
+import { useTranslation } from '../i18n/useTranslation';
 import { messageScopePath } from '../utils/messageRoutes';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -20,6 +22,7 @@ import {balanceChange,lockedChangeLabel,pointsReasonLabel,settlementResultLabel,
  * - 双击记录项：同 view 原地定位（发事件），跨 view 路由跳转
  */
 export default function PointsBadge() {
+  const t = useTranslation();
   const { user } = useAuth();
   const owner = user?.id;
   const usage = useUsagePoints(owner);
@@ -165,8 +168,8 @@ export default function PointsBadge() {
 
   if (error || !balance) {
     return (
-      <span className="text-[color:var(--ink-a5b4fc-3)] text-xs" title={error ? '贡献点加载失败' : '正在读取贡献点'}>
-        {error ? '⚠ 贡献点' : '贡献点…'}
+      <span className="text-[color:var(--ink-a5b4fc-3)] text-xs" title={error ? t('贡献点加载失败') : t('正在读取贡献点')}>
+        {error ? t('⚠ 贡献点') : t('贡献点…')}
       </span>
     );
   }
@@ -177,36 +180,32 @@ export default function PointsBadge() {
     <div className="relative" ref={popRef}>
       <button
         data-guide-points="true"
-        aria-label={`贡献点：可用 ${points.available}，锁定 ${points.locked}，累计损失 ${breakdown.totalLost}，累计协议费 ${breakdown.totalProtocolFees}，累计收益 ${breakdown.totalEarned}`}
+        aria-label={t('贡献点：可用 {0}，锁定 {1}，累计损失 {2}，累计协议费 {3}，累计收益 {4}', points.available, points.locked, breakdown.totalLost, breakdown.totalProtocolFees, breakdown.totalEarned)}
         onClick={handleClick}
         className={`flex flex-col items-stretch gap-1.5 text-sm hover:opacity-80 transition-opacity cursor-pointer ${flash ? `animate-pulse ring-2 rounded px-1 ${flash === 'gain' ? 'ring-[color:var(--ink-f87171)]' : 'ring-[color:var(--ink-4ade80)]'}` : ''}`}
-        title={`可用${points.available} · 锁定${points.locked} · 损失${breakdown.totalLost} · 协议费${breakdown.totalProtocolFees} · 收益${breakdown.totalEarned}`}
+        title={t('可用{0} · 锁定{1} · 损失{2} · 协议费{3} · 收益{4}', points.available, points.locked, breakdown.totalLost, breakdown.totalProtocolFees, breakdown.totalEarned)}
       >
         <span className="flex items-center gap-2">
         <span className="text-[color:var(--ink-c7d2fe)]">
-          <ThemeIcon name="points" fallback="🪙" /> {points.available.toLocaleString()}
+          <ThemeIcon name="points" fallback="🪙" /> {points.available.toLocaleString(getLocale())}
         </span>
-        <span className="text-[color:var(--ink-818cf8-3)] text-xs" title={`待结算的投入和预留费用: ${points.locked} 点；已结算损失不计入锁定`}>
+        <span className="text-[color:var(--ink-818cf8-3)] text-xs" data-points-locked title={t('待结算的投入和预留费用: {0} 点；已结算损失不计入锁定', points.locked)}>
           <ThemeIcon name="lock" fallback="🔒" />{points.locked}
         </span>
-        <span className="text-[color:var(--ink-f87171)] text-xs" title={`累计损失: ${breakdown.totalLost}`}>
+        <span className="text-[color:var(--ink-f87171)] text-xs" data-points-total title={t('累计损失: {0}', breakdown.totalLost)}>
           <ThemeIcon name="loss" fallback="📉" />{breakdown.totalLost}
         </span>
-        <span className="text-[color:var(--ink-utility-orange-400)] text-xs" title={`累计协议费: ${breakdown.totalProtocolFees}`}>
+        <span className="text-[color:var(--ink-utility-orange-400)] text-xs" data-points-total title={t('累计协议费: {0}', breakdown.totalProtocolFees)}>
           <ThemeIcon name="proposal" fallback="🏛" />{breakdown.totalProtocolFees}
         </span>
-        <span className="text-[color:var(--ink-4ade80)] text-xs" title={`累计收益: ${breakdown.totalEarned}`}>
+        <span className="text-[color:var(--ink-4ade80)] text-xs" data-points-total title={t('累计收益: {0}', breakdown.totalEarned)}>
           <ThemeIcon name="gain" fallback="📈" />{breakdown.totalEarned}
         </span>
         {bal.debtFrozen && (
-          <span className="text-[color:var(--ink-f87171)] text-xs font-bold animate-pulse" title="账户负债冻结">
-            ❄️冻结
-          </span>
+          <span className="text-[color:var(--ink-f87171)] text-xs font-bold animate-pulse" title={t('账户负债冻结')}>{t('❄️冻结')}</span>
         )}
         {bal.amount < 0 && (
-          <span className="text-[color:var(--ink-utility-orange-400)] text-xs" title={`负债: ${bal.amount}`}>
-            负债{Math.abs(bal.amount)}
-          </span>
+          <span className="text-[color:var(--ink-utility-orange-400)] text-xs" title={t('负债: {0}', bal.amount)}>{t('负债{0}', Math.abs(bal.amount))}</span>
         )}
         </span>
         <UsagePointsProgress compact completion={usage.completion} roundId={usage.progress?.roundId} unavailable={!usage.progress || usage.error} />
@@ -216,7 +215,7 @@ export default function PointsBadge() {
       {open && (
         <div
           ref={panelRef}
-          role="dialog" aria-label="贡献点记录"
+          role="dialog" aria-label={t('贡献点记录')}
           aria-hidden={detailTx?true:undefined}
           data-guide-points-panel="true"
           className="absolute right-0 top-full mt-2 w-[30rem] max-w-[calc(100vw-2rem)] z-50 overflow-auto"
@@ -224,24 +223,20 @@ export default function PointsBadge() {
           aria-busy={txLoading}
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="px-3 py-2 border-b border-[color:var(--dialog-border)] font-semibold text-sm text-[color:var(--text-primary)] sticky top-0 bg-[color:var(--dialog-surface)]">
-            贡献点记录
-            <span className="ml-2 font-normal text-xs text-[color:var(--text-muted)]">
-              可用 {points.available} · 锁定 {points.locked}
-            </span>
+          <div className="px-3 py-2 border-b border-[color:var(--dialog-border)] font-semibold text-sm text-[color:var(--text-primary)] sticky top-0 bg-[color:var(--dialog-surface)]">{t('贡献点记录')}<span className="ml-2 font-normal text-xs text-[color:var(--text-muted)]">{t('可用 {0} · 锁定 {1}', points.available, points.locked)}</span>
           </div>
           <div className="px-3 py-2 border-b border-[color:var(--dialog-border)] text-[color:var(--text-muted)]" style={{lineHeight:1.7,fontSize:11}}>
             <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',fontSize:12,color:'var(--text-secondary)'}}>
-              <span>本轮时间</span><span>{usage.error ? '暂时无法同步' : usage.progress ? `${usage.progress.waitSeconds} 秒` : '同步中'}</span>
+              <span>{t('本轮时间')}</span><span>{usage.error ? t('暂时无法同步') : usage.progress ? t('{0} 秒', usage.progress.waitSeconds) : t('同步中')}</span>
             </div>
             <div style={{marginTop:8}}><UsagePointsProgress completion={usage.completion} roundId={usage.progress?.roundId} unavailable={!usage.progress || usage.error} /></div>
-            <div style={{marginTop:5}}>每天 00:00 重置时长 · 使用贡献按天汇总</div>
+            <div style={{marginTop:5}}>{t('每天 00:00 重置时长 · 使用贡献按天汇总')}</div>
           </div>
-          <p className="px-3 py-2 text-xs text-[color:var(--text-muted)] border-b border-[color:var(--dialog-border)]">锁定是待结算的投入和预留费用。结算损失从锁定中扣除；资产变化同时计算可用和锁定。</p>
+          <p className="px-3 py-2 text-xs text-[color:var(--text-muted)] border-b border-[color:var(--dialog-border)]">{t('锁定是待结算的投入和预留费用。结算损失从锁定中扣除；资产变化同时计算可用和锁定。')}</p>
           {txLoading && transactions.length === 0 ? (
-            <div className="px-3 py-4 text-sm text-[color:var(--text-muted)] text-center">加载中...</div>
+            <div className="px-3 py-4 text-sm text-[color:var(--text-muted)] text-center">{t('加载中...')}</div>
           ) : transactions.length === 0 ? (
-            <div className="px-3 py-4 text-sm text-[color:var(--text-muted)] text-center">暂无记录</div>
+            <div className="px-3 py-4 text-sm text-[color:var(--text-muted)] text-center">{t('暂无记录')}</div>
           ) : (
             <ul className="divide-y divide-[color:var(--dialog-border)]">
               {transactions.map((tx) => {
@@ -259,18 +254,18 @@ export default function PointsBadge() {
                   className="px-3 py-2 text-xs"
                 >
                   <div className="mb-2 space-y-1">
-                    {tx.createdAt&&<div className="text-[color:var(--text-muted)]">{tx.type==='USAGE_REWARD'?'最近记录':'记录时间'} <time dateTime={tx.createdAt}>{new Date(tx.createdAt).toLocaleString('zh-CN')}</time></div>}
+                    {tx.createdAt&&<div className="text-[color:var(--text-muted)]">{tx.type==='USAGE_REWARD'?t('最近记录'):t('记录时间')} <time dateTime={tx.createdAt}>{new Date(tx.createdAt).toLocaleString(getLocale())}</time></div>}
                     {references.length===1&&<div style={{overflowWrap:'anywhere'}}>
-                      <span className="text-[color:var(--text-secondary)]">关联消息 · ID </span>
-                      <MessageReferenceControl messageId={references[0].messageId} type={references[0].messageType??'消息'} summary={references[0].summary}
-                        wholeMessage={false} onNavigate={()=>navigateToMessage(tx,references[0])} navigateLabel={`定位消息 ${references[0].messageId}`} />
+                      <span className="text-[color:var(--text-secondary)]">{t('关联消息 · ID ')}</span>
+                      <MessageReferenceControl messageId={references[0].messageId} type={references[0].messageType??t('消息')} summary={references[0].summary}
+                        wholeMessage={false} onNavigate={()=>navigateToMessage(tx,references[0])} navigateLabel={t('定位消息 {0}', references[0].messageId)} />
                     </div>}
                     {references.length>1&&<details onDoubleClick={event=>event.stopPropagation()}>
-                      <summary className="cursor-pointer text-[color:var(--text-secondary)]">关联消息 · {references.length} 条</summary>
+                      <summary className="cursor-pointer text-[color:var(--text-secondary)]">{t('关联消息 · {0} 条', references.length)}</summary>
                       <ul className="mt-1 space-y-1" style={{overflowWrap:'anywhere'}}>
                         {references.map(reference=><li key={`${reference.messageId}:${reference.messageRevision??''}`}>
-                          <MessageReferenceControl messageId={reference.messageId} type={reference.messageType??'消息'} summary={reference.summary}
-                            wholeMessage={false} onNavigate={()=>navigateToMessage(tx,reference)} navigateLabel={`定位消息 ${reference.messageId}`} />
+                          <MessageReferenceControl messageId={reference.messageId} type={reference.messageType??t('消息')} summary={reference.summary}
+                            wholeMessage={false} onNavigate={()=>navigateToMessage(tx,reference)} navigateLabel={t('定位消息 {0}', reference.messageId)} />
                         </li>)}
                       </ul>
                     </details>}
@@ -278,7 +273,7 @@ export default function PointsBadge() {
                   <div className="flex justify-between items-center gap-2">
                   <div>
                     <span className="font-medium text-[color:var(--text-primary)]">
-                      {settlement?`${settlementResultLabel(settlement.net)}${settlement.net?` ${Math.abs(settlement.net).toLocaleString()} 点`:''}`:typeLabel(tx.type)}
+                      {settlement?`${settlementResultLabel(settlement.net)}${settlement.net?t(' {0} 点', Math.abs(settlement.net).toLocaleString(getLocale())):''}`:typeLabel(tx.type)}
                     </span>
                     <span className="ml-1 text-[color:var(--text-muted)]">
                       {txDetail(tx)}
@@ -286,19 +281,17 @@ export default function PointsBadge() {
                   </div>
                   <div className="text-right">
                     <span className={assetChange>0?'text-[color:var(--ink-4ade80)]':assetChange<0?'text-[color:var(--ink-ef4444)]':undefined}>
-                      {tx.type==='USAGE_REWARD'?'':'总资产 '}{assetChange===0?'0':signedPoints(assetChange)}
-                      {tx.type!=='USAGE_REWARD'&&assetChange===0&&<span className="ml-1 text-[color:var(--text-muted)]">（总额不变）</span>}
+                      {tx.type==='USAGE_REWARD'?'':t('总资产 ')}{assetChange===0?'0':signedPoints(assetChange)}
+                      {tx.type!=='USAGE_REWARD'&&assetChange===0&&<span className="ml-1 text-[color:var(--text-muted)]">{t('（总额不变）')}</span>}
                     </span>
                     {tx.type !== 'USAGE_REWARD' && <div className="text-[color:var(--text-muted)]">
-                      <span>可用 {signedPoints(tx.amount)}</span><span className="ml-2">
-                      余额 {balanceChange(tx)}
-                    </span></div>}
+                      <span>{t('可用 {0}', signedPoints(tx.amount))}</span><span className="ml-2">{t('余额 {0}', balanceChange(tx))}</span></div>}
                   </div>
                   </div>
                   <div className="flex justify-between items-center gap-2 mt-2">
                     <span className="text-[color:var(--text-muted)]">{!!tx.lockedDelta&&lockedChangeLabel(tx.lockedDelta)}</span>
-                    <button type="button" className="text-[color:var(--ink-818cf8-3)] hover:underline" aria-label={`查看${tx.type==='USAGE_REWARD'?'使用贡献':'收支'}详情 ${tx.id}`}
-                      onDoubleClick={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();setDetailTx(tx);}}>详情 ›</button>
+                    <button type="button" className="text-[color:var(--ink-818cf8-3)] hover:underline" aria-label={t('查看{0}详情 {1}', tx.type==='USAGE_REWARD'?t('使用贡献'):t('收支'), tx.id)}
+                      onDoubleClick={event=>event.stopPropagation()} onClick={event=>{event.stopPropagation();setDetailTx(tx);}}>{t('详情 ›')}</button>
                   </div>
                 </li>
                 );
@@ -306,9 +299,9 @@ export default function PointsBadge() {
             </ul>
           )}
           {totalPages > 1 && <div className="px-3 py-2 border-t border-[color:var(--dialog-border)] text-xs text-[color:var(--text-muted)]" style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}>
-            <button type="button" disabled={page <= 1 || txLoading} onClick={() => changePage(page - 1)} style={{...dialogStyles.button,padding:'3px 8px',opacity:page <= 1 ? .4 : 1}}>上一页</button>
+            <button type="button" disabled={page <= 1 || txLoading} onClick={() => changePage(page - 1)} style={{...dialogStyles.button,padding:'3px 8px',opacity:page <= 1 ? .4 : 1}}>{t('上一页')}</button>
             <span>{page} / {totalPages}</span>
-            <button type="button" disabled={page >= totalPages || txLoading} onClick={() => changePage(page + 1)} style={{...dialogStyles.button,padding:'3px 8px',opacity:page >= totalPages ? .4 : 1}}>下一页</button>
+            <button type="button" disabled={page >= totalPages || txLoading} onClick={() => changePage(page + 1)} style={{...dialogStyles.button,padding:'3px 8px',opacity:page >= totalPages ? .4 : 1}}>{t('下一页')}</button>
           </div>}
         </div>
       )}
@@ -319,69 +312,69 @@ export default function PointsBadge() {
 
 function typeLabel(type: string): string {
   const labels: Record<string, string> = {
-    MINT: '铸造',
-    STAKE_LOCK: '押注',
-    VOTE_LOCK: '投票',
-    SETTLEMENT_GAIN: '结算收益',
-    SETTLEMENT_LOSS: '结算损失',
-    CLAWBACK: '推翻扣回',
-    UNLOCK: '锁定减少',
-    LOCK: '锁定',
-    SPEND: '支出',
-    TRANSFER: '转入',
-    MESSAGE_GROUP: '消息收支',
-    OPERATION_GROUP: '操作收支',
-    USAGE_REWARD: '使用贡献',
-    REVENUE_DISTRIBUTION: '收入分配',
-    REVENUE_WITHDRAWAL: '收入撤回',
+    MINT: translate('铸造'),
+    STAKE_LOCK: translate('押注'),
+    VOTE_LOCK: translate('投票'),
+    SETTLEMENT_GAIN: translate('结算收益'),
+    SETTLEMENT_LOSS: translate('结算损失'),
+    CLAWBACK: translate('推翻扣回'),
+    UNLOCK: translate('锁定减少'),
+    LOCK: translate('锁定'),
+    SPEND: translate('支出'),
+    TRANSFER: translate('转入'),
+    MESSAGE_GROUP: translate('消息收支'),
+    OPERATION_GROUP: translate('操作收支'),
+    USAGE_REWARD: translate('使用贡献'),
+    REVENUE_DISTRIBUTION: translate('收入分配'),
+    REVENUE_WITHDRAWAL: translate('收入撤回'),
   };
   return labels[type] ?? type;
 }
 
 function txDetail(tx: import('../types').PointTransaction): string {
   const d = tx.data??{reason:tx.reason};
-  if(tx.type==='MESSAGE_GROUP'||tx.type==='OPERATION_GROUP')return `${tx.entryCount??tx.entries?.length??0} 笔合计`;
-  if (tx.type === 'USAGE_REWARD') return `${String(d.day ?? '')} · ${Number(d.count ?? 0)} 次`;
+  if(tx.type==='MESSAGE_GROUP'||tx.type==='OPERATION_GROUP')return translate('{0} 笔合计', tx.entryCount??tx.entries?.length??0);
+  if (tx.type === 'USAGE_REWARD') return translate('{0} · {1} 次', String(d.day ?? ''), Number(d.count ?? 0));
 
   // Stake: show side + staked/burned
   if (tx.type === 'STAKE_LOCK') {
-    const side = d.side === 'PRO' ? '看好' : '看空';
+    const side = d.side === 'PRO' ? translate('看好') : translate('看空');
     const staked = d.staked as number | undefined;
     const burned = d.burned as number | undefined;
     let detail = `${side}`;
-    if (staked) detail += ` · 押 ${staked} 点`;
-    if (burned && burned > 0) detail += ` · 燃 ${burned} 点`;
+    if (staked) detail += translate(' · 押 {0} 点', staked);
+    if (burned && burned > 0) detail += translate(' · 燃 {0} 点', burned);
     return detail;
   }
 
   // Vote: show direction + staked/burned
   if (tx.type === 'VOTE_LOCK') {
-    const vote = d.vote === 'TRUE' ? '支持' : '反对';
+    const vote = d.vote === 'TRUE' ? translate('支持') : translate('反对');
     const staked = d.staked as number | undefined;
     const burned = d.burned as number | undefined;
-    let detail = `投${vote}`;
-    if (staked) detail += ` · ${staked} 点`;
-    if (burned && burned > 0) detail += ` · 燃 ${burned} 点`;
+    let detail = translate('投{0}', vote);
+    if (staked) detail += translate(' · {0} 点', staked);
+    if (burned && burned > 0) detail += translate(' · 燃 {0} 点', burned);
     return detail;
   }
 
   // Settlement
   if (tx.type === 'SETTLEMENT_GAIN' || tx.type === 'SETTLEMENT_LOSS') {
     const result = d.settlementResult as string | undefined;
-    return result ? `结果 ${result}` : '';
+    return result ? translate('结果 {0}', result) : '';
   }
 
   // Clawback
   if (tx.type === 'CLAWBACK') {
     const reLocked = d.reLockedStake as number | undefined;
-    return reLocked ? `重新锁定 ${reLocked} 点` : '';
+    return reLocked ? translate('重新锁定 {0} 点', reLocked) : '';
   }
 
   // Mint: show reason
   if (d.reason) return pointsReasonLabel(String(d.reason)).replace('使用公论计时奖励','使用公论计时贡献').replace('使用奖励汇总','使用贡献汇总');
 
-  if (tx.type === 'REVENUE_DISTRIBUTION') return '按贡献点比例分配';
-  if (tx.type === 'REVENUE_WITHDRAWAL') return '收入撤回';
+  if (tx.type === 'REVENUE_DISTRIBUTION') return translate('按贡献点比例分配');
+  if (tx.type === 'REVENUE_WITHDRAWAL') return translate('收入撤回');
 
   return '';
 }

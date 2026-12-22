@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import {bodyVersion,bodyVersionKey,type BodyVersion,type Reference} from '@gonglun/core';
 import type {CorrectionVersion,DemoMessage} from './modelBridge';
 
@@ -11,7 +12,7 @@ export function bindViewedReference(reference:Reference,type:string,message:Demo
   if(!message)return reference;
   if(['join','classify','summary','merge','arrange'].includes(type))return {...reference,context:{kind:'MESSAGE'}};
   if(type==='correct'){
-    if(reference.range&&(current||(reference.context&&'version' in reference.context&&reference.context.version?.corrections.length)))throw new Error('请切回原文重新选择更正片段，避免更正位置变化');
+    if(reference.range&&(current||(reference.context&&'version' in reference.context&&reference.context.version?.corrections.length)))throw new Error(translate('请切回原文重新选择更正片段，避免更正位置变化'));
     const base={...reference};delete base.context;return base;
   }
   if(['attention','block'].includes(type))return {...reference,context:{kind:'MESSAGE'}};

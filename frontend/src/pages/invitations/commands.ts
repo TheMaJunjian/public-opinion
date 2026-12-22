@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/messages';
 import { invitationLimits, type ContactCard, type InvitationRequirement, type InvitationVote, type Reference } from '@gonglun/core';
 import { api } from '../../api';
 import { messageTarget } from '../discussion/responsePlan';
@@ -14,7 +15,7 @@ export function sendInvitation(owner: string, expectedRuleVersion: number, perso
     if (text && original) await api.createRelation('root', {
       ...values, relationType: 'REPLY', sourceMessageId: text.id, targetRefs: [target(original)],
     });
-    if (!text && !original) throw new Error('请先填写问题');
+    if (!text && !original) throw new Error(translate('请先填写问题'));
     const publication = text ? { messageId: text.id, revision: 1 } : original!;
     const sent = await api.createRelation('root', {
       ...values, relationType: 'INVITE_RESPONSE', targetRefs: [text ? messageTarget({ id: text.id, revision: 1 }) : target(original!)],

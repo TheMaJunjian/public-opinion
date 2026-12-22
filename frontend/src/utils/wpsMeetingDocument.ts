@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { ExportData } from '../api/client';
 import { emptyMeetingIdentity, MAX_MEETING_BYTES } from './meetingIdentity';
 import { readDeviceBatch } from './meetingDevice';
@@ -44,7 +45,7 @@ async function identifyMeeting({ view, count, viewId }: ActiveView, link: URL, s
   const identities = signed.size ? signed : legacy;
   const meeting = cached ? identities.get(cached) : identities.size === 1 ? [...identities.values()][0] : undefined;
   if (!meeting) {
-    if (occupied || cached) throw new Error('无法识别这场讨论，请核对 WPS 表格中的讨论记录。');
+    if (occupied || cached) throw new Error(translate('无法识别这场讨论，请核对 WPS 表格中的讨论记录。'));
     return meetingForEmptyTable(link);
   }
   try { localStorage.setItem(cacheKey, meeting.id); } catch { /* Optional local cache. */ }
@@ -62,14 +63,14 @@ export async function readWpsMeetingDocument(link: URL, signal: AbortSignal): Pr
   try {
     const loaded = new Promise<void>((resolve, reject) => {
       frame.onload = () => resolve();
-      frame.onerror = () => reject(new Error('无法加载 WPS 连接检查页面。'));
+      frame.onerror = () => reject(new Error(translate('无法加载 WPS 连接检查页面。')));
     });
     frame.src = wpsAssetUrl('./wps-chooser-probe.html');
     document.body.appendChild(frame);
     await sdkResult(loaded, signal);
     const probe = frame.contentWindow as ProbeWindow | null;
     const mount = frame.contentDocument?.body;
-    if (!probe?.loadWpsSdk || !mount) throw new Error('无法加载 WPS 连接检查页面。');
+    if (!probe?.loadWpsSdk || !mount) throw new Error(translate('无法加载 WPS 连接检查页面。'));
     const sdk = await sdkResult(probe.loadWpsSdk(wpsSdkUrl()), signal);
     const active = await openWpsMeetingView({ url: link.href, sdk, mount, signal });
     try {
@@ -80,7 +81,7 @@ export async function readWpsMeetingDocument(link: URL, signal: AbortSignal): Pr
         messages: [], relations: [], users: [], meeting };
     } catch (error) {
       signal.throwIfAborted();
-      if (wpsAccessDenied(error)) throw new WpsAccessRequired('WPS 拒绝了文档读取请求，请返回 WPS 确认访问权限。');
+      if (wpsAccessDenied(error)) throw new WpsAccessRequired(translate('WPS 拒绝了文档读取请求，请返回 WPS 确认访问权限。'));
       throw error;
     } finally { active.instance.destroy(); }
   } finally { frame.remove(); }

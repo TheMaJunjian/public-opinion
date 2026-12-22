@@ -59,3 +59,8 @@
 .theme-frame-caption { position: absolute; inset: 22px 24px; color: var(--text-primary); font-size: 12px; }
 .theme-frame-caption div { border-top: 1px solid var(--border-default); margin-top: 10px; padding-top: 8px; }
 :root[data-appearance='gpt-arena'] .popup-backdrop-flow { display: none; }
+
+:root:lang(en) .desk-relation-group {
+  grid-template-columns: 6.5em minmax(0, 1fr);
+  align-items: baseline;
+}

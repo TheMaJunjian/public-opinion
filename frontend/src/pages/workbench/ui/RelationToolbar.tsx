@@ -1,6 +1,7 @@
+import { useTranslation } from '../../../i18n/useTranslation';
 import type { Dispatch, MutableRefObject, Ref, RefObject, SetStateAction } from 'react';
 import { Z_INDEX } from '../../../constants/zIndex';
-import { relationTypeName } from '../../../utils/graphTextSelection';
+import { relationDisplayName } from '../../../i18n/relations';
 import type { RelationType } from '../../../utils/modelBridge';
 import { ALL_RELATION_TYPES } from '../model/relationComposition';
 import { useThemeSettings } from '../../../theme/theme';
@@ -66,6 +67,7 @@ const RELATION_GROUPS = [
 
 /** Both layouts use the original type-switching action and preserve the composition draft. */
 export function RelationChoices({ composer, placement = 'toolbar', localMode }: { composer: ComposerMode; placement?: 'toolbar' | 'desk'; localMode?: LocalRelationMode }) {
+  const t = useTranslation();
   const {layout} = useThemeSettings();
   if (placement !== layout.relationControls) return null;
   const { secondaryRelationType, newMessageContent, setRelationType, setSecondaryRelationType, setNewMessageContent, lastTagSecondaryRef, lastDelegationSecondaryRef, savedTextOnTypeSwitchRef, guideTargetIdRef } = composer;
@@ -106,15 +108,15 @@ export function RelationChoices({ composer, placement = 'toolbar', localMode }: 
             }}
               data-guide-stance-type={rt === 'agree' || rt === 'disagree' ? 'true' : undefined}
               style={{ padding: "2px 8px", borderRadius: 4, border: "1px solid var(--line-666)", background: relationType === rt ? "var(--surface-0b84ff)" : "var(--surface-222)", color: relationType === rt ? "var(--ink-fff)" : "var(--ink-rgba-255-255-255-0-7)", cursor: "pointer" }}>
-              <ThemeLabel text={relationTypeName(rt)} />
+              <ThemeLabel text={relationDisplayName(rt)} />
             </button>
           ))}
   </>;
-  if (placement === 'toolbar') return <><span>关系类型<AboutLink href="/about.html#guide-relations" className="workbench-help-link" aria-label="关系类型帮助" title="关系类型帮助">?</AboutLink></span>{renderTypes(ALL_RELATION_TYPES)}</>;
-  return <section className="desk-relations" aria-label="关系类型">
-    <div className="desk-section-title"><span className="desk-section-number">03</span>关系类型<AboutLink href="/about.html#guide-relations" className="workbench-help-link" aria-label="关系类型帮助" title="关系类型帮助">?</AboutLink></div>
+  if (placement === 'toolbar') return <><span>{t('关系类型')}<AboutLink href="/about.html#guide-relations" className="workbench-help-link" aria-label={t('关系类型帮助')} title={t('关系类型帮助')}>?</AboutLink></span>{renderTypes(ALL_RELATION_TYPES)}</>;
+  return <section className="desk-relations" aria-label={t('关系类型')}>
+    <div className="desk-section-title"><span className="desk-section-number">03</span>{t('关系类型')}<AboutLink href="/about.html#guide-relations" className="workbench-help-link" aria-label={t('关系类型帮助')} title={t('关系类型帮助')}>?</AboutLink></div>
     {RELATION_GROUPS.filter(group => allowedTypes(group.types).length > 0).map(group => <div className="desk-relation-group" key={group.label}>
-      <span>{group.label}</span><div>{renderTypes(group.types)}</div>
+      <span>{t(group.label)}</span><div>{renderTypes(group.types)}</div>
     </div>)}
   </section>;
 }

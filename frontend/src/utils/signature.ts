@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 type JwkLike = {
   kty?: string;
   crv?: string;
@@ -23,12 +24,12 @@ function getSignatureParamsFromJwk(keyData: JwkLike): SignatureParams {
     };
   }
 
-  throw new Error('不支持的签名密钥类型');
+  throw new Error(translate('不支持的签名密钥类型'));
 }
 
 export async function generateSigningKeyPair(): Promise<CryptoKeyPair> {
   if (!globalThis.crypto?.subtle) {
-    throw new Error('当前浏览器不支持 WebCrypto，无法完成注册');
+    throw new Error(translate('当前浏览器不支持 WebCrypto，无法完成注册'));
   }
 
   try {
@@ -37,7 +38,7 @@ export async function generateSigningKeyPair(): Promise<CryptoKeyPair> {
     try {
       return await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']) as CryptoKeyPair;
     } catch {
-      throw new Error('当前浏览器不支持签名密钥生成，请升级浏览器后重试');
+      throw new Error(translate('当前浏览器不支持签名密钥生成，请升级浏览器后重试'));
     }
   }
 }

@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { advanceUsageClock, gitUsagePointMs, gitUsageReportMs, nextUsageRefresh, usageDay, type RepositoryClock } from '@gonglun/core';
 import { GitClockAccessError, type ClockStatus, type GitPointsView } from '../utils/gitRepositoryPoints';
@@ -27,10 +28,10 @@ export function useGitUsageClock(view: GitPointsView | undefined, onBalance?:()=
           try{
             const clock=await live!.report(id,action,action==='stop'?AbortSignal.timeout(8000):stop.signal);
             if(!closed && active===id){
-              setStatus({client:client!,message:'正在累计前台使用时长',duration:clock.duration});
+              setStatus({client:client!,message:translate('正在累计前台使用时长'),duration:clock.duration});
               if(action==='tick')notify.current?.();
             }
-          }catch(error){if(!closed&&active===id)setStatus({client:client!,message:error instanceof Error?error.message:'计时暂未同步',failed:true});}
+          }catch(error){if(!closed&&active===id)setStatus({client:client!,message:error instanceof Error?error.message:translate('计时暂未同步'),failed:true});}
         });
       }
       function leave(){
@@ -71,13 +72,13 @@ export function useGitUsageClock(view: GitPointsView | undefined, onBalance?:()=
           const step = advanceUsageClock(previous, result.at, opening ? 'start' : 'tick');
           if (opening || step.award) clock = {...step.clock, issue: policy!.journal, comment: result.comment, started: opening ? result.at : clock!.started, through: result.at};
         }
-        if (!clock) throw new Error('等待 GitHub 确认本轮计时。');
+        if (!clock) throw new Error(translate('等待 GitHub 确认本轮计时。'));
         retry = 5000;
-        setStatus({client: client!, message: '正在按使用时长积累贡献点', earned:clock.earned, day:clock.day, waitSeconds:clock.earned + 1});
+        setStatus({client: client!, message: translate('正在按使用时长积累贡献点'), earned:clock.earned, day:clock.day, waitSeconds:clock.earned + 1});
         schedule(Math.min(clock.readyAt!, nextUsageRefresh(clock.started)) - client!.now() + 100);
       } catch (error) {
         if (stop.signal.aborted) return;
-        setStatus({client: client!, message: error instanceof Error ? error.message : '计时同步失败', failed: true});
+        setStatus({client: client!, message: error instanceof Error ? error.message : translate('计时同步失败'), failed: true});
         denied = error instanceof GitClockAccessError || error instanceof GitHubRequestError &&
           (error.status === 401 || error.status === 403 && !error.retryAt);
         if (!denied) {

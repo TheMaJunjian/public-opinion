@@ -1,3 +1,4 @@
+import { getLocale, translate } from '../i18n/messages';
 import type { DiscussionLink } from '@gonglun/core';
 
 export const discussionPath = (id: string) => `/discussion?msg=${encodeURIComponent(id)}`;
@@ -37,16 +38,16 @@ export function sharedMessageId({ pathname, search }: { pathname: string; search
 }
 
 export const discussionLinks: Record<DiscussionLink, string> = {
-  reply: '回复', reference: '引用', annotation: '批注', agree: '支持理由', disagree: '反对理由', recap: '发起人小结',
+  get reply() { return translate('回复'); }, get reference() { return translate('引用'); }, get annotation() { return translate('批注'); }, get agree() { return translate('支持理由'); }, get disagree() { return translate('反对理由'); }, get recap() { return translate('发起人小结'); },
 };
 
 export function discussionDate(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.valueOf())) return '';
-  return date.toLocaleString('zh-CN', { year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+  return date.toLocaleString(getLocale(), { year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
     month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 export function pointChange(amount: number) {
-  return `${amount > 0 ? '+' : amount < 0 ? '−' : ''}${Math.abs(amount)} 点`;
+  return translate('{0}{1} 点', amount > 0 ? '+' : amount < 0 ? '−' : '', Math.abs(amount));
 }

@@ -70,7 +70,7 @@
   background: var(--surface-panel) !important;
   scrollbar-color: var(--skin-border) var(--surface-panel) !important;
 }
-:root:is([data-appearance='opus-paper'], [data-appearance='gpt-arena']) [data-frame-resize][aria-label^='拖动调整框架大小'] {
+:root:is([data-appearance='opus-paper'], [data-appearance='gpt-arena']) [data-frame-resize][data-resize-mode='both'] {
   background: var(--surface-card) !important; color: var(--text-primary) !important; border-color: var(--skin-border) !important;
 }
 :root:is([data-appearance='opus-paper'], [data-appearance='gpt-arena']) .graph-edge-label { --edge-label-ink: var(--text-secondary); }

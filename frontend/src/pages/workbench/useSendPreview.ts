@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/messages';
 import { useContext, useEffect, useRef, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { api, type PreparedCommandBatch } from '../../api';
@@ -120,7 +121,7 @@ export function useSendPreview(options: Options) {
       options.showSendPreview(result.snapshots, result.messageIds);
       setPreview({ prepared: captured, consumed, stamp: original, baseSequence: result.baseSequence, ids: result.messageIds, snapshots: result.snapshots });
     } catch (error) {
-      if (version === generation.current && !(error instanceof Error && error.name === 'AbortError')) options.error(error instanceof Error ? error.message : '预览失败，请重试');
+      if (version === generation.current && !(error instanceof Error && error.name === 'AbortError')) options.error(error instanceof Error ? error.message : translate('预览失败，请重试'));
     } finally { if (version === generation.current) { busy.current = false; setPhase('idle'); } }
   }
   function cancel() {
@@ -137,7 +138,7 @@ export function useSendPreview(options: Options) {
     try {
       const committed = await api.confirmCommandPreview(preview.prepared);
       if (!committed.snapshots?.length) {
-        options.error('发送已提交，正在核对显示结果。请等待同步完成。');
+        options.error(translate('发送已提交，正在核对显示结果。请等待同步完成。'));
         // Keep the preview until the normal catalog catches up rather than flashing old data.
         await new Promise<void>(resolve => {
           const started = Date.now();
@@ -145,7 +146,7 @@ export function useSendPreview(options: Options) {
           poll();
         });
         if (committed.sequence === undefined || latest.current.liveSequence < committed.sequence)
-          throw Object.assign(new Error('发送已提交，显示尚未同步。请再次确认以核对同一笔发送。'), { unknownOutcome:true });
+          throw Object.assign(new Error(translate('发送已提交，显示尚未同步。请再次确认以核对同一笔发送。')), { unknownOutcome:true });
       }
       if (version !== generation.current) return;
       options.error('');
@@ -158,7 +159,7 @@ export function useSendPreview(options: Options) {
     } catch (error) {
       if (version !== generation.current) return;
       if (error && typeof error === 'object' && 'unknownOutcome' in error && error.unknownOutcome) setUncertain(true);
-      options.error(error instanceof Error ? error.message : '发送失败，预览与输入已保留');
+      options.error(error instanceof Error ? error.message : translate('发送失败，预览与输入已保留'));
     }
     finally { busy.current = false; options.sendInFlightRef.current = false; if (version === generation.current) setPhase('idle'); }
   }

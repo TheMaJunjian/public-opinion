@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/messages';
 import { useEffect, useState } from 'react';
 import type { Location, NavigateFunction } from 'react-router-dom';
 import type { Participant } from '@gonglun/core';
@@ -21,12 +22,12 @@ export function useWorkbenchPerspective(actor: Participant | null, offline: bool
     const controller = new AbortController();
     async function resolve(target: string) {
       try {
-        if (target.length > 100) throw new Error('无效的与会者标识');
+        if (target.length > 100) throw new Error(translate('无效的与会者标识'));
         const person = await api.getContactIdentity(target, controller.signal);
-        if (person.id !== target || !person.username) throw new Error('找不到这位与会者');
+        if (person.id !== target || !person.username) throw new Error(translate('找不到这位与会者'));
         if (!controller.signal.aborted) setRemote({ key, person });
       } catch (error) {
-        if (!controller.signal.aborted) setRemote({ key, error: error instanceof Error ? error.message : '无法读取阅览视角' });
+        if (!controller.signal.aborted) setRemote({ key, error: error instanceof Error ? error.message : translate('无法读取阅览视角') });
       }
     }
     void resolve(id);

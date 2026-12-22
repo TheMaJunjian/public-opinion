@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { feishuSourceFromIds, getFeishuInvite, isFeishuHostname, parseFeishuDocumentLink, parseFeishuInvite, setFeishuInvite, type FeishuMeetingSource } from './feishuMeetingSource';
 
 export function feishuJoinPath(source: FeishuMeetingSource) {
@@ -58,7 +59,7 @@ export function inviteFromFeishuHash(hash: string) {
   if (!hash) return undefined;
   const values = new URLSearchParams(hash.slice(1)).getAll('key');
   const key = values.length === 1 ? parseFeishuInvite(values[0]) : undefined;
-  if (!key) throw new Error('邀请信息有误，请重新复制完整的公论邀请链接。');
+  if (!key) throw new Error(translate('邀请信息有误，请重新复制完整的公论邀请链接。'));
   return key;
 }
 
@@ -70,7 +71,7 @@ export function parseFeishuEntry(text: string): { source: FeishuMeetingSource; i
     const route = url.hash.startsWith('#/feishu?') ? new URL(url.hash.slice(1), url.origin) : url;
     if (route.pathname === '/feishu') {
       const source = sourceFromFeishuSearch(route.search);
-      if (!source) throw new Error('公论邀请链接缺少飞书数据表信息，请复制完整链接。');
+      if (!source) throw new Error(translate('公论邀请链接缺少飞书数据表信息，请复制完整链接。'));
       const host = route.searchParams.get('host');
       return { source, invite: inviteFromFeishuHash(route.hash), ...(host && isFeishuHostname(host) ? { documentHost: host } : {}) };
     }

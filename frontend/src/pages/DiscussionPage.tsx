@@ -1,3 +1,5 @@
+import { systemLabel } from '../i18n/messages';
+import { useTranslation } from '../i18n/useTranslation';
 import { lazy, Suspense, useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { discussionFilters, type DiscussionFilter, type DiscussionMatch, type DiscussionResponse, type FeedPreview, type Participant } from '@gonglun/core';
@@ -32,14 +34,15 @@ function Byline({ message, label, match, invitation }: {
 }
 
 function Response({ row, onPerson }: { row: DiscussionResponse; onPerson?: (person: Participant, trigger: HTMLButtonElement) => void }) {
+  const t = useTranslation();
   return <article className="discussion-response" data-kind={row.relation}>
     <Byline message={row} label={discussionLinks[row.relation]} invitation={row.invitation} />
     <p>{row.excerpt}{row.excerpt.length >= 420 && '…'}</p>
     <div className="reader-response-links">
-      <Link to={discussionPath(row.id)} state={{ fromDiscussion: true }}>查看原文与回复 →</Link>
-      {onPerson && <button type="button" className="reader-quiet" onClick={event => onPerson(row.author, event.currentTarget)}>只看此人</button>}
-      <Link to={invitePath(row.id)}>请回应{row.invitations && ` · ${row.invitations.answered}/${row.invitations.total} 已回应`}</Link>
-      {row.hasCorrections && <span>有更正记录</span>}
+      <Link to={discussionPath(row.id)} state={{ fromDiscussion: true }}>{t('查看原文与回复 →')}</Link>
+      {onPerson && <button type="button" className="reader-quiet" onClick={event => onPerson(row.author, event.currentTarget)}>{t('只看此人')}</button>}
+      <Link to={invitePath(row.id)}>{t('请回应')}{row.invitations && t(' · {0}/{1} 已回应', row.invitations.answered, row.invitations.total)}</Link>
+      {row.hasCorrections && <span>{t('有更正记录')}</span>}
     </div>
   </article>;
 }
@@ -49,6 +52,7 @@ const filterLabels: Record<DiscussionFilter, string> = {
 };
 
 function Topic({ id }: { id: string }) {
+  const t = useTranslation();
   const { page, loading, error, load, filter, switching } = useDiscussion(id);
   const { state, key } = useLocation();
   const { user } = useAuth();
@@ -175,64 +179,62 @@ function Topic({ id }: { id: string }) {
     {receipt && <div className="reader-success reader-publication">
       <div className="reader-row">
         <span role="status">{receipt}</span>
-        <button type="button" className="reader-quiet" aria-label="关闭发布提示" onClick={() => setReceipt('')}>关闭</button>
+        <button type="button" className="reader-quiet" aria-label={t('关闭发布提示')} onClick={() => setReceipt('')}>{t('关闭')}</button>
       </div>
       <div className="reader-row">
         {invite && <Suspense><DiscussionShare id={id} title={invite} primary /></Suspense>}
-        <Link to="/?feed=mine">查看我的发言 →</Link>
+        <Link to="/?feed=mine">{t('查看我的发言 →')}</Link>
       </div>
     </div>}
     {error && <div role="alert" className="reader-card reader-alert">
       <p>{error}</p>
-      <button type="button" className="reader-quiet" onClick={() => void load()}>重新加载</button>
-      <GraphLink id={id} primary>打开消息图</GraphLink>
+      <button type="button" className="reader-quiet" onClick={() => void load()}>{t('重新加载')}</button>
+      <GraphLink id={id} primary>{t('打开消息图')}</GraphLink>
     </div>}
-    {!page && loading && <p className="reader-card" role="status">正在读取原文和回应…</p>}
+    {!page && loading && <p className="reader-card" role="status">{t('正在读取原文和回应…')}</p>}
     {page && message && article && <div className="discussion-grid">
       <article className="discussion-original reader-card" ref={original} tabIndex={-1}>
         {page.inReplyTo?.message.excerpt && <Link className="reader-parent" state={{ fromDiscussion: true }}
           to={discussionPath(page.inReplyTo.message.id)}>
-          <strong>查看上文 · {page.inReplyTo.message.author.username}</strong>
+          <strong>{t('查看上文 · {0}', page.inReplyTo.message.author.username)}</strong>
           <span>{page.inReplyTo.message.excerpt}</span>
         </Link>}
         <div className="reader-original-header">
-          <Byline message={message} label={page.inReplyTo ? discussionLinks[page.inReplyTo.relation] : message.kind}
+          <Byline message={message} label={page.inReplyTo ? discussionLinks[page.inReplyTo.relation] : systemLabel(message.kind)}
             invitation={page.inReplyTo?.invitation} match={match} />
           {page.publiclyReadable !== false && <button type="button" ref={peopleButton} className="reader-people-toggle"
             aria-expanded={!!people} aria-controls={people ? panelId : undefined}
-            onClick={event => people ? closePeople() : showPeople(undefined, event.currentTarget)}>参与者</button>}
-          {page.publiclyReadable !== false && <Link className="reader-invite" to={invitePath(id)}>请回应</Link>}
-          <GraphLink id={id} primary>打开消息图</GraphLink>
+            onClick={event => people ? closePeople() : showPeople(undefined, event.currentTarget)}>{t('参与者')}</button>}
+          {page.publiclyReadable !== false && <Link className="reader-invite" to={invitePath(id)}>{t('请回应')}</Link>}
+          <GraphLink id={id} primary>{t('打开消息图')}</GraphLink>
         </div>
         <DiscussionText {...article} paragraph={paragraph} match={match}>
           {long && <div className={match ? 'reader-match-tools' : undefined}>
             {match && <>
-              <button type="button" className="reader-quiet" onClick={() => navigate(-1)}>← 搜索结果</button>
-              <button type="button" className="reader-quiet" onClick={locateMatch}>定位匹配处</button>
+              <button type="button" className="reader-quiet" onClick={() => navigate(-1)}>{t('← 搜索结果')}</button>
+              <button type="button" className="reader-quiet" onClick={locateMatch}>{t('定位匹配处')}</button>
             </>}
-            <button type="button" className="reader-quiet reader-jump" onClick={() => jumpTo(replies.current)}>
-              跳到回应 <span aria-hidden="true">↓</span>
+            <button type="button" className="reader-quiet reader-jump" onClick={() => jumpTo(replies.current)}>{t('跳到回应 ')}<span aria-hidden="true">↓</span>
             </button>
           </div>}
         </DiscussionText>
         {page.publiclyReadable !== false && people && <div className="reader-people" ref={peoplePanel} tabIndex={-1} id={panelId}>
-          <Suspense fallback={<p role="status">正在读取参与者…</p>}>
+          <Suspense fallback={<p role="status">{t('正在读取参与者…')}</p>}>
             <DiscussionPeople key={JSON.stringify([message.revision, people.entry])}
               page={page} owner={user?.id} initial={people.person} close={closePeople} refresh={() => void load()} />
           </Suspense>
         </div>}
-        {message.invitations && <Link className="reader-invite-progress" to={invitePath(id)}>
-          邀请 {message.invitations.total} 人 · 已回应 {message.invitations.answered} 人 <span>查看邀答 →</span>
+        {message.invitations && <Link className="reader-invite-progress" to={invitePath(id)}>{t('邀请 {0} 人 · 已回应 {1} 人 ', message.invitations.total, message.invitations.answered)}<span>{t('查看邀答 →')}</span>
         </Link>}
-        {message.hasCorrections && <p className="reader-correction">这里展示第 {message.revision} 版原文，有更正记录。<GraphLink id={id}>查看版本对照</GraphLink></p>}
+        {message.hasCorrections && <p className="reader-correction">{t('这里展示第 {0} 版原文，有更正记录。', message.revision)}<GraphLink id={id}>{t('查看版本对照')}</GraphLink></p>}
         {recap && <Link className="reader-recap" to={discussionPath(recap.id)} state={{ fromDiscussion: true }}>
-          <span className="reader-row"><strong>发起人小结</strong><time dateTime={recap.createdAt}>{discussionDate(recap.createdAt)}</time></span>
+          <span className="reader-row"><strong>{t('发起人小结')}</strong><time dateTime={recap.createdAt}>{discussionDate(recap.createdAt)}</time></span>
           <span className="reader-recap-content">{recap.excerpt}</span>
-          <span>查看小结与回应 →</span>
+          <span>{t('查看小结与回应 →')}</span>
         </Link>}
         <DiscussionFollow key={message.revision} target={message} terms={page.terms} state={page.followState}
           reduction={page.feedReduction} refresh={() => void load()}>
-          {page.publiclyReadable === false ? <span>这条发言暂不对访客开放</span>
+          {page.publiclyReadable === false ? <span>{t('这条发言暂不对访客开放')}</span>
             : <Suspense><DiscussionShare id={id} title={receipt ? undefined : invite} /></Suspense>}
         </DiscussionFollow>
       </article>
@@ -241,27 +243,26 @@ function Topic({ id }: { id: string }) {
         <DiscussionComposer key={message.revision} target={message} terms={page.terms} stance={page.stance}
           holdConfirmation={loading || !!error} hasNotice={!!notice || !!receipt}
           onSent={sent} onStart={() => { setReceipt(''); setNotice(''); }}
-          onOriginalChanged={() => { setNotice('原文已更新。请核对新版原文和草稿后重新预览。'); void load(); }} />
+          onOriginalChanged={() => { setNotice(t('原文已更新。请核对新版原文和草稿后重新预览。')); void load(); }} />
         {notice && <p role="status" className="reader-success">{notice}</p>}
-        <section aria-label="回应" aria-busy={loading} ref={replies} tabIndex={-1}>
-          <div className="reader-row discussion-replies-heading"><h2>回应{visible.length > 0 && <span> {visible.length}{page.nextCursor && '+'}</span>}</h2>
-            {long && <button type="button" className="reader-quiet reader-jump" onClick={() => jumpTo(original.current)}>
-              回到原文 <span aria-hidden="true">↑</span>
+        <section aria-label={t('回应')} aria-busy={loading} ref={replies} tabIndex={-1}>
+          <div className="reader-row discussion-replies-heading"><h2>{t('回应')}{visible.length > 0 && <span> {visible.length}{page.nextCursor && '+'}</span>}</h2>
+            {long && <button type="button" className="reader-quiet reader-jump" onClick={() => jumpTo(original.current)}>{t('回到原文 ')}<span aria-hidden="true">↑</span>
             </button>}
-            <button type="button" className="reader-quiet" disabled={loading} onClick={() => void load()}>{loading ? '更新中…' : '刷新讨论'}</button>
+            <button type="button" className="reader-quiet" disabled={loading} onClick={() => void load()}>{loading ? t('更新中…') : t('刷新讨论')}</button>
           </div>
-          {hasFilters && <div className="reader-filters" role="group" aria-label="筛选本版原文的全部回应">
+          {hasFilters && <div className="reader-filters" role="group" aria-label={t('筛选本版原文的全部回应')}>
             {discussionFilters.map(key =>
-              <button key={key} type="button" aria-label={filterLabels[key]} aria-pressed={key === activeFilter} onClick={() => chooseFilter(key)}>
-                {key === 'recap' ? <><span className="reader-recap-author">发起人</span>小结</> : filterLabels[key]}
+              <button key={key} type="button" aria-label={systemLabel(filterLabels[key])} aria-pressed={key === activeFilter} onClick={() => chooseFilter(key)}>
+                {key === 'recap' ? <><span className="reader-recap-author">{t('发起人')}</span>{t('小结')}</> : systemLabel(filterLabels[key])}
               </button>)}
           </div>}
-          {switching && loading && <p className="reader-note reader-empty" role="status">正在查找{filterLabels[filter]}…</p>}
-          {!switching && !visible.length && <p className="reader-note reader-empty">{page.nextCursor ? '本页没有可展示的回应，可继续加载。'
-            : activeFilter !== 'all' ? `这篇原文还没有可见的${filterLabels[activeFilter]}。` : '还没有直接回应。你可以写下第一条理由。'}</p>}
+          {switching && loading && <p className="reader-note reader-empty" role="status">{t('正在查找{0}…', systemLabel(filterLabels[filter]))}</p>}
+          {!switching && !visible.length && <p className="reader-note reader-empty">{page.nextCursor ? t('本页没有可展示的回应，可继续加载。')
+            : activeFilter !== 'all' ? t('这篇原文还没有可见的{0}。', systemLabel(filterLabels[activeFilter])) : t('还没有直接回应。你可以写下第一条理由。')}</p>}
           {visible.map(row => <Response key={row.relationId} row={row} onPerson={page.publiclyReadable === false ? undefined : showPeople} />)}
-          {!switching && page.nextCursor && <button className="reader-more" type="button" disabled={loading} onClick={() => void load(true)}>加载更多回应</button>}
-          <p className="reader-note reader-scope">此处显示对本版原文的直接回应。片段引用、其他版本和完整关系请到工作台查看。</p>
+          {!switching && page.nextCursor && <button className="reader-more" type="button" disabled={loading} onClick={() => void load(true)}>{t('加载更多回应')}</button>}
+          <p className="reader-note reader-scope">{t('此处显示对本版原文的直接回应。片段引用、其他版本和完整关系请到工作台查看。')}</p>
         </section>
       </div>
     </div>}
@@ -269,6 +270,7 @@ function Topic({ id }: { id: string }) {
 }
 
 export default function DiscussionPage() {
+  const t = useTranslation();
   const { user, loading } = useAuth();
   const [params] = useSearchParams();
   const navigate = useNavigate();
@@ -279,17 +281,17 @@ export default function DiscussionPage() {
       fromFeed: !!state?.fromFeed, publishedBy: user?.id, published: receipt, visit: performance.timeOrigin,
     } });
   }
-  return <section className="reader discussion-page" aria-label="讨论详情">
-    <nav aria-label="讨论导航" className="reader-row reader-navigation">
+  return <section className="reader discussion-page" aria-label={t('讨论详情')}>
+    <nav aria-label={t('讨论导航')} className="reader-row reader-navigation">
       {state?.fromFeed || state?.fromSearch || state?.fromDiscussion || state?.fromDraft ? <button type="button" onClick={() => navigate(-1)}>
-        ← {state?.fromSearch ? '返回搜索结果' : state?.fromDraft ? '返回草稿' : state?.fromDiscussion ? '返回上一条' : '返回讨论列表'}</button> : <Link to="/">← 讨论首页</Link>}
-      {id && <Link to="/discussion?new=1" state={{ fromDiscussion: true }}>＋ 发起讨论</Link>}
+        ← {state?.fromSearch ? t('返回搜索结果') : state?.fromDraft ? t('返回草稿') : state?.fromDiscussion ? t('返回上一条') : t('返回讨论列表')}</button> : <Link to="/">{t('← 讨论首页')}</Link>}
+      {id && <Link to="/discussion?new=1" state={{ fromDiscussion: true }}>{t('＋ 发起讨论')}</Link>}
     </nav>
     {user && !loading && !id && <PublicationNotice key={'receipt:' + user.id} owner={user.id} />}
     {user && !loading && <DraftReminder key={'reminder:' + user.id} owner={user.id} />}
-    {loading ? <p role="status">正在确认会话…</p> : id ? <Topic key={JSON.stringify([user?.id, id])} id={id} />
-      : params.get('example') === '1' ? <Suspense fallback={<p role="status">正在打开互动示例…</p>}><ExampleDiscussion /></Suspense>
+    {loading ? <p role="status">{t('正在确认会话…')}</p> : id ? <Topic key={JSON.stringify([user?.id, id])} id={id} />
+      : params.get('example') === '1' ? <Suspense fallback={<p role="status">{t('正在打开互动示例…')}</p>}><ExampleDiscussion /></Suspense>
       : params.get('new') === '1' ? <DiscussionComposer key={user?.id ?? 'guest'} onSent={created} />
-      : <div className="reader-card"><h1>缺少讨论地址</h1><Link to="/">查看公开讨论</Link></div>}
+      : <div className="reader-card"><h1>{t('缺少讨论地址')}</h1><Link to="/">{t('查看公开讨论')}</Link></div>}
   </section>;
 }

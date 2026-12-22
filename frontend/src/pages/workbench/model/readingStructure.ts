@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/messages';
 import { getPresentationSpec } from '../../../types';
 import { chronologicalOrder } from '../../../utils/discussionOrder';
 import { isCardMessage, isReviewDiscussion, isSettlementRecord, type DemoEdge, type DemoMessage } from '../../../utils/modelBridge';
@@ -7,7 +8,7 @@ export type ReadingStructureDirection = 'up' | 'peer' | 'down';
 export type ReadingNavigationMode = 'auto' | ReadingStructureDirection;
 export const readingStructureDirections: readonly ReadingStructureDirection[] = ['up', 'peer', 'down'];
 export const readingStructureLabels: Record<ReadingStructureDirection, string> = {
-  up: '上层 · 前因／依据', peer: '同层 · 同一分支', down: '下层 · 回复／后续',
+  get up() { return translate('上层 · 前因／依据'); }, get peer() { return translate('同层 · 同一分支'); }, get down() { return translate('下层 · 回复／后续'); },
 };
 export interface ReadingNeighbor { id: string; relationTypes: string[]; viaIds: string[] }
 export type ReadingNeighbors = Record<ReadingStructureDirection, ReadingNeighbor[]>;

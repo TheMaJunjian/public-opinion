@@ -1,14 +1,15 @@
+import { translate } from '../i18n/messages';
 export const REQUEST_TIMEOUT_MS = 20_000;
 export const LONG_OPERATION_MS = 800;
 
 export class RequestTimeoutError extends Error {
-  constructor() { super('请求等待超时，请稍后重试'); this.name = 'RequestTimeoutError'; }
+  constructor() { super(translate('请求等待超时，请稍后重试')); this.name = 'RequestTimeoutError'; }
 }
 
 export class UncertainRequestError extends Error {
   readonly requestId?: string;
   constructor(cause: unknown, requestId?: string) {
-    super('请求结果尚未确认，请先核对记录；重试将核对同一笔请求。', { cause });
+    super(translate('请求结果尚未确认，请先核对记录；重试将核对同一笔请求。'), { cause });
     this.name = 'UncertainRequestError'; this.requestId = requestId;
   }
 }
@@ -21,7 +22,7 @@ export async function fetchJsonWithDeadline<T>(url: string, options: RequestInit
   let cancel!: () => void;
   const interrupted = new Promise<never>((_, reject) => {
     cancel = () => {
-      const reason = options.signal?.reason ?? new DOMException('请求已取消', 'AbortError');
+      const reason = options.signal?.reason ?? new DOMException(translate('请求已取消'), 'AbortError');
       controller.abort(reason); reject(reason);
     };
     timer = setTimeout(() => { const error = new RequestTimeoutError(); controller.abort(error); reject(error); }, timeoutMs);

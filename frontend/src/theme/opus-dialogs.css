@@ -68,7 +68,7 @@
   color: var(--text-primary);
 }
 
-:root[data-appearance='opus-paper'] :is([data-dialog-close='true'], [data-dialog-panel] button[aria-label^='关闭']) {
+:root[data-appearance='opus-paper'] [data-dialog-close='true'] {
   display: inline-flex !important;
   flex: 0 0 32px !important;
   align-items: center;
@@ -84,7 +84,7 @@
   font: 400 16px/1 sans-serif;
 }
 
-:root[data-appearance='opus-paper'] :is([data-dialog-close='true'], [data-dialog-panel] button[aria-label^='关闭']):hover {
+:root[data-appearance='opus-paper'] [data-dialog-close='true']:hover {
   background: var(--surface-hover) !important;
   color: var(--text-primary) !important;
 }

@@ -1,8 +1,11 @@
+import { referenceDisplayLabel, replyAdditionalDisplayLabel } from './attachedRelationLabels';
+import { translate } from '../i18n/messages';
 import type { MutableRefObject } from 'react';
 import type { DemoMessage, DemoEdge } from './modelBridge';
 import { isContentKind } from './modelBridge';
 import { getPresentationSpec } from '../types';
-import { selectionIsText, relationTypeName } from './graphTextSelection';
+import { selectionIsText } from './graphTextSelection';
+import { relationDisplayName } from '../i18n/relations';
 import type { LayoutBox, Rect } from './layout';
 import type { Box } from './frameLayout';
 import type { Point, LabelSeed } from './graphEdgeGeometry';
@@ -191,20 +194,9 @@ export function routeGraphEdges(input: GraphRoutingInput): PositionedEdge[] {
     const labelSeeds: LabelSeed[] = [];
     // For agree/disagree with a real source message, use "支持"/"反驳" labels (support/rebut semantics).
     function edgeLabelName(relType: string): string {
-      if (relType === "agree") return "支持";
-      if (relType === "disagree") return "反驳";
-      return relationTypeName(relType);
-    }
-    function replyEdgeLabel(raw: string): string {
-      const normalized = raw.trim().toLowerCase();
-      if (normalized === "question" || normalized === "疑问") return "疑问";
-      if (normalized === "answer" || normalized === "回答") return "回答";
-      return "回复";
-    }
-    function referenceEdgeLabel(raw: string): string {
-      const normalized = raw.trim().toLowerCase();
-      if (normalized === "evidence" || normalized === "证据") return "证据";
-      return (normalized === "reference" || normalized === "ref") ? "引用" : raw;
+      if (relType === "agree") return translate('支持');
+      if (relType === "disagree") return translate('反驳');
+      return relationDisplayName(relType);
     }
     function notifyEdgeLabel(edge: DemoEdge): string {
       const relationMessage = msgMap.get(edge.relationMessageId);
@@ -212,12 +204,16 @@ export function routeGraphEdges(input: GraphRoutingInput): PositionedEdge[] {
       const names = users
         .filter(user => user && typeof user.username === 'string')
         .map(user => user.username);
-      return `通知 ${names.length > 0 ? names.join('、') : '与会者'}`;
+      return translate('通知 {0}', names.length > 0 ? names.join(translate('、')) : translate('与会者'));
     }
     const labelText = (e: DemoEdge) => {
-      const type=e.relationType==='notify'?notifyEdgeLabel(e):e.relationType==='reply'?replyEdgeLabel(e.relationLabel)
-        :e.relationType==='reference'?referenceEdgeLabel(e.relationLabel):edgeLabelName(e.relationType);
-      return type;
+      if (e.relationType === 'notify') return notifyEdgeLabel(e);
+      if (e.relationType === 'reply') return replyAdditionalDisplayLabel(e.relationLabel);
+      if (e.relationType === 'reference') {
+        const payload = msgMap.get(e.relationMessageId)?.relationPayload;
+        return referenceDisplayLabel(payload?.label ?? e.relationLabel);
+      }
+      return edgeLabelName(e.relationType);
     };
 
     for (const e of edges) {
@@ -373,7 +369,7 @@ export function routeGraphEdges(input: GraphRoutingInput): PositionedEdge[] {
     const relationTags=new Map<string,Map<string,number>>();
     for(const edge of edges){
       if(edge.relationType!=='tag'||edge.to.selection.kind!=='whole')continue;
-      const label=(edge.relationLabel&&edge.relationLabel!=='tag'?edge.relationLabel:msgMap.get(edge.from.messageId)?.content??'标注').slice(0,TAG_MAX_LABEL_CHARS);
+      const label=(edge.relationLabel&&edge.relationLabel!=='tag'?edge.relationLabel:msgMap.get(edge.from.messageId)?.content??translate('标注')).slice(0,TAG_MAX_LABEL_CHARS);
       const groups=relationTags.get(edge.to.messageId)??new Map<string,number>();
       groups.set(label,(groups.get(label)??0)+1);relationTags.set(edge.to.messageId,groups);
     }
@@ -511,7 +507,7 @@ export function routeGraphEdges(input: GraphRoutingInput): PositionedEdge[] {
             rightHeight=Math.max(rightHeight,2*(reviews.length*TAG_H+(reviews.length-1)*TAG_V_GAP));
           }
           if(expanded&&tags?.size){
-            const widths=[...tags].map(([label,n])=>Math.max(TAG_MIN_W,(n>1?`${label}（${n}人）`:label).length*8+36));
+            const widths=[...tags].map(([label,n])=>Math.max(TAG_MIN_W,(n>1?translate('{0}（{1}人）', label, n):label).length*8+36));
             rightWidth+=DEC_RIGHT_GAP+Math.max(...widths);
             const tagHeight=tags.size*TAG_H+(tags.size-1)*TAG_V_GAP;
             rightHeight=Math.max(rightHeight,2*tagHeight);

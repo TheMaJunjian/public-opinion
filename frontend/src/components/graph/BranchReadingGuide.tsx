@@ -1,3 +1,5 @@
+import { translate } from '../../i18n/messages';
+import { useTranslation } from '../../i18n/useTranslation';
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { branchShare, shareLabel, type BranchReading } from '../../utils/branchReading';
@@ -17,19 +19,20 @@ function measure(tree: BranchReading, id: string, partial: boolean) {
   const share = branchShare(tree, id);
   if (!share) return null;
   const label = share.ratio !== null ? shareLabel(share.ratio) :
-    share.only ? (partial ? '已加载 1 支' : '图内唯一分支') : '分支起点';
+    share.only ? (partial ? translate('已加载 1 支') : translate('图内唯一分支')) : translate('分支起点');
   return { ...share, label };
 }
 
 export function BranchShareBadge({ tree, id, partial, active }: {
   tree: BranchReading; id: string; partial: boolean; active: boolean;
 }) {
+  const t = useTranslation();
   const value = measure(tree, id, partial);
   if (!value) return null;
   return <span className="branch-share-badge" data-branch-share={id} data-active={active || undefined}
-    title="条数含本条及其主树后续消息，占比按当前图中已加载的同级分支计算">
+    title={t('条数含本条及其主树后续消息，占比按当前图中已加载的同级分支计算')}>
     {value.ratio !== null && <span className="branch-share-track" aria-hidden="true"><i style={{width: value.ratio * 100 + '%'}} /></span>}
-    <span>{value.count} 条 · {value.label}</span>
+    <span>{t('{0} 条 · {1}', value.count, value.label)}</span>
   </span>;
 }
 
@@ -37,6 +40,7 @@ export function BranchReadingGuide({ dock, tree, id, catalog, partial, onSelect,
   dock: HTMLElement; tree: BranchReading; id: string; catalog: ReadonlyMap<string, DemoMessage>;
   partial: boolean; onSelect: (id: string) => void; onLocate: () => void; onClose: () => void;
 }) {
+  const t = useTranslation();
   const [host] = useState(() => document.createElement('div'));
   const current = useRef<HTMLSpanElement>(null);
   const focusPath = useRef(false);
@@ -58,23 +62,23 @@ export function BranchReadingGuide({ dock, tree, id, catalog, partial, onSelect,
     <button type="button" onClick={() => navigate(target)} title={title(target)}>{title(target)}</button>
     <span aria-hidden="true">›</span>
   </Fragment>;
-  return createPortal(<section className="branch-reading-guide" aria-label="当前消息的阅读路径" onDoubleClick={event => event.stopPropagation()}>
-    <header><strong>阅读路径</strong><span>按本图已加载消息计算</span>
-      <button type="button" className="branch-close" onClick={onClose} aria-label="收起阅读路径">收起</button></header>
-    <nav aria-label="上级分支">
-      {ancestors.length > 4 ? <>{parentLink(ancestors[0])}<details><summary>另 {ancestors.length - 3} 级</summary>
+  return createPortal(<section className="branch-reading-guide" aria-label={t('当前消息的阅读路径')} onDoubleClick={event => event.stopPropagation()}>
+    <header><strong>{t('阅读路径')}</strong><span>{t('按本图已加载消息计算')}</span>
+      <button type="button" className="branch-close" onClick={onClose} aria-label={t('收起阅读路径')}>{t('收起')}</button></header>
+    <nav aria-label={t('上级分支')}>
+      {ancestors.length > 4 ? <>{parentLink(ancestors[0])}<details><summary>{t('另 {0} 级', ancestors.length - 3)}</summary>
         {ancestors.slice(1, -2).map(parentLink)}</details>{ancestors.slice(-2).map(parentLink)}</> : ancestors.map(parentLink)}
       <span className="branch-current" aria-current="location" tabIndex={-1} ref={current} title={title(id)}>{title(id)}</span>
-      <button type="button" onClick={onLocate}>在图中定位</button>
+      <button type="button" onClick={onLocate}>{t('在图中定位')}</button>
     </nav>
-    <div className="branch-children"><span>下一层</span>
+    <div className="branch-children"><span>{t('下一层')}</span>
       {children.length ? children.slice(0, childLimit).map(child => {
         const value = measure(tree, child, partial)!;
         return <button type="button" key={child} onClick={() => navigate(child)} title={title(child)}>
-          <span>{title(child)}</span><small>{value.count} 条 · {value.label}</small>
+          <span>{title(child)}</span><small>{t('{0} 条 · {1}', value.count, value.label)}</small>
         </button>;
-      }) : <span>当前图中未见后续分支</span>}
-      {children.length > childLimit && <button type="button" onClick={() => setChildLimit(n => n + 12)}>更多分支（余 {children.length - childLimit}）</button>}
+      }) : <span>{t('当前图中未见后续分支')}</span>}
+      {children.length > childLimit && <button type="button" onClick={() => setChildLimit(n => n + 12)}>{t('更多分支（余 {0}）', children.length - childLimit)}</button>}
     </div>
   </section>, host);
 }

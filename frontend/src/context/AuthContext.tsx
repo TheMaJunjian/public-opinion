@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { createContext, useCallback, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import type { User } from '../types';
 import { api } from '../api';
@@ -24,6 +25,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const t = useTranslation();
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -110,7 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     const res = await startSession(publicKey);
     if (!privateJwk || !res.user.publicKey || !privateKeyMatchesPublicKey(JSON.stringify(privateJwk), res.user.publicKey)) {
-      throw new Error('设备签名密钥绑定失败，请重新登录');
+      throw new Error(t('设备签名密钥绑定失败，请重新登录'));
     }
     storePrivateKeyForUser(res.user.username, privateJwk);
     localStorage.setItem('token', res.token);

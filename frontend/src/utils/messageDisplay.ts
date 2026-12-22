@@ -1,8 +1,10 @@
+import { translate } from '../i18n/messages';
 import type { CSSProperties } from 'react';
 import {messageCorrectionSummary} from '@gonglun/core';
 import type { DemoEdge, DemoMessage } from './modelBridge';
-import { getPresentationSpec, getRelationTitle } from '../types';
-import { getRelationMessageLabel, getRelationRecordContentLabel } from './attachedRelationLabels';
+import { getRelationTitle } from '../types';
+import { relationDisplayName } from '../i18n/relations';
+import { getRelationMessageLabel, getRelationRecordContentLabel, getStoredRelationRecordLabel } from './attachedRelationLabels';
 
 const annotations = new Set(['tag', 'recommend', 'archive', 'attention', 'block']);
 const isReview = (message: DemoMessage) => message.relationType === 'review' || message.relationPayload?.operationType === 'REVIEW';
@@ -16,12 +18,12 @@ export interface MessageTypeDetail {
 /** A category, its operation and its judgment are separate pieces of information. */
 export function getMessageTypeDetails(message: DemoMessage): MessageTypeDetail[] {
   const type = message.relationType, payload = message.relationPayload;
-  if(message.parts?.some(part=>part.type==='relation'&&part.relation==='review-reason'))return [{kind:'subtype',label:'审核理由'}];
-  if (isReview(message)) return [{ kind: 'subtype', label: '审核' },
+  if(message.parts?.some(part=>part.type==='relation'&&part.relation==='review-reason'))return [{kind:'subtype',label:translate('审核理由')}];
+  if (isReview(message)) return [{ kind: 'subtype', label: translate('审核') },
     ...(payload?.verdict === 'pass' || payload?.verdict === 'reject'
-      ? [{ kind: 'verdict' as const, label: payload.verdict === 'pass' ? '通过' : '不通过', tone: payload.verdict }] : [])];
+      ? [{ kind: 'verdict' as const, label: payload.verdict === 'pass' ? translate('通过') : translate('不通过'), tone: payload.verdict }] : [])];
   if (message.kind === 'operations' || message.backendKind === 'OPERATIONS' || type === 'operations')
-    return [{ kind: 'subtype', label: '公告' }];
+    return [{ kind: 'subtype', label: translate('公告') }];
   if (type === 'reference') {
     const label = getRelationRecordContentLabel(message);
     return label ? [{ kind: 'label', label }] : [];
@@ -29,7 +31,7 @@ export function getMessageTypeDetails(message: DemoMessage): MessageTypeDetail[]
   if (annotations.has(type ?? '')) {
     const detail = getRelationRecordContentLabel(message);
     return [
-      ...(type === 'tag' ? [] : [{ kind: 'subtype' as const, label: getPresentationSpec(type!).label }]),
+      ...(type === 'tag' ? [] : [{ kind: 'subtype' as const, label: relationDisplayName(type!) }]),
       ...(detail ? [{ kind: type === 'tag' ? 'label' as const : 'reason' as const, label: detail }] : []),
     ];
   }
@@ -39,7 +41,7 @@ export function getMessageTypeDetails(message: DemoMessage): MessageTypeDetail[]
 /** Generated label/reason text is already visible in the header, including when opened as a review target. */
 export function hasMetadataOnlyContent(message: DemoMessage): boolean {
   if (!annotations.has(message.relationType ?? '') && message.relationType !== 'reference') return false;
-  const detail = message.relationType === 'reference' ? message.relationPayload?.label?.trim() : getRelationRecordContentLabel(message);
+  const detail = message.relationType === 'reference' ? message.relationPayload?.label?.trim() : getStoredRelationRecordLabel(message);
   if (!detail || message.relationPayload?.content || message.relationPayload?.title) return false;
   const readable = message.parts?.filter(part => ['text', 'code', 'web'].includes(part.type)) ?? [];
   return readable.every(part => part.type === 'text' && (!part.text.trim() || part.text.trim() === detail));
@@ -47,33 +49,33 @@ export function hasMetadataOnlyContent(message: DemoMessage): boolean {
 
 /** Use the card's type names for entries in the selection collections. */
 export function getMessageTypeLabel(message: DemoMessage | undefined): string {
-  if (!message) return '消息';
-  if (message.relationType === 'distribution') return '结算';
-  if (isReview(message)) return '运营';
-  if (message.relationType === 'reference') return '引用';
-  if (annotations.has(message.relationType ?? '')) return '标注';
-  if (['classify', 'summary', 'merge'].includes(message.relationType ?? '')) return getPresentationSpec(message.relationType!).label;
+  if (!message) return translate('消息');
+  if (message.relationType === 'distribution') return translate('结算');
+  if (isReview(message)) return translate('运营');
+  if (message.relationType === 'reference') return translate('引用');
+  if (annotations.has(message.relationType ?? '')) return translate('标注');
+  if (['classify', 'summary', 'merge'].includes(message.relationType ?? '')) return relationDisplayName(message.relationType!);
   const specific = getRelationMessageLabel(message);
   if (specific) return specific;
-  if (message.kind === 'relation') return message.relationType === 'proposal' ? '提案' : getPresentationSpec(message.relationType ?? 'relation').label;
+  if (message.kind === 'relation') return message.relationType === 'proposal' ? translate('提案') : relationDisplayName(message.relationType ?? 'relation');
   if (message.kind === 'round' || message.kind === 'round_result') {
-    return `${message.roundPayload?.settlementType === 'VALUE' ? '价值' : '真假'}仲裁${message.kind === 'round_result' ? '结算' : ''}`;
+    return translate('{0}仲裁{1}', message.roundPayload?.settlementType === 'VALUE' ? translate('价值') : translate('真假'), message.kind === 'round_result' ? translate('结算') : '');
   }
-  return ({ normal: '文本', join: '加入', governance: '提案', code: '代码', operations: '运营' } as Record<string, string>)[message.kind] ?? '消息';
+  return ({ normal: translate('文本'), join: translate('加入'), governance: translate('提案'), code: translate('代码'), operations: translate('运营') } as Record<string, string>)[message.kind] ?? translate('消息');
 }
 
 /** Visible organization text, without the bridge's synthetic target-ID summary. */
 export function getOrganizationTitle(message: DemoMessage, memberCount?: number): string {
-  const label = ({ classify: '分类', summary: '总结', merge: '归并' } as Record<string, string>)[message.relationType ?? ''];
+  const label = ({ classify: translate('分类'), summary: translate('总结'), merge: translate('归并') } as Record<string, string>)[message.relationType ?? ''];
   if (!label) return '';
   const count = memberCount ?? new Set((message.targetRefs ?? []).map(ref => ref.kind === 'relation' ? ref.relationId : ref.messageId)).size;
-  return getRelationTitle(message.relationPayload) || `${label}（${count}）`;
+  return getRelationTitle(message.relationPayload) || translate('{0}（{1}）', label, count);
 }
 
 export function getMessageCardContent(message: DemoMessage | undefined): string {
   if (message?.relationType === 'correct' && message.parts) return messageCorrectionSummary({parts:message.parts}) ?? message.content;
   if (message && (message.kind === 'round' || message.kind === 'round_result')) {
-    return [message.settlementTargetId ? `目标：${message.settlementTargetId}` : '目标未记录', getSettlementDetails(message)].filter(Boolean).join('\n');
+    return [message.settlementTargetId ? translate('目标：{0}', message.settlementTargetId) : translate('目标未记录'), getSettlementDetails(message)].filter(Boolean).join('\n');
   }
   return message ? getOrganizationTitle(message) || message.content : '';
 }

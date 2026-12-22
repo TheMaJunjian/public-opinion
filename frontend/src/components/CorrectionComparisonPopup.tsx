@@ -1,7 +1,9 @@
+import { getLocale } from '../i18n/messages';
+import { useTranslation } from '../i18n/useTranslation';
 import { useContext, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {type BodyVersion} from '@gonglun/core';
 import { computeCorrectionVersions, resolveCorrectionContent, type DemoEdge, type DemoMessage, type RelationType, type CorrectionVersion } from '../utils/modelBridge';
-import { relationTypeName } from '../utils/graphTextSelection';
+import { relationDisplayName } from '../i18n/relations';
 import { computeCharDiff, renderDiffParts, type DiffPart } from './CharDiffText';
 import PopupOverlay from './PopupOverlay';
 import PromptModal from './PromptModal';
@@ -13,6 +15,7 @@ import {comparisonReadingMark,isComparisonRead} from '../pages/workbench/model/c
 import {displayedBodyVersion} from '../utils/bodyVersions';
 
 export function CurrentBodyComparison({before,after,version,basis,onClose}:{before:string;after:string;version?:BodyVersion;basis?:string;onClose:()=>void}) {
+  const t = useTranslation();
   const context=useContext(ComparisonReadingContext),[snapshot]=useState(()=>({before,after,version,
     basis:basis??(version?context?.basisFor(version.messageId):undefined)??'',influences:version?context?.influencesFor(version)??[]:[]}));
   const [busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),saving=useRef(false);
@@ -26,13 +29,13 @@ export function CurrentBodyComparison({before,after,version,basis,onClose}:{befo
         if(marks.length)await context.onMarkRead(marks);
       }
       onClose();
-    }catch(reason){setError(reason instanceof Error?reason.message:'对比已阅保存失败，请重试');}
+    }catch(reason){setError(reason instanceof Error?reason.message:t('对比已阅保存失败，请重试'));}
     finally{saving.current=false;setBusy(false);}
   };
-  return <PromptModal open title="原文与当前版本正文对比" confirmText={busy?'保存中…':'已阅'} confirmDisabled={busy} onConfirm={()=>void confirm()} onCancel={onClose}
+  return <PromptModal open title={t('原文与当前版本正文对比')} confirmText={busy?t('保存中…'):t('已阅')} confirmDisabled={busy} onConfirm={()=>void confirm()} onCancel={onClose}
     lockScroll={false} zIndex={10100} dialogProps={{style:{width:'min(700px, 100%)'}}} message={<>
-      <CorrectionTextComparison before={snapshot.before} after={snapshot.after} beforeLabel="原文" afterLabel="当前版本正文"/>
-      <div style={{color:'var(--ink-94a3b8)',fontSize:11,marginTop:8}}>确认本次对比及对应的更正影响已阅；消息正文仍需单独确认。</div>
+      <CorrectionTextComparison before={snapshot.before} after={snapshot.after} beforeLabel={t('原文')} afterLabel={t('当前版本正文')}/>
+      <div style={{color:'var(--ink-94a3b8)',fontSize:11,marginTop:8}}>{t('确认本次对比及对应的更正影响已阅；消息正文仍需单独确认。')}</div>
       {error&&<div role="alert" style={{color:'var(--ink-fca5a5)',fontSize:11,marginTop:6}}>{error}</div>}
     </>}/>;
 }
@@ -61,6 +64,7 @@ type Props = {
 };
 
 export default function CorrectionComparisonPopup({ popup, messages, edges, invalidCorrectionIds = new Set(), onClose, isSending = false, reversePreview, displayedBodies }: Props) {
+  const t = useTranslation();
   const contentRef = useRef<HTMLDivElement>(null);
   const msgMap = new Map(messages.map(m => [m.id, m]));
   const relEdges = edges.filter(e => e.relationMessageId === popup.relMsgId);
@@ -76,11 +80,11 @@ export default function CorrectionComparisonPopup({ popup, messages, edges, inva
 
   if (reversePreview) {
     return (
-      <PromptModal open title="✏ 更正预览" confirmText={isSending ? '发送中…' : '确认发送更正'}
+      <PromptModal open title={t('✏ 更正预览')} confirmText={isSending ? t('发送中…') : t('确认发送更正')}
         confirmDisabled={isSending} onConfirm={() => void reversePreview.onConfirm()} onCancel={onClose}
         lockScroll={false} dialogProps={{ style: { width: 'min(700px, 100%)' } }} message={
           <CorrectionTextComparison before={reversePreview.before} after={reversePreview.after}
-            status={`附加关系：${'修正文字'}。发送后其他用户即可查看，并按本人立场及公共统计决定正文显示。`} />
+            status={t('附加关系：{0}。发送后其他用户即可查看，并按本人立场及公共统计决定正文显示。', t('修正文字'))} />
         } />
     );
   }
@@ -88,13 +92,13 @@ export default function CorrectionComparisonPopup({ popup, messages, edges, inva
   if (relType === 'correct' && targetMsgs.length > 0) {
     const origMsg = targetMsgs[0];
     const payload = msgMap.get(popup.relMsgId)?.relationPayload;
-    if (payload?.correctionKind === 'WIDTH') return <PromptModal open title="更正 · 宽度调整" onConfirm={onClose} confirmText="关闭" onCancel={onClose}
-      message={`目标消息：${origMsg.id}；消息卡宽度：${payload.correctionWidth} px。ID 所需的最小宽度会自动保留，正文保持不变。`} />;
+    if (payload?.correctionKind === 'WIDTH') return <PromptModal open title={t('更正 · 宽度调整')} onConfirm={onClose} confirmText={t('关闭')} onCancel={onClose}
+      message={t('目标消息：{0}；消息卡宽度：{1} px。ID 所需的最小宽度会自动保留，正文保持不变。', origMsg.id, payload.correctionWidth)} />;
     if (typeof payload?.correctionBeforeContent === 'string' && typeof payload.correctionAfterContent === 'string') {
       const active = !invalidCorrectionIds.has(popup.relMsgId);
-      return <ComparisonDialog contentRef={contentRef} title="✏ 更正对比" onClose={onClose}>
+      return <ComparisonDialog contentRef={contentRef} title={t('✏ 更正对比')} onClose={onClose}>
           <CorrectionTextComparison before={payload.correctionBeforeContent} after={payload.correctionAfterContent}
-            status={`附加关系：${'修正文字'} · ${active ? '当前对你有效' : '当前对你无效'}。以下展示更正前后全文；消息卡按本人立场及公共统计显示有效正文。`} />
+            status={t('附加关系：{0} · {1}。以下展示更正前后全文；消息卡按本人立场及公共统计显示有效正文。', t('修正文字'), active ? t('当前对你有效') : t('当前对你无效'))} />
       </ComparisonDialog>;
     }
     const selectedVersion = computeCorrectionVersions(messages, edges, invalidCorrectionIds)
@@ -169,15 +173,13 @@ export default function CorrectionComparisonPopup({ popup, messages, edges, inva
         ));
       };
       return (
-        <ComparisonDialog contentRef={contentRef} title="✏ 更正对比" onClose={onClose}>
-            <div data-comparison-status="true" style={{ fontSize: 11, color: 'var(--ink-fbbf24)', marginBottom: 8 }}>
-              附加关系：{'修正文字'} · {selectedVersion.valid ? '当前对你有效' : '当前对你无效'}。以下展示更正前后全文；消息卡按本人立场及公共统计显示有效正文。
-            </div>
+        <ComparisonDialog contentRef={contentRef} title={t('✏ 更正对比')} onClose={onClose}>
+            <div data-comparison-status="true" style={{ fontSize: 11, color: 'var(--ink-fbbf24)', marginBottom: 8 }}>{t('附加关系：{0} · {1}。以下展示更正前后全文；消息卡按本人立场及公共统计显示有效正文。', t('修正文字'), selectedVersion.valid ? t('当前对你有效') : t('当前对你无效'))}</div>
             <div data-comparison-grid="true" style={{ display: 'flex', gap: 10 }}>
-              <MessageDiffColumn side="before" title="原文" message={{ ...origMsg, content: beforeContent }} isCorrected={false} border="var(--line-554)" background="var(--surface-211e14)">
+              <MessageDiffColumn side="before" title={t('原文')} message={{ ...origMsg, content: beforeContent }} isCorrected={false} border="var(--line-554)" background="var(--surface-211e14)">
                 {renderHighlightedContent(beforeContent, 'before')}
               </MessageDiffColumn>
-              <MessageDiffColumn side="after" title="更正影响预览" message={{ ...origMsg, content: afterContent }} border="var(--line-255)" background="var(--surface-14201e)">
+              <MessageDiffColumn side="after" title={t('更正影响预览')} message={{ ...origMsg, content: afterContent }} border="var(--line-255)" background="var(--surface-14201e)">
                 {renderHighlightedContent(afterContent, 'after')}
               </MessageDiffColumn>
             </div>
@@ -192,8 +194,8 @@ export default function CorrectionComparisonPopup({ popup, messages, edges, inva
         : [];
       const oldType = oldRelEdges[0]?.relationType ?? '';
       const newType = newRelEdges[0]?.relationType ?? '';
-      const oldTypeName = relationTypeName(oldType as RelationType);
-      const newTypeName = newType ? relationTypeName(newType as RelationType) : '';
+      const oldTypeName = relationDisplayName(oldType as RelationType);
+      const newTypeName = newType ? relationDisplayName(newType as RelationType) : '';
       const oldSrcRaw = oldRelEdges[0]?.from.messageId ?? '';
       const newSrcRaw = newRelEdges[0]?.from.messageId ?? '';
       const oldSrc = oldSrcRaw.startsWith('anon:') ? null : oldSrcRaw;
@@ -207,34 +209,34 @@ export default function CorrectionComparisonPopup({ popup, messages, edges, inva
       const messageValue = (id: string) => msgMap.get(id)?.content || id;
       const oldChanges = [
         oldType !== newType ? oldTypeName : '',
-        oldSrc !== newSrc ? (oldSrc ? messageValue(oldSrc) : '无来源') : '',
+        oldSrc !== newSrc ? (oldSrc ? messageValue(oldSrc) : t('无来源')) : '',
         ...removedTargetIds.map(messageValue),
       ].filter(Boolean);
       const newChanges = [
         oldType !== newType ? newTypeName : '',
-        oldSrc !== newSrc ? (newSrc ? messageValue(newSrc) : '无来源') : '',
+        oldSrc !== newSrc ? (newSrc ? messageValue(newSrc) : t('无来源')) : '',
         ...addedTargetIds.map(messageValue),
       ].filter(Boolean);
       return (
-        <ComparisonDialog contentRef={contentRef} title="✏ 更正对比（关系消息）" onClose={onClose}>
+        <ComparisonDialog contentRef={contentRef} title={t('✏ 更正对比（关系消息）')} onClose={onClose}>
             <div data-comparison-grid="true" style={{ display: 'flex', gap: 10 }}>
               <div data-version-side="before" style={{ flex: 1, minWidth: 0, borderRadius: 6, border: '1px solid var(--line-554)', background: 'var(--surface-211e14)', padding: 10 }}>
                 <div style={{ fontSize: 11, marginBottom: 6 }}>
-                  <span style={{ fontWeight: 600 }}>被替换内容</span>
+                  <span style={{ fontWeight: 600 }}>{t('被替换内容')}</span>
                   <span style={{ color: 'var(--text-muted)', marginLeft: 6, fontSize: 10 }}>{origMsg.id}</span>
                 </div>
                 <div style={{ fontSize: 13, fontFamily: 'monospace', lineHeight: 1.8 }}>
-                  <span data-comparison-change="current" style={{ color: 'var(--ink-ff9944)', fontWeight: 700 }}>{oldChanges.join('\n') || '无可见变化'}</span>
+                  <span data-comparison-change="current" style={{ color: 'var(--ink-ff9944)', fontWeight: 700 }}>{oldChanges.join('\n') || t('无可见变化')}</span>
                 </div>
               </div>
               <div data-version-side="after" style={{ flex: 1, minWidth: 0, borderRadius: 6, border: '1px solid var(--line-255)', background: 'var(--surface-14201e)', padding: 10 }}>
                 <div style={{ fontSize: 11, marginBottom: 6 }}>
-                  <span style={{ fontWeight: 600 }}>替换内容</span>
+                  <span style={{ fontWeight: 600 }}>{t('替换内容')}</span>
                   {sourceMsg && <span style={{ color: 'var(--text-muted)', marginLeft: 6, fontSize: 10 }}>{sourceMsg.id}</span>}
                 </div>
                 {sourceMsg && (
                   <div style={{ fontSize: 13, fontFamily: 'monospace', lineHeight: 1.8 }}>
-                    <span data-comparison-change="current" style={{ color: 'var(--ink-44ddaa)', fontWeight: 700 }}>{newChanges.join('\n') || '无可见变化'}</span>
+                    <span data-comparison-change="current" style={{ color: 'var(--ink-44ddaa)', fontWeight: 700 }}>{newChanges.join('\n') || t('无可见变化')}</span>
                   </div>
                 )}
               </div>
@@ -278,12 +280,12 @@ export default function CorrectionComparisonPopup({ popup, messages, edges, inva
         ({ origParts, nextParts } = computeCharDiff(origMsg.content, sourceMsg.content));
       }
       return (
-        <ComparisonDialog contentRef={contentRef} title="✏ 更正对比" onClose={onClose}>
+        <ComparisonDialog contentRef={contentRef} title={t('✏ 更正对比')} onClose={onClose}>
             <div data-comparison-grid="true" style={{ display: 'flex', gap: 10 }}>
-              <MessageDiffColumn side="before" title="原文" message={origMsg} border="var(--line-554)" background="var(--surface-211e14)">
+              <MessageDiffColumn side="before" title={t('原文')} message={origMsg} border="var(--line-554)" background="var(--surface-211e14)">
                 {renderDiffParts(origParts, 'orig')}
               </MessageDiffColumn>
-              <MessageDiffColumn side="after" title="更正后" message={sourceMsg} border="var(--line-255)" background="var(--surface-14201e)">
+              <MessageDiffColumn side="after" title={t('更正后')} message={sourceMsg} border="var(--line-255)" background="var(--surface-14201e)">
                 {renderDiffParts(nextParts, 'next')}
               </MessageDiffColumn>
             </div>
@@ -293,12 +295,12 @@ export default function CorrectionComparisonPopup({ popup, messages, edges, inva
   }
 
   return (
-    <ComparisonDialog contentRef={contentRef} title={`${relationTypeName(relType)}对比：${popup.relMsgId}`} width={600} onClose={onClose}>
+    <ComparisonDialog contentRef={contentRef} title={t('{0}对比：{1}', relationDisplayName(relType), popup.relMsgId)} width={600} onClose={onClose}>
         <div style={{ display: 'flex', gap: 12, flexDirection: 'column' }}>
           {targetMsgs.map(tm => (
-            <PlainMessageCard key={tm.id} side="before" title="原文" message={tm} border="var(--line-554)" background="var(--surface-232018)" />
+            <PlainMessageCard key={tm.id} side="before" title={t('原文')} message={tm} border="var(--line-554)" background="var(--surface-232018)" />
           ))}
-          {sourceMsg && <PlainMessageCard side="after" title="更新" message={sourceMsg} border="var(--line-255)" background="var(--surface-182028)" />}
+          {sourceMsg && <PlainMessageCard side="after" title={t('更新')} message={sourceMsg} border="var(--line-255)" background="var(--surface-182028)" />}
         </div>
     </ComparisonDialog>
   );
@@ -349,13 +351,14 @@ function PlainMessageCard(props: { side: 'before' | 'after'; title: string; mess
 }
 
 function MessageMeta({ title, message, isCorrected }: { title: string; message: DemoMessage; isCorrected?: boolean }) {
+  const t = useTranslation();
   return (
     <div style={{ fontSize: 11, marginBottom: 6 }}>
       <span style={{ fontWeight: 600 }}>{title}</span>
       <span style={{ color: 'var(--text-muted)', marginLeft: 6, fontSize: 10 }}>{message.id}</span>
       <span style={{ marginLeft: 6 }}>{message.author}</span>
-      {isCorrected && <span style={{ color: 'var(--ink-fbbf24)', fontWeight: 700, marginLeft: 6 }} title="此内容来自更正版本">已被更正</span>}
-      <span style={{ color: 'var(--text-secondary)', marginLeft: 6 }}>{new Date(message.createdAt).toLocaleString()}</span>
+      {isCorrected && <span style={{ color: 'var(--ink-fbbf24)', fontWeight: 700, marginLeft: 6 }} title={t('此内容来自更正版本')}>{t('已被更正')}</span>}
+      <span style={{ color: 'var(--text-secondary)', marginLeft: 6 }}>{new Date(message.createdAt).toLocaleString(getLocale())}</span>
     </div>
   );
 }
@@ -403,11 +406,10 @@ export function computeReplacementDiff(
 }
 
 function CloseRow({ onClose }: { onClose: () => void }) {
+  const t = useTranslation();
   return (
     <div data-dialog-footer="true" style={{ ...dialogStyles.footer, margin: '16px -16px -16px' }}>
-      <button data-shortcut-cancel="true" onClick={onClose} style={buttonStyle}>
-        关闭
-      </button>
+      <button data-shortcut-cancel="true" onClick={onClose} style={buttonStyle}>{t('关闭')}</button>
     </div>
   );
 }
@@ -419,6 +421,7 @@ function ComparisonDialog({ contentRef, title, width = 700, onClose, children }:
   onClose: () => void;
   children: ReactNode;
 }) {
+  const t = useTranslation();
   return <PopupOverlay contentRef={contentRef} zIndex={200} background={DIALOG_BACKDROP} onClick={onClose}>
     <div ref={contentRef} role="dialog" aria-modal="true" aria-label={title} data-dialog-layout="scroll" className="correction-comparison-dialog"
       style={{ ...dialogStyles.panel, padding: 16, width: `min(${width}px, calc(100vw - 32px))`, maxHeight: 'calc(100% - 32px)',
@@ -426,7 +429,7 @@ function ComparisonDialog({ contentRef, title, width = 700, onClose, children }:
       onClick={event => event.stopPropagation()}>
       <div data-dialog-header="true" style={{ ...dialogStyles.header, margin: '-16px -16px 16px' }}>
         {title}
-        <button type="button" data-dialog-close="true" aria-label={`关闭${title}`} onClick={onClose} style={{ ...dialogStyles.button, display: 'none' }}>✕</button>
+        <button type="button" data-dialog-close="true" aria-label={t('关闭{0}', title)} onClick={onClose} style={{ ...dialogStyles.button, display: 'none' }}>✕</button>
       </div>
       <ComparisonScrollSync>{({ controls, onScrollCapture }) => <>
         {controls}

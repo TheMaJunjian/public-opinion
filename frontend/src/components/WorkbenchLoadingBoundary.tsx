@@ -1,3 +1,5 @@
+import { translate } from '../i18n/messages';
+import { useTranslation } from '../i18n/useTranslation';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
@@ -10,30 +12,31 @@ type Phase = 'loading' | 'drawing' | 'sending' | 'ready';
 const LoadingContext = createContext<(phase: Phase, resetFailure?: boolean) => void>(() => undefined);
 type SendDestination = 'server' | 'local' | 'github' | 'wps' | 'feishu' | 'mail';
 const sendingNotice = {
-  mail: '正在将发言写入归档邮箱…',
-  server: '正在等待服务器确认发送，请勿重复提交。',
-  local: '正在保存本地文档，请勿重复提交。',
-  github: '正在等待 GitHub 确认收到发言，请勿重复提交。',
-  wps: '正在等待 WPS 确认收到发言，请勿重复提交。',
-  feishu: '正在等待飞书数据表确认收到发言，请勿重复提交。',
+  get mail() { return translate('正在将发言写入归档邮箱…'); },
+  get server() { return translate('正在等待服务器确认发送，请勿重复提交。'); },
+  get local() { return translate('正在保存本地文档，请勿重复提交。'); },
+  get github() { return translate('正在等待 GitHub 确认收到发言，请勿重复提交。'); },
+  get wps() { return translate('正在等待 WPS 确认收到发言，请勿重复提交。'); },
+  get feishu() { return translate('正在等待飞书数据表确认收到发言，请勿重复提交。'); },
 };
 const sendWaitNotice = {
-  mail: '邮箱尚未确认保存，请同步讨论查看结果。',
-  server: '等待已超过 60 秒，发送结果尚未确认。已恢复界面；请先核对记录，不要重复提交。',
-  local: '保存等待已超过 60 秒，结果尚未确认。已恢复界面；请先核对本机保存记录，不要重复提交。',
-  github: '已等待超过 60 秒，仍在确认 GitHub 是否已收到发言。已恢复界面，请先同步讨论查看结果。',
-  wps: '已等待超过 60 秒，仍在确认 WPS 是否已收到发言。已恢复界面，请先同步讨论查看结果。',
-  feishu: '飞书尚未确认收到发言。请同步讨论查看结果。',
+  get mail() { return translate('邮箱尚未确认保存，请同步讨论查看结果。'); },
+  get server() { return translate('等待已超过 60 秒，发送结果尚未确认。已恢复界面；请先核对记录，不要重复提交。'); },
+  get local() { return translate('保存等待已超过 60 秒，结果尚未确认。已恢复界面；请先核对本机保存记录，不要重复提交。'); },
+  get github() { return translate('已等待超过 60 秒，仍在确认 GitHub 是否已收到发言。已恢复界面，请先同步讨论查看结果。'); },
+  get wps() { return translate('已等待超过 60 秒，仍在确认 WPS 是否已收到发言。已恢复界面，请先同步讨论查看结果。'); },
+  get feishu() { return translate('飞书尚未确认收到发言。请同步讨论查看结果。'); },
 };
 const SendingContext = createContext<(sending: boolean, destination?: SendDestination) => void>(() => undefined);
 const ViewOnlyDrawingContext = createContext<(active: boolean) => void>(() => undefined);
 type DrawingPreparation = (work: () => void | Promise<void>, onCancel?: () => void, kind?: 'loading' | 'projection') => () => void;
 const DrawingPreparationContext = createContext<DrawingPreparation | null>(null);
 export const WORKBENCH_REQUEST_WAIT_MS = 60_000;
-const taskNames = { loading: '消息加载', module: '界面加载', projection: '消息整理', measurement: '尺寸测量', overlays: '连线绘制', positioning: '消息定位', fonts: '字体加载', render: '页面绘制' };
+const taskNames = { get loading() { return translate('消息加载'); }, get module() { return translate('界面加载'); }, get projection() { return translate('消息整理'); }, get measurement() { return translate('尺寸测量'); }, get overlays() { return translate('连线绘制'); }, get positioning() { return translate('消息定位'); }, get fonts() { return translate('字体加载'); }, get render() { return translate('页面绘制'); } };
 
 /** Keep the loading dialog outside the expensive workbench render. */
 export default function WorkbenchLoadingBoundary({ children }: { children: ReactNode }) {
+  const t = useTranslation();
   const [attempt, setAttempt] = useState(() => ({ tasks: createWorkbenchDrawingTasks(), key: 0 }));
   const { tasks } = attempt;
   const foregroundRevision = useSyncExternalStore(tasks.subscribe, () => tasks.foregroundRevision);
@@ -122,7 +125,7 @@ export default function WorkbenchLoadingBoundary({ children }: { children: React
     const timer = setTimeout(() => {
       setWaitNotice(phase === 'sending'
         ? sendWaitNotice[progress.destination ?? 'server']
-        : '加载等待已超过 60 秒，已恢复界面；数据尚未准备完成，可稍后重试。');
+        : t('加载等待已超过 60 秒，已恢复界面；数据尚未准备完成，可稍后重试。'));
       // This releases presentation only. The write and its duplicate guard keep their owner.
       setProgress(previous => previous.phase === phase ? { ...previous, phase: 'ready' } : previous);
     }, WORKBENCH_REQUEST_WAIT_MS);
@@ -247,27 +250,24 @@ export default function WorkbenchLoadingBoundary({ children }: { children: React
 
   return <WorkbenchDrawingContext.Provider value={tasks}><LoadingContext.Provider value={reportLoading}><SendingContext.Provider value={reportSending}><DrawingPreparationContext.Provider value={prepareDrawing}>
     {waitNotice && <div role="alert" style={{ padding: 12, background: 'var(--surface-3b2616)', color: 'var(--ink-fde68a)' }}>{waitNotice}</div>}
-    {failure && <div role="alert" style={{ padding: 12, background: 'var(--surface-3b2616)', color: 'var(--ink-fde68a)' }}>
-      {failure.reason === 'timeout' ? '绘制等待超过 30 秒，已停止等待并恢复操作。' : `${taskNames[failure.kind]}失败，已恢复操作。`}
-      页面可能显示不完整，请重新加载。
-      <button type="button" onClick={() => {
+    {failure && <div role="alert" style={{ padding: 12, background: 'var(--surface-3b2616)', color: 'var(--ink-fde68a)' }}>{t('{0}页面可能显示不完整，请重新加载。', failure.reason === 'timeout' ? t('绘制等待超过 30 秒，已停止等待并恢复操作。') : t('{0}失败，已恢复操作。', taskNames[failure.kind]))}<button type="button" onClick={() => {
         setFailure(null);
         setProgress({ phase: 'loading', sending: false, reason: 'loading' });
         setAttempt(previous => ({ tasks: createWorkbenchDrawingTasks(), key: previous.key + 1 }));
-      }} style={{ marginLeft: 12 }}>重新加载</button>
+      }} style={{ marginLeft: 12 }}>{t('重新加载')}</button>
     </div>}
     <div key={attempt.key} ref={content} aria-busy={busy} style={{ display: 'contents' }}>
       <ViewOnlyDrawingContext.Provider value={setViewOnly}>
       <ErrorBoundary onError={error => tasks.abort({ kind: 'render', reason: 'error', error })}>{children}</ErrorBoundary>
       </ViewOnlyDrawingContext.Provider>
     </div>
-    {busy && <OperationProgressDialog title={reason === 'sending' ? '正在发送' : displayStage === 'loading' ? '正在加载消息' : displayStage === 'positioning' ? '正在定位' : '正在绘制'}>
+    {busy && <OperationProgressDialog title={reason === 'sending' ? t('正在发送') : displayStage === 'loading' ? t('正在加载消息') : displayStage === 'positioning' ? t('正在定位') : t('正在绘制')}>
       <div data-workbench-progress-active="true">
         {phase === 'sending' ? sendingNotice[progress.destination ?? 'server'] : reason === 'sending'
-          ? progress.destination && progress.destination !== 'server' ? '正在更新本地消息和关系，等待绘制完成。' : '正在完成消息绘制和新消息定位，请稍候。'
-          : displayStage === 'loading' ? '正在加载消息数据，请稍候。'
-          : displayStage === 'positioning' ? '正在定位目标消息，请稍候。' : '正在绘制消息与关系，请稍候。'}
-        <p>完成后将自动关闭，并恢复工作区操作。</p>
+          ? progress.destination && progress.destination !== 'server' ? t('正在更新本地消息和关系，等待绘制完成。') : t('正在完成消息绘制和新消息定位，请稍候。')
+          : displayStage === 'loading' ? t('正在加载消息数据，请稍候。')
+          : displayStage === 'positioning' ? t('正在定位目标消息，请稍候。') : t('正在绘制消息与关系，请稍候。')}
+        <p>{t('完成后将自动关闭，并恢复工作区操作。')}</p>
       </div>
     </OperationProgressDialog>}
   </DrawingPreparationContext.Provider></SendingContext.Provider></LoadingContext.Provider></WorkbenchDrawingContext.Provider>;

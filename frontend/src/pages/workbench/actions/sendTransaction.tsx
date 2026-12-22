@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/messages';
 import type React from 'react';
 import { api } from '../../../api';
 import type { WorkbenchComposer } from '../useWorkbenchComposer';
@@ -39,7 +40,7 @@ export async function handleSendClick(dependencies: HandleSendClickDependencies)
   } catch (error) {
     if (draft) composer.restore(draft);
     rollback?.();
-    setSendError(error instanceof Error ? error.message : '发送失败，输入与选择已保留');
+    setSendError(error instanceof Error ? error.message : translate('发送失败，输入与选择已保留'));
     if (!dependencies.withCommandBatch) window.dispatchEvent(new Event('gonglun:reload'));
   } finally {
     sendInFlightRef.current = false;

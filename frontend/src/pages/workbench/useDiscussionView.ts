@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/messages';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { ExportData } from '../../api/client';
 import { copyDiscussionView, type DiscussionView } from '../../utils/discussionView';
@@ -21,7 +22,7 @@ export function useDiscussionView(data: ExportData | null | undefined, documentK
     if (opened) void loadExportDiscussionView(opened).then(saved => {
       if (request === generation.current && saved) setValue(saved);
     }).catch(cause => {
-      if (request === generation.current) setError(cause instanceof Error ? cause.message : '讨论布局恢复失败，已使用文件中的设置。');
+      if (request === generation.current) setError(cause instanceof Error ? cause.message : translate('讨论布局恢复失败，已使用文件中的设置。'));
     });
     return () => { generation.current += 1; };
   }, [documentKey]);
@@ -33,7 +34,7 @@ export function useDiscussionView(data: ExportData | null | undefined, documentK
     setValue(saved);
     setError(null);
     if (data) void saveExportDiscussionView(data, saved).catch(cause => {
-      if (request === generation.current) setError(cause instanceof Error ? cause.message : '讨论布局未保存，请重试。');
+      if (request === generation.current) setError(cause instanceof Error ? cause.message : translate('讨论布局未保存，请重试。'));
     });
   }, [data]);
   const retry = useCallback(() => onChange(latest.current), [onChange]);

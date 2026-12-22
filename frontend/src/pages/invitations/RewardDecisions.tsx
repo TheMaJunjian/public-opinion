@@ -1,3 +1,5 @@
+import { systemLabel } from '../../i18n/messages';
+import { useTranslation } from '../../i18n/useTranslation';
 import { useState } from 'react';
 import type { InvitationReward, InvitationView, InvitationVote } from '@gonglun/core';
 import { CostAndSubmit } from './Shared';
@@ -24,6 +26,7 @@ function eligible(row: InvitationView, owner?: string) {
 }
 
 export function useRewardSelection(row: InvitationView, owner?: string) {
+  const t = useTranslation();
   const [action, setAction] = useState<Decision>();
   const [picked, setPicked] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
@@ -38,28 +41,28 @@ export function useRewardSelection(row: InvitationView, owner?: string) {
     if (!action || !available.some(r => r.number === number)) return null;
     const checked = picked.includes(number);
     return <label className="invite-check reward-check">
-      <input type="checkbox" aria-label={'选择第 ' + number + ' 问'} disabled={busy} checked={checked}
+      <input type="checkbox" aria-label={t('选择第 {0} 问', number)} disabled={busy} checked={checked}
         onChange={e => setPicked(e.target.checked ? [...picked, number] : picked.filter(n => n !== number))} />
-      {checked ? '已选' : '选择'}
+      {checked ? t('已选') : t('选择')}
     </label>;
   }
   const all = selected.length === available.length;
   const toolbar = action ? <div className="invite-highlight reward-tools">
     <div className="reader-row">
-      <strong>{decisions[action][0]}</strong>
+      <strong>{systemLabel(decisions[action][0])}</strong>
       <div className="invite-links">
         <button type="button" className="invite-link" disabled={busy || !available.length}
-          onClick={() => setPicked(all ? [] : available.map(i => i.number))}>{all ? '取消全选' : '全选可操作的 ' + available.length + ' 问'}</button>
-        <button type="button" className="reader-quiet" disabled={busy} onClick={() => choose()}>取消</button>
+          onClick={() => setPicked(all ? [] : available.map(i => i.number))}>{all ? t('取消全选') : t('全选可操作的 {0} 问', available.length)}</button>
+        <button type="button" className="reader-quiet" disabled={busy} onClick={() => choose()}>{t('取消')}</button>
       </div>
     </div>
-    <p>{decisions[action][1]}</p>
+    <p>{systemLabel(decisions[action][1])}</p>
     {available.length > 0 && available.length < (row.items?.length ?? 0) &&
-      <p className="reader-note">下方仅列出可操作的 {available.length} 问，保留原题号。</p>}
-    {!available.length && <p role="status">操作期限已到，请刷新进度。</p>}
+      <p className="reader-note">{t('下方仅列出可操作的 {0} 问，保留原题号。', available.length)}</p>}
+    {!available.length && <p role="status">{t('操作期限已到，请刷新进度。')}</p>}
   </div> : options.length > 0 && <div className="invite-links">
     {options.map(({ type }, index) => <button key={type} type="button" onClick={() => choose(type)}
-      className={index || type === 'RETURN' ? 'invite-secondary' : 'reader-primary'}>{decisions[type][0]}</button>)}
+      className={index || type === 'RETURN' ? 'invite-secondary' : 'reader-primary'}>{systemLabel(decisions[type][0])}</button>)}
   </div>;
   return { action, toolbar, control, available, selected, busy, setBusy };
 }
@@ -68,6 +71,7 @@ type Selection = ReturnType<typeof useRewardSelection>;
 export function DecisionForm({ owner, id, selection, done }: {
   owner: string; id: string; selection: Selection; done: () => void;
 }) {
+  const t = useTranslation();
   const { action, selected, busy, setBusy } = selection;
   const [content, setContent] = useState('');
   const [vote, setVote] = useState<InvitationVote>();
@@ -79,8 +83,8 @@ export function DecisionForm({ owner, id, selection, done }: {
   const immediately = amounts(ready);
   const needsReason = action === 'REVIEW' || action === 'DISPUTE';
   const valid = !!numbers.length && (!needsReason || !!content.trim()) && (action !== 'REVIEW' || !!vote);
-  const label = action === 'CONFIRM' ? (numbers.length > 4 ? '确认已选的 ' + numbers.length + ' 问' : '确认第 ' + numbers.join('、') + ' 问') :
-    action === 'RETURN' ? '确认退回 ' + total + ' 点' : action === 'DISPUTE' ? '提交异议' : '提交裁决意见';
+  const label = action === 'CONFIRM' ? (numbers.length > 4 ? t('确认已选的 {0} 问', numbers.length) : t('确认第 {0} 问', numbers.join('、'))) :
+    action === 'RETURN' ? t('确认退回 {0} 点', total) : action === 'DISPUTE' ? t('提交异议') : t('提交裁决意见');
 
   async function submit(version: number) {
     if (!action || !valid) return;
@@ -91,26 +95,24 @@ export function DecisionForm({ owner, id, selection, done }: {
 
   return <fieldset disabled={busy} className="invite-stack reward-confirm">
     <div role="status" className="invite-highlight">
-      {!numbers.length ? '请勾选上方要处理的问题。' : <>
-        <strong>已选第 {numbers.join('、')} 问 · 报酬共 {total} 点</strong>
-        {mine > 0 && <span>，其中我出资 {mine} 点</span>}
+      {!numbers.length ? t('请勾选上方要处理的问题。') : <>
+        <strong>{t('已选第 {0} 问 · 报酬共 {1} 点', numbers.join('、'), total)}</strong>
+        {mine > 0 && <span>{t('，其中我出资 {0} 点', mine)}</span>}
         {action === 'CONFIRM' && <p>
-          {immediately > 0 && '确认后可立即支付 ' + immediately + ' 点。'}
-          {total > immediately && (immediately ? '另有 ' : '') + (total - immediately) + ' 点仍需其他出资人确认。'}
-          报酬从已锁定的点数中支付。
-        </p>}
-        {action === 'DISPUTE' && <p>所选报酬继续锁定，其他问题按各自的进度结算。</p>}
+          {immediately > 0 && t('确认后可立即支付 {0} 点。', immediately)}
+          {total > immediately && (immediately ? t('另有 ') : '') + (total - immediately) + t(' 点仍需其他出资人确认。')}{t('报酬从已锁定的点数中支付。')}</p>}
+        {action === 'DISPUTE' && <p>{t('所选报酬继续锁定，其他问题按各自的进度结算。')}</p>}
       </>}
     </div>
-    {action === 'REVIEW' && <div className="invite-tabs" role="group" aria-label="裁决意见">
-      <button type="button" aria-pressed={vote === 'pay'} onClick={() => setVote('pay')}>支付给受邀人</button>
-      <button type="button" aria-pressed={vote === 'refund'} onClick={() => setVote('refund')}>退回出资人</button>
+    {action === 'REVIEW' && <div className="invite-tabs" role="group" aria-label={t('裁决意见')}>
+      <button type="button" aria-pressed={vote === 'pay'} onClick={() => setVote('pay')}>{t('支付给受邀人')}</button>
+      <button type="button" aria-pressed={vote === 'refund'} onClick={() => setVote('refund')}>{t('退回出资人')}</button>
     </div>}
-    {needsReason && <label>{action === 'REVIEW' ? '公开裁决理由' : '公开异议理由'}
-      <textarea value={content} rows={4} maxLength={3000} placeholder="请按题号说明判断依据。"
+    {needsReason && <label>{action === 'REVIEW' ? t('公开裁决理由') : t('公开异议理由')}
+      <textarea value={content} rows={4} maxLength={3000} placeholder={t('请按题号说明判断依据。')}
         onChange={event => setContent(event.target.value)} />
     </label>}
-    <CostAndSubmit owner={owner} label={numbers.length ? label : decisions[action][0]}
+    <CostAndSubmit owner={owner} label={numbers.length ? label : systemLabel(decisions[action][0])}
       kind={needsReason ? 'reason' : 'relation'} disabled={!valid} busy={busy} setBusy={setBusy} submit={submit} />
   </fieldset>;
 }

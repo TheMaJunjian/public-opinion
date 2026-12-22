@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { ExportData } from '../api/client';
 
 function exportBlob(data: ExportData | Blob): Blob {
@@ -43,11 +44,11 @@ export async function saveUpdatedExport(data: ExportData | Blob, filename: strin
   }) => Promise<FileSystemFileHandle> }).showSaveFilePicker;
   if (!picker) { downloadExport(data, filename); return; }
   const handle = await picker.call(window, { suggestedName: filename,
-    types: [{ description: '公论导出文件', accept: { 'application/json': ['.json'] } }] });
+    types: [{ description: translate('公论导出文件'), accept: { 'application/json': ['.json'] } }] });
   if (original) {
     const selected = await handle.getFile();
     if (selected.size && !await sameFileContent(original, selected)) {
-      throw new Error('保存位置的文件与刚才合并的文件不同，或已被更新。请重新选择该文件并合并，或另存为新文件。');
+      throw new Error(translate('保存位置的文件与刚才合并的文件不同，或已被更新。请重新选择该文件并合并，或另存为新文件。'));
     }
   }
   const stream = await handle.createWritable();

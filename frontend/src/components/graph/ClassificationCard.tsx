@@ -1,3 +1,4 @@
+import { useTranslation } from '../../i18n/useTranslation';
 import { stakeAppearanceAttributes } from '../../utils/stakeAppearance';
 import StakeTierBadge, { SkinOrnament } from '../../theme/StakeTierBadge';
 import { GRAPH_CARD_LAYER, GRAPH_SELECTED_CARD_LAYER } from '../../utils/graphPresentationGeometry';
@@ -51,10 +52,11 @@ export default function ClassificationCard({
   cardRef, headerRef, contentRef, relatedMessages, correctionRecords, onMessageClick, onMessageDoubleClick, onMessageMouseDown, onMessageMouseUp,
   onTextMouseUp, onSettlementToggleTruth, onSettlementToggleValue, onJoinFilterClick, settlementOpenMsgId, settlementOpenType,
 }: ClassificationCardProps) {
+  const t = useTranslation();
   const prominence = getMessageProminence(msg);
   return (
               <div key={msg.id} data-msgid={msg.id} className="themed-message" {...stakeAppearanceAttributes(stakes)} data-skin-type="classify" data-skin-carrier="organization" data-stance-highlight={isStanceTarget ? "target" : undefined} data-active-text={activeText || undefined} data-whole-selected={isWhole || undefined} ref={cardRef}
-                role="group" tabIndex={0} aria-label={`分类 ${msg.id}，${isWhole ? '已选中' : '未选中'}`}
+                role="group" tabIndex={0} aria-label={t('分类 {0}，{1}', msg.id, isWhole ? t('已选中') : t('未选中'))}
                 aria-keyshortcuts="Enter Space Shift+Enter" onKeyDown={activateMessageFromKeyboard}
                 onClick={e=>onMessageClick(e,msg.id)} onDoubleClick={e=>onMessageDoubleClick(e,msg.id)}
                 onMouseDown={e=>onMessageMouseDown?.(e,msg.id)} onMouseUp={e=>onMessageMouseUp?.(e,msg.id)}
@@ -69,7 +71,7 @@ export default function ClassificationCard({
                 <div className="message-card-header-row" data-card-header="true" data-card-header-content="true" ref={headerRef} style={{fontSize:11,opacity:0.85,display:"flex",whiteSpace:'nowrap',width:'max-content',minWidth:'100%',gap:12,alignItems:"center",justifyContent:"space-between"}}>
                   <span className="message-card-type-group" style={{display:"flex",alignItems:"center",flexShrink:0,gap:6}}>
                     <StakeTierBadge counts={stakes} />
-                    <MessageElement data-skin-type-label="true" label="分类" style={{fontSize:10,fontWeight:800,padding:"2px 6px",borderRadius:4,background:isWhole?"var(--surface-fbbf24)":"var(--surface-rgba-167-139-250-0-18)",color:isWhole?"var(--ink-111827)":"var(--ink-a78bfa)",lineHeight:"16px",border:isWhole?"1px solid var(--line-fbbf24)":"1px solid var(--line-rgba-167-139-250-0-35)"}}>分类</MessageElement>
+                    <MessageElement data-skin-type-label="true" label={t('分类')} style={{fontSize:10,fontWeight:800,padding:"2px 6px",borderRadius:4,background:isWhole?"var(--surface-fbbf24)":"var(--surface-rgba-167-139-250-0-18)",color:isWhole?"var(--ink-111827)":"var(--ink-a78bfa)",lineHeight:"16px",border:isWhole?"1px solid var(--line-fbbf24)":"1px solid var(--line-rgba-167-139-250-0-35)"}}>{t('分类')}</MessageElement>
                     <HomeFilterBadge label={homeLabel} reason={homeReason}/>
                     <MessageCardSelfStake message={msg} />
                     <SpeakerTitle message={msg} withName />
@@ -83,7 +85,7 @@ export default function ClassificationCard({
                   </div>
                 </div>
                 <div ref={contentRef} style={{display:"flex",flexDirection:"column",gap:4}}>
-                  {activeText && <div style={{fontSize:11,color:'var(--ink-0b84ff)',marginBottom:4}}>拖选文字即可选择片段，或点击已有高亮片段</div>}
+                  {activeText && <div style={{fontSize:11,color:'var(--ink-0b84ff)',marginBottom:4}}>{t('拖选文字即可选择片段，或点击已有高亮片段')}</div>}
                   <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
                     <div className="message-card-title" style={{fontSize:prominence.cssFontSize,fontWeight:600,color:"var(--ink-f3f4f6)",flex:1,minWidth:0,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>
                       <MessageTextPart message={msg} displayedText={title} activeText={activeText} onMouseUp={onTextMouseUp} />

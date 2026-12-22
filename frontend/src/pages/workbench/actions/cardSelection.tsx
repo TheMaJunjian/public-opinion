@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/messages';
 import type { Json } from "@gonglun/core";
 import React from "react";
 import type { Relation } from "../../../types";
@@ -52,7 +53,7 @@ export function toggleFragmentSelection(dependencies: ToggleFragmentSelectionDep
   setDraftUnits(prev => {
     const exists = prev.some(x => unitEquals(x, u));
     if (!exists && sourceUnits.some(unit => unit.messageId === messageId)) {
-      setSendError('消息已在来源集合中，不能同时加入候选暂存区');
+      setSendError(translate('消息已在来源集合中，不能同时加入候选暂存区'));
       return prev;
     }
     setSendError(null);
@@ -162,7 +163,7 @@ export function handleMessageClick(dependencies: HandleMessageClickDependencies,
   setDraftUnits(prev => {
     const exists = prev.some(u => unitEquals(u, wholeUnit));
     if (!exists && sourceUnits.some(unit => unit.messageId === messageId)) {
-      setSendError('消息已在来源集合中，不能同时加入候选暂存区');
+      setSendError(translate('消息已在来源集合中，不能同时加入候选暂存区'));
       return prev;
     }
     setSendError(null);
@@ -338,7 +339,7 @@ export function handleTextMouseUp(dependencies: HandleTextMouseUpDependencies, e
   setDraftUnits(prev => {
     const exists = prev.some(u => unitEquals(u, fragmentUnit));
     if (!exists && sourceUnits.some(unit => unit.messageId === messageId)) {
-      setSendError('消息已在来源集合中，不能同时加入候选暂存区');
+      setSendError(translate('消息已在来源集合中，不能同时加入候选暂存区'));
       return prev;
     }
     setSendError(null);
@@ -381,7 +382,7 @@ export function commitDraftTo(dependencies: CommitDraftToDependencies, role: "so
   const oppositeUnits = role === "source" ? targetUnits : sourceUnits;
   const oppositeMessageIds = new Set(oppositeUnits.map(unit => unit.messageId));
   if (draftUnits.some(unit => oppositeMessageIds.has(unit.messageId))) {
-    setSendError(`消息已在${role === "source" ? "目标" : "来源"}集合中，不能同时加入${role === "source" ? "来源" : "目标"}集合`);
+    setSendError(translate('消息已在{0}集合中，不能同时加入{1}集合', role === "source" ? translate('目标') : translate('来源'), role === "source" ? translate('来源') : translate('目标')));
     return;
   }
   if (role === "source") setSourceUnits(prev => mergeUnits(prev, draftUnits));

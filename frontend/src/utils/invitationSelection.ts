@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { invitationLimits, type DiscussionPage, type InvitationView } from '@gonglun/core';
 import type { DemoMessage, UnitSelection } from './modelBridge';
 import type { TextRange } from './partSelection';
@@ -20,7 +21,7 @@ export function selectedInvitation(message: DemoMessage, units?: readonly UnitSe
   if (!selected?.length) return;
   const refs = selected.map(u => u.reference);
   const revision = message.revision ?? 1, partId = refs[0]?.partId;
-  const invalid = { path: invitePath(message.id) + '&reselect=1', label: '重新选段提问' };
+  const invalid = { path: invitePath(message.id) + '&reselect=1', label: translate('重新选段提问') };
   if (!partId || selected.length > invitationLimits.items || message.bodyVersion?.corrections.length ||
       refs.some(ref => !ref?.range || ref.messageId !== message.id || ref.revision !== revision || ref.partId !== partId ||
         ref.memberId || ref.path && (ref.path.length !== 1 || ref.path[0] !== 'text') ||

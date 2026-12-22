@@ -1,7 +1,9 @@
+import { relationDisplayName } from '../../../i18n/relations';
+import { translate } from '../../../i18n/messages';
 import { sendErrorMessage } from './sendErrors';
 import { api } from "../../../api";
 import { isCapturingPreview } from '../../../api/commandBatch';
-import { clearBrowserSelection, relationTypeName } from "../../../utils/graphTextSelection";
+import { clearBrowserSelection } from "../../../utils/graphTextSelection";
 import type {
   DemoEdge,
   DemoMessage,
@@ -36,7 +38,7 @@ export async function sendGovernanceDraft(dependencies: Pick<DraftSendDependenci
     const revenuePoolShare = Number(readProposalField(['收入池分成', '分成', 'revenuePoolShare']));
     const recipientUserId = readProposalField(['指定与会者', 'recipientUserId']);
     if (!Number.isInteger(amount) || amount <= 0 || !Number.isInteger(revenuePoolShare) || revenuePoolShare < 0 || revenuePoolShare > amount || !recipientUserId) {
-      setSendError('充值分账提案格式：充值总额=1000；收入池分成=100；指定与会者=user-id');
+      setSendError(translate('充值分账提案格式：充值总额=1000；收入池分成=100；指定与会者=user-id'));
       return;
     }
     proposalContent = `充值分账提案\n充值总额：${amount}\n收入池分成：${revenuePoolShare}\n指定与会者：${recipientUserId}`;
@@ -46,7 +48,7 @@ export async function sendGovernanceDraft(dependencies: Pick<DraftSendDependenci
     const amount = Number(readProposalField(['收入金额', '金额', 'amount']));
     const source = readProposalField(['来源', 'source']);
     if (!Number.isInteger(amount) || amount <= 0 || !source) {
-      setSendError('运营收入提案格式：收入金额=1000；来源=服务收入');
+      setSendError(translate('运营收入提案格式：收入金额=1000；来源=服务收入'));
       return;
     }
     proposalContent = `运营收入注入提案\n收入金额：${amount}\n来源：${source}`;
@@ -65,7 +67,7 @@ export async function sendGovernanceDraft(dependencies: Pick<DraftSendDependenci
     proposalContent = `终止结算提案\n目标提案：${targetInfos.join('; ')}`;
   }
   else if (!proposalContent && !hasTargetsAvailable) {
-    showAlert("请输入内容或选择目标消息");
+    showAlert(translate('请输入内容或选择目标消息'));
     return;
   }
   // Auto-fill content from target text messages when input is empty
@@ -159,7 +161,7 @@ export async function sendGovernanceDraft(dependencies: Pick<DraftSendDependenci
     }).catch(() => { });
     if (!dependencies.local && !isCapturingPreview()) window.dispatchEvent(new Event('points-refresh'));
   } catch (e) {
-    showAlert(`建立${relationTypeName(relationType)}关系失败: ${sendErrorMessage(e)}`);
+    showAlert(translate('建立{0}关系失败: {1}', relationDisplayName(relationType), sendErrorMessage(e)));
     return;
   }
   setDraftUnits([]); setSourceUnits([]); setTargetUnits([]); setActiveTextSelectId(null); clearBrowserSelection();

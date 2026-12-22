@@ -1,3 +1,5 @@
+import { translate } from '../i18n/messages';
+import { useTranslation } from '../i18n/useTranslation';
 import { createPortal } from 'react-dom';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { HTMLAttributes, ReactNode, Ref } from 'react';
@@ -11,6 +13,7 @@ let bodyOverflowBeforeLock = '';
 interface PromptModalProps {
   open: boolean;
   title: string;
+  headerAction?: ReactNode;
   message: ReactNode;
   confirmText?: string;
   confirmDisabled?: boolean;
@@ -37,10 +40,11 @@ interface PromptModalProps {
 export default function PromptModal({
   open,
   title,
+  headerAction,
   message,
-  confirmText = '确定',
+  confirmText = translate('确定'),
   confirmDisabled = false,
-  cancelText = '取消',
+  cancelText = translate('取消'),
   danger = false,
   hideActions = false,
   closeOnly = false,
@@ -53,6 +57,7 @@ export default function PromptModal({
   onCancel,
   onClose,
 }: PromptModalProps) {
+  const t = useTranslation();
   const dialogRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
   const close = closeOnly ? onConfirm : onClose;
@@ -126,7 +131,8 @@ export default function PromptModal({
       >
         <div data-dialog-header="true" style={{ ...dialogStyles.header, ...(close ? { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 } : {}) }}>
           {title}
-          {close && <button ref={closeOnly ? confirmButtonRef : undefined} type="button" aria-label={`关闭${title}`}
+          {headerAction}
+          {close && <button ref={closeOnly ? confirmButtonRef : undefined} type="button" aria-label={t('关闭{0}', title)}
             data-dialog-close="true" data-shortcut-cancel="true" data-shortcut-confirm={closeOnly || undefined}
             onClick={close} style={dialogStyles.button}>✕</button>}
         </div>

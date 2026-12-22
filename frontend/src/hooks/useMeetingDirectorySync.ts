@@ -1,3 +1,4 @@
+import { getLocale, translate } from '../i18n/messages';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { ExportData } from '../api/client';
 import { pickWritableDirectory } from '../utils/directoryPicker';
@@ -16,7 +17,7 @@ function errorName(error: unknown) {
 
 function errorMessage(error: unknown) {
   if (['NotAllowedError', 'SecurityError'].includes(errorName(error))) {
-    return '文件夹读写权限不可用。请点击“立即同步”重新授权，或重新连接共享文件夹。';
+    return translate('文件夹读写权限不可用。请点击“立即同步”重新授权，或重新连接共享文件夹。');
   }
   return error instanceof Error ? error.message : String(error);
 }
@@ -71,12 +72,12 @@ export function useMeetingDirectorySync(data: ExportData, onSave: Save, viewerIn
         if (source.data !== latest.current.data) { queued = true; return; }
         if (result.added) await source.onSave(result.data, source.data);
         if (active.signal.aborted) return;
-        const details = [`上次同步 ${new Date().toLocaleTimeString()}`];
-        if (result.published) details.push(`发出 ${result.published} 条`);
-        if (result.added) details.push(`收到 ${result.added} 条`);
-        if (result.pending) details.push('仍有增量待同步');
+        const details = [translate('上次同步 {0}', new Date().toLocaleTimeString(getLocale()))];
+        if (result.published) details.push(translate('发出 {0} 条', result.published));
+        if (result.added) details.push(translate('收到 {0} 条', result.added));
+        if (result.pending) details.push(translate('仍有增量待同步'));
         const message = result.warnings.length
-          ? `有 ${result.warnings.length} 项尚未同步。\n${result.warnings.slice(0, 3).join('\n')}`
+          ? translate('有 {0} 项尚未同步。\n{1}', result.warnings.length, result.warnings.slice(0, 3).join('\n'))
           : `${details.join('，')}。`;
         reportResult(message, !!result.warnings.length);
       } catch (error) {
@@ -150,7 +151,7 @@ export function useMeetingDirectorySync(data: ExportData, onSave: Save, viewerIn
     if (!active || !handle) return;
     try {
       if (handle.requestPermission && await handle.requestPermission({ mode: 'readwrite' }) !== 'granted') {
-        throw new Error('尚未获得共享文件夹的读写权限。请授权后重试。');
+        throw new Error(translate('尚未获得共享文件夹的读写权限。请授权后重试。'));
       }
       if (!active.signal.aborted) check.current?.(true);
     } catch (error) {

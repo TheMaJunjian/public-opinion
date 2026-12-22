@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { currentBuildId as buildId } from './buildId';
 
 export type OfflineViewerState = 'preparing' | 'ready' | 'unavailable' | 'failed' | 'preview';
@@ -20,7 +21,7 @@ function workerReady(worker: ServiceWorker): Promise<boolean | 'updating'> {
   return new Promise((resolve, reject) => {
     const channel = new MessageChannel();
     const finish = (ready: boolean | 'updating') => { clearTimeout(timer); channel.port1.close(); resolve(ready); };
-    const timer = setTimeout(() => { channel.port1.close(); reject(new Error('未收到离线缓存状态')); }, 6000);
+    const timer = setTimeout(() => { channel.port1.close(); reject(new Error(translate('未收到离线缓存状态'))); }, 6000);
     channel.port1.onmessage = event => finish(event.data?.version !== buildId ? 'updating' : event.data.ready === true);
     worker.postMessage({ type: 'OFFLINE_VIEWER_STATUS', version: buildId }, [channel.port2]);
   });

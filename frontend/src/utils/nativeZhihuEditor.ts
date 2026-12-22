@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { resolveMemberships, resolveStance, textOf, type Message as CoreMessage, type MembershipAction, type Reference } from '@gonglun/core';
 import { createEmptyZhihuLocalOperations, type ZhihuViewingData, type ZhihuMessageSource, type ZhihuLocalSendInput } from './zhihuArchive';
 import { createOverrides } from './zhihuRelations.mjs';
@@ -110,7 +111,7 @@ export function nativeZhihuDocument(view: ZhihuViewingData): NativeZhihuView {
 }
 
 export function serializeNativeZhihuView(data: NativeZhihuView): string {
-  if (pagedArchiveSource(data)) throw new Error('分段阅览文件须通过原文片段导出，不能直接序列化索引');
+  if (pagedArchiveSource(data)) throw new Error(translate('分段阅览文件须通过原文片段导出，不能直接序列化索引'));
   return `${JSON.stringify({ ...data, messages: data.messages.map(compactNativeRecord), relations: data.relations.map(compactNativeRecord), exportedAt: new Date().toISOString() }, null, 2)}\n`;
 }
 export function compactNativeRecord<T extends object>(row: T): T | Omit<T, 'content'> {

@@ -1,8 +1,9 @@
+import { translate } from '../i18n/messages';
 import { computeCharDiff, renderDiffParts } from './CharDiffText';
 import ComparisonScrollSync from './ComparisonScrollSync';
 
 /** Full readable bodies; only the addressed replacement is changed. */
-export default function CorrectionTextComparison({ before, after, status, beforeLabel='修改前全文',afterLabel='修改后全文' }: { before: string; after: string; status?: string;beforeLabel?:string;afterLabel?:string }) {
+export default function CorrectionTextComparison({ before, after, status, beforeLabel=translate('修改前全文'),afterLabel=translate('修改后全文') }: { before: string; after: string; status?: string;beforeLabel?:string;afterLabel?:string }) {
   const { origParts, nextParts } = computeCharDiff(before, after);
   return <ComparisonScrollSync>{({ controls, onScrollCapture }) => <div data-comparison-content="true" onScrollCapture={onScrollCapture} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
     {controls}

@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** The same handler serves the app and its same-origin document viewer. */
@@ -21,7 +22,7 @@ export function useFullscreenShortcut() {
     const entering = !document.fullscreenElement;
     setNotice(null);
     if (entering && (typeof document.documentElement.requestFullscreen !== 'function' || document.fullscreenEnabled === false)) {
-      setNotice({ message: '当前页面无法使用全屏快捷键，可尝试浏览器菜单中的全屏。' });
+      setNotice({ message: translate('当前页面无法使用全屏快捷键，可尝试浏览器菜单中的全屏。') });
       return;
     }
 
@@ -33,8 +34,8 @@ export function useFullscreenShortcut() {
       else await document.exitFullscreen();
     } catch {
       if (mounted.current) setNotice({ message: entering
-        ? '浏览器未允许进入全屏。请先让公论页面处于前台，再按 Alt + Enter 重试。'
-        : '未能退出全屏，请按 Esc 或使用浏览器菜单退出全屏。' });
+        ? translate('浏览器未允许进入全屏。请先让公论页面处于前台，再按 Alt + Enter 重试。')
+        : translate('未能退出全屏，请按 Esc 或使用浏览器菜单退出全屏。') });
     } finally {
       pending.current = false;
     }

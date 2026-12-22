@@ -1,9 +1,10 @@
+import { translate } from '../../../i18n/messages';
 import React from "react";
 import SettlementMessageContent from '../../../components/SettlementMessageContent';
 import { buildAnnoTree, extractTextTargetsForMessage, renderAnnoNodes } from '../../../utils/graphTextSelection';
 import { getPresentationSpec } from '../../../types';
-import { getMessageTypeLabel, getMessageProminence, getMessageTypeDetails, hasMetadataOnlyContent } from '../../../utils/messageDisplay';
-import { getRelationRecordContentLabel } from '../../../utils/attachedRelationLabels';
+import { getMessageProminence, getMessageTypeDetails, hasMetadataOnlyContent } from '../../../utils/messageDisplay';
+import { getRelationRecordContentLabel, getStoredRelationRecordLabel } from '../../../utils/attachedRelationLabels';
 import {
   isCardMessage,
   targetRefsSummary,
@@ -28,7 +29,7 @@ export function renderAlertMessage(dependencies: RenderAlertMessageDependencies,
       <button
         key={`${messageId}-${match.index}`}
         type="button"
-        title={`跳转到消息 ${messageId}`}
+        title={translate('跳转到消息 {0}', messageId)}
         onClick={() => {
           handleNavigateToMessage(messageId);
         }}
@@ -111,14 +112,14 @@ export function renderRelationContentWithTargets(dependencies: RenderRelationCon
       {nativeContent}
       <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
         {!nativeContent && message.content.split(/目标：/u)[0]}
-        <span>目标：</span>
+        <span>{translate('目标：')}</span>
         {targetRefs.map((target, index) => {
           const targetId = target.kind === 'relation' ? target.relationId : target.messageId;
           return <React.Fragment key={`${target.kind}:${targetId}:${index}`}>
             {index > 0 && ', '}
             <button type="button" onClick={event => { event.stopPropagation(); handleNavigateToMessage(targetId); }}
               style={{ padding: 0, border: 0, background: 'transparent', color: 'var(--ink-93c5fd)', cursor: 'pointer', fontFamily: 'monospace', fontSize: 12, textDecoration: 'underline', textUnderlineOffset: 2 }}
-              title={`跳转到目标消息 ${targetId}`}>{targetId}</button>
+              title={translate('跳转到目标消息 {0}', targetId)}>{targetId}</button>
           </React.Fragment>;
         })}
       </div>
@@ -129,6 +130,7 @@ export function renderRelationContentWithTargets(dependencies: RenderRelationCon
   const normalize = (text: string) => text.replace(/\s+/gu, '');
   const metadata = new Set<string>();
   const addMetadata = (text: string) => metadata.add(normalize(text));
+  // Legacy descriptions are generated in the file format’s source language.
   const type = getPresentationSpec(message.relationType ?? 'relation').label;
   addMetadata(`建立关系：${message.relationType?.toUpperCase()}`);
   const targetSummaries = [targetRefsSummary(targetRefs), targetRefs.map(target => target.kind === 'relation' ? target.relationId
@@ -148,13 +150,16 @@ export function renderRelationContentWithTargets(dependencies: RenderRelationCon
     addMetadata(`标签「${message.relationPayload.label}」`);
   }
   const contentLabel = getRelationRecordContentLabel(message);
-  if (contentLabel) addMetadata(contentLabel);
-  if (message.relationType === 'reference' && message.relationPayload?.label) addMetadata(message.relationPayload.label);
+  const storedLabel = getStoredRelationRecordLabel(message);
+  if (storedLabel) addMetadata(storedLabel);
+  if ((message.relationType === 'reference' || message.relationType === 'reply') && message.relationPayload?.label && !message.relationPayload.content) {
+    addMetadata(message.relationPayload.label);
+  }
   const readable = readableParts(message);
   // Hide only complete generated descriptions; never truncate an authored part at “目标：”.
   const parts = readable.filter(part => part.type !== 'text' || !part.text.split('\n').every(line => !normalize(line) || metadata.has(normalize(line))));
   const legacyContent = readable.length ? '' : message.content.split('\n')
-    .filter(line => !metadata.has(normalize(line)) && normalize(line) !== normalize(getMessageTypeLabel(message)))
+    .filter(line => !metadata.has(normalize(line)) && normalize(line) !== normalize(type))
     .join('\n').trim();
   const nativeContent = parts.length ? <div style={{ flexBasis: '100%', minWidth: 0, order: 3 }}>{parts.map(part => <pre key={part.id}
     data-message-part-id={part.id} data-message-revision={message.revision ?? 1}
@@ -167,7 +172,7 @@ export function renderRelationContentWithTargets(dependencies: RenderRelationCon
       {ids.map(id => <button key={id} type="button"
         onClick={event => { event.stopPropagation(); handleNavigateToMessage(id); }}
         style={{ padding: '1px 5px', border: '1px solid var(--line-374151)', borderRadius: 3, background: 'var(--surface-rgba-148-163-184-0-05)', color: 'var(--ink-93c5fd)', cursor: 'pointer', fontFamily: 'monospace', fontSize: 12, maxWidth: '100%', overflowWrap: 'anywhere' }}
-        title={`跳转到${label}消息 ${id}`}>{id}</button>)}
+        title={translate('跳转到{0}消息 {1}', label, id)}>{id}</button>)}
     </div>
   );
   return (
@@ -176,9 +181,9 @@ export function renderRelationContentWithTargets(dependencies: RenderRelationCon
       {nativeContent}
       {legacyContent && <div style={{ flexBasis: '100%', minWidth: 0, order: 3, fontSize: 12, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{legacyContent}</div>}
       {message.readerPreview && sourceIds.length > 0
-        ? <span style={{ fontSize: 12, order: 1 }}>来源 · 本次草稿</span>
-        : renderReferences(sourceIds, '来源')}
-      {renderReferences(targetIds, '目标')}
+        ? <span style={{ fontSize: 12, order: 1 }}>{translate('来源 · 本次草稿')}</span>
+        : renderReferences(sourceIds, translate('来源'))}
+      {renderReferences(targetIds, translate('目标'))}
     </div>
   );
 }

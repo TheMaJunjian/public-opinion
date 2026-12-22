@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { ExportData } from '../api/client';
 import { ArchiveConflictError, getExportCacheReference, loadReferencedExport } from './exportViewerCache';
 import { exportMeetingDelta, importMeetingDelta, rebaseMeetingProjection } from './meetingExchange';
@@ -12,7 +13,7 @@ export async function persistMeetingRevision(
   const meeting = expected.meeting;
   if (!meeting || [active, candidate].some(data => data.meeting?.id !== meeting.id || data.meeting.baseHash !== meeting.baseHash)
     || (reference && getExportCacheReference(expected)?.viewCacheId !== reference.viewCacheId)) {
-    throw new Error('已切换阅览文件，请在当前会议重新同步。');
+    throw new Error(translate('已切换阅览文件，请在当前会议重新同步。'));
   }
   let baseline = active;
   let delta: Awaited<ReturnType<typeof exportMeetingDelta>> | undefined;

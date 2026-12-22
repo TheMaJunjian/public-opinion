@@ -1,3 +1,5 @@
+import LanguageSwitcher from './LanguageSwitcher';
+import { useTranslation } from '../i18n/useTranslation';
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { ExportData } from '../api/client';
@@ -12,7 +14,7 @@ import PopupOverlay from './PopupOverlay';
 import { DIALOG_BACKDROP, dialogStyles } from './dialogStyles';
 import PromptModal from './PromptModal';
 import OfflineViewerStatus from './OfflineViewerStatus';
-import { conversionFailure } from '@gonglun/core';
+import { fileFailure, formatFileFailure, type FileFailure } from '../i18n/fileFailure';
 import { readViewerFile } from '../utils/readViewerFile';
 import { createLocalMessageFile } from '../utils/localMessageFile';
 import { handoffMeetingDirectory } from '../utils/meetingDirectoryHandoff';
@@ -33,8 +35,9 @@ interface Props {
 }
 
 export default function ExportViewerModal({ open, onClose }: Props) {
-  const [error, setError] = useState<string | null>(null);
-  const [cacheError, setCacheError] = useState<string | null>(null);
+  const t = useTranslation();
+  const [error, setError] = useState<FileFailure | string | null>(null);
+  const [cacheError, setCacheError] = useState<FileFailure | string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [processing, setProcessing] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -77,7 +80,7 @@ export default function ExportViewerModal({ open, onClose }: Props) {
             const prepared=await prepareExportForViewing(cached);
             if(!cancelled)setLastExport({ ...prepared, title: prepared.data.scope.title });
           })().catch(error=>{
-            if(!cancelled)setCacheError(`缓存 JSON 读取或转换失败\n${conversionFailure(error,'unchanged','本次处理已取消，原缓存未修改；可重新选择原 JSON 文件。').message}`);
+            if(!cancelled)setCacheError(fileFailure('缓存 JSON 读取或转换失败\n{0}', error, 'unchanged', '本次处理已取消，原缓存未修改；可重新选择原 JSON 文件。'));
           });
         });
       });
@@ -112,7 +115,7 @@ export default function ExportViewerModal({ open, onClose }: Props) {
         if (generation !== readingGeneration.current) return;
         void (async () => {
           if (!fromCache) {
-            if (!data) throw new Error('请先选择阅览文件。');
+            if (!data) throw new Error(t('请先选择阅览文件。'));
             await saveLastExport(data, { immutable: true });
             if (linkedDirectory) await rememberZhihuDirectory(data, linkedDirectory);
             return data;
@@ -120,7 +123,7 @@ export default function ExportViewerModal({ open, onClose }: Props) {
           const latest = reference ? await loadReferencedExport(reference, { sourceOnly: true, paged: true })
             : isZhihuViewingData(data) ? await loadCachedExport(data.zhihu.archiveId, { fresh: true, sourceOnly: true })
             : await loadLastExport({ sourceOnly: true, fresh: true, paged: true });
-          if (!latest) throw new Error('上次阅览缓存已不存在，请重新选择 JSON 文件。');
+          if (!latest) throw new Error(t('上次阅览缓存已不存在，请重新选择 JSON 文件。'));
           return inheritExportCacheReference((await prepareExportForViewing(latest)).data, latest);
         })().then(async openedData => {
           const navigation = fromCache ? await loadExportNavigation(openedData).catch(() => null) : null;
@@ -128,7 +131,7 @@ export default function ExportViewerModal({ open, onClose }: Props) {
           enterViewer(openedData, navigation);
         }).catch(error => {
           if (generation !== readingGeneration.current) return;
-          setError(`打开阅览文件失败\n${conversionFailure(error,'unconfirmed','打开未完成，原 JSON 文件未修改；缓存保存结果无法确认。').message}`);
+          setError(fileFailure('打开阅览文件失败\n{0}', error, 'unconfirmed', '打开未完成，原 JSON 文件未修改；缓存保存结果无法确认。'));
           setOpening(false);
         });
       });
@@ -153,7 +156,7 @@ export default function ExportViewerModal({ open, onClose }: Props) {
       if (generation === readingGeneration.current) setPrepared(prepared);
     }).catch(error => {
       if (generation === readingGeneration.current && !controller.signal.aborted)
-        setError(`JSON 文件转换或校验失败\n${conversionFailure(error,'unchanged','本次处理已取消，原 JSON 文件和缓存均未修改。').message}`);
+        setError(fileFailure('JSON 文件转换或校验失败\n{0}', error, 'unchanged', '本次处理已取消，原 JSON 文件和缓存均未修改。'));
     }).finally(() => { if (generation === readingGeneration.current) setProcessing(false); });
   };
 
@@ -176,7 +179,7 @@ export default function ExportViewerModal({ open, onClose }: Props) {
       if (generation !== readingGeneration.current) return;
       setPrepared(prepared); setLinkedDirectory(opened.connection);
     } catch (error) {
-      if (generation === readingGeneration.current && (error as DOMException).name !== 'AbortError') setError(`关联目录失败：${error instanceof Error ? error.message : String(error)}`);
+      if (generation === readingGeneration.current && (error as DOMException).name !== 'AbortError') setError(t('关联目录失败：{0}', error instanceof Error ? error.message : String(error)));
     } finally { if (generation === readingGeneration.current) setProcessing(false); }
   };
 
@@ -215,79 +218,80 @@ export default function ExportViewerModal({ open, onClose }: Props) {
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="viewer-source-title"
         data-dialog-layout="scroll" className="viewer-source-panel" style={dialogStyles.panel}>
         <div data-dialog-header="true" className="viewer-source-header" style={dialogStyles.header}>
-          <h2 id="viewer-source-title">打开讨论或文件</h2>
-          <button type="button" data-dialog-close="true" aria-label="关闭阅览" onClick={onClose} style={dialogStyles.button}>✕</button>
+          <h2 id="viewer-source-title">{t('打开讨论或文件')}</h2>
+          <LanguageSwitcher />
+          <button type="button" data-dialog-close="true" aria-label={t('关闭阅览')} onClick={onClose} style={dialogStyles.button}>✕</button>
         </div>
         <div data-dialog-body="true" className="viewer-source-list">
           {lastExport && (
             <button type="button" className="viewer-source-recent" disabled={opening}
-              aria-label={`上次阅览：${lastExport.title}`} onClick={() => openData(lastExport.data, true, lastExport.reference)}>
-              <span><small>继续上次阅览</small><strong>{lastExport.title}</strong></span>
+              aria-label={t('上次阅览：{0}', lastExport.title)} onClick={() => openData(lastExport.data, true, lastExport.reference)}>
+              <span><small>{t('继续上次阅览')}</small><strong>{lastExport.title}</strong></span>
               <span aria-hidden="true">›</span>
             </button>
           )}
           {!selectedFile && lastExport?.verification && <div role="status" className="viewer-source-status">{lastExport.verification}</div>}
-          {cacheError && <div role="alert" className="viewer-source-error">{cacheError}</div>}
+          {cacheError && <div role="alert" className="viewer-source-error">{formatFileFailure(cacheError)}</div>}
 
           <section className="viewer-source" aria-labelledby="viewer-cloud-heading">
-            <h3 id="viewer-cloud-heading">云文档</h3>
-            <p>选择一张云表，在公论中发言和回复，讨论记录同步到该表。</p>
+            <h3 id="viewer-cloud-heading">{t('云文档')}</h3>
+            <p>{t('选择一张云表，在公论中发言和回复，讨论记录同步到该表。')}</p>
             <WpsDocumentChooser onOpen={openMeeting} disabled={opening || processing} />
             <FeishuDocumentChooser disabled={opening || processing} onSelect={onClose} />
           </section>
           <section className="viewer-source" aria-labelledby="viewer-git-heading">
-            <h3 id="viewer-git-heading">Git 仓库</h3>
-            <p>每个 GitHub Issue 对应一场讨论。举办大规模实时会议，请先为仓库启用贡献点。</p>
+            <h3 id="viewer-git-heading">{t('Git 仓库')}</h3>
+            <p>{t('每个 GitHub Issue 对应一场讨论。举办大规模实时会议，请先为仓库启用贡献点。')}</p>
             <GitMeetingChooser onOpen={openMeeting} disabled={opening || processing} />
           </section>
-          <button type="button" className="viewer-source-action" onClick={() => requestCloudMeetingLogout()}>退出云端讨论并清除本机登录状态</button>
+          <button type="button" className="viewer-source-action" onClick={() => requestCloudMeetingLogout()}>{t('退出云端讨论并清除本机登录状态')}</button>
           <section className="viewer-source" aria-labelledby="viewer-mail-heading">
-            <h3 id="viewer-mail-heading">邮箱存储</h3>
-            <p>用邮箱保存发言，并在自己的公论收取邀请、回复和历史记录。</p>
+            <h3 id="viewer-mail-heading">{t('邮箱存储')}</h3>
+            <p>{t('用邮箱保存发言，并在自己的公论收取邀请、回复和历史记录。')}</p>
             <button type="button" style={dialogStyles.button} disabled={opening || processing}
-              onClick={() => { onClose(); navigate('/mail'); }}>创建邮箱讨论</button>
+              onClick={() => { onClose(); navigate('/mail'); }}>{t('创建邮箱讨论')}</button>
             <button type="button" style={dialogStyles.button} disabled={opening || processing}
-              onClick={() => { onClose(); navigate('/mail/inbox'); }}>我的邮箱邀请</button>
+              onClick={() => { onClose(); navigate('/mail/inbox'); }}>{t('我的邮箱邀请')}</button>
           </section>
           <section className="viewer-source" aria-labelledby="viewer-folder-heading">
-            <h3 id="viewer-folder-heading">共享文件夹</h3>
-            <p>选择大家都能读写的文件夹，在其中创建或加入会议。</p>
+            <h3 id="viewer-folder-heading">{t('共享文件夹')}</h3>
+            <p>{t('选择大家都能读写的文件夹，在其中创建或加入会议。')}</p>
             <MeetingFolderDialog onOpen={openMeeting} disabled={opening || processing} />
           </section>
 
           <section className="viewer-source" aria-labelledby="viewer-file-heading">
-            <h3 id="viewer-file-heading">本地消息文件</h3>
+            <h3 id="viewer-file-heading">{t('本地消息文件')}</h3>
             <div className="viewer-local-actions">
               <button type="button" className="viewer-file-picker" data-dragging={dragging || undefined}
                 disabled={processing || opening} onDrop={handleDrop} onDragOver={handleDragOver} onDragLeave={handleDragLeave}
                 onClick={() => fileInputRef.current?.click()}>
-                <strong>{processing ? '正在处理…' : selectedFile?.name ?? '选择 JSON 文件'}</strong>
-                <small>{selectedFile ? '重新选择文件' : '拖拽 JSON 文件到此处'}</small>
+                <strong>{processing ? t('正在处理…') : selectedFile?.name ?? t('选择 JSON 文件')}</strong>
+                <small>{selectedFile ? t('重新选择文件') : t('拖拽 JSON 文件到此处')}</small>
               </button>
               <button type="button" className="viewer-source-action" disabled={opening || processing}
-                onClick={() => openData(createLocalMessageFile())}>新建本地消息文件</button>
+                onClick={() => openData(createLocalMessageFile())}>{t('新建本地消息文件')}</button>
             </div>
-            <input ref={fileInputRef} type="file" aria-label="选择导出文件" accept=".json"
+            <input ref={fileInputRef} type="file" aria-label={t('选择导出文件')} accept=".json"
               onChange={handleFileChange} hidden />
             {prepared?.verification && <div role="status" className="viewer-source-status">{prepared.verification}</div>}
             {prepared && !processing && <button type="button" onClick={processAndOpen} style={dialogStyles.primaryButton}>
-              {linkedDirectory ? '关联并阅览' : '阅览此文件'}
+              {linkedDirectory ? t('关联并阅览') : t('阅览此文件')}
             </button>}
             <div className="viewer-file-status">
-              <span>文件仅在本机读取，不会上传</span><OfflineViewerStatus />
+              <span>{t('文件仅在本机读取，不会上传')}</span><OfflineViewerStatus />
             </div>
             <details className="viewer-file-import">
-              <summary>知乎导入</summary>
-              <p>在上方选择知乎导出的 JSON 文件即可阅览。</p>
+              <summary>{t('知乎导入')}</summary>
+              <p>{t('在上方选择知乎导出的 JSON 文件即可阅览。')}</p>
               {canLinkZhihuDirectory() && <button type="button" style={dialogStyles.button} disabled={processing || opening}
-                onClick={() => { void selectDirectory(); }}>关联知乎导出目录</button>}
+                onClick={() => { void selectDirectory(); }}>{t('关联知乎导出目录')}</button>}
             </details>
           </section>
-          {error && <div role="alert" className="viewer-source-error">{error}</div>}
+          {error && <div role="alert" className="viewer-source-error">{formatFileFailure(error)}</div>}
         </div>
       </div>
     </PopupOverlay>
-    <PromptModal open={opening} title="正在加载" message="正在打开阅览文件，请稍候…" hideActions lockScroll={false} onConfirm={() => undefined} />
+    <PromptModal open={opening} title={t('正在加载')} message={t('正在打开阅览文件，请稍候…')} hideActions lockScroll={false} onConfirm={() => undefined} />
     </>
   );
 }

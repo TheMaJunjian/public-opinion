@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { ExportData } from '../api/client';
 import { sameZhihuValue } from './zhihuIncremental';
 
@@ -15,19 +16,19 @@ export function isNativeLocalMessage(value: object): boolean {
     && (part.value as { format?: string } | null)?.format === 'gonglun-local-message');
 }
 export function mergeNativeZhihuUpdate(current: NativeZhihuView, incoming: NativeZhihuView): NativeZhihuView {
-  if (nativeZhihuIdentity(current) !== nativeZhihuIdentity(incoming)) throw new Error('更新文件属于不同用户或资料范围，已保留当前阅览。');
+  if (nativeZhihuIdentity(current) !== nativeZhihuIdentity(incoming)) throw new Error(translate('更新文件属于不同用户或资料范围，已保留当前阅览。'));
   const currentLocal = current.messages.filter(isNativeLocalMessage), incomingLocal = incoming.messages.filter(isNativeLocalMessage);
   const sameMessage = (a: ExportData['messages'][number], b: ExportData['messages'][number]) => a.id === b.id && a.authorId === b.authorId && sameZhihuValue(a.parts, b.parts);
   const prefix = (a: typeof currentLocal, b: typeof currentLocal) => a.length <= b.length && a.every((row, i) => sameMessage(row, b[i]));
   let local = currentLocal;
   if (prefix(currentLocal, incomingLocal)) local = incomingLocal;
-  else if (!prefix(incomingLocal, currentLocal)) throw new Error('本地原生消息存在分叉，已保留当前阅览和双方记录。');
+  else if (!prefix(incomingLocal, currentLocal)) throw new Error(translate('本地原生消息存在分叉，已保留当前阅览和双方记录。'));
   const baseMessages = incoming.messages.filter(message => !isNativeLocalMessage(message));
   const ids = new Set([...baseMessages, ...local].map(message => message.id));
-  if (current.messages.some(message => /^zhihu:(item|comment|question|event):/.test(message.id) && !ids.has(message.id))) throw new Error('更新文件缺少已有原文消息，已保留当前阅览。');
+  if (current.messages.some(message => /^zhihu:(item|comment|question|event):/.test(message.id) && !ids.has(message.id))) throw new Error(translate('更新文件缺少已有原文消息，已保留当前阅览。'));
   const view = current.view ?? incoming.view;
   for (const message of local) for (const part of message.parts || []) if (part.type === 'relation') {
-    for (const role of Object.values(part.roles)) if (role.some(binding => !ids.has(binding.reference.messageId))) throw new Error('更新缺少本地关系引用的消息，已保留当前阅览。');
+    for (const role of Object.values(part.roles)) if (role.some(binding => !ids.has(binding.reference.messageId))) throw new Error(translate('更新缺少本地关系引用的消息，已保留当前阅览。'));
   }
   let sequence = baseMessages.reduce((value, message) => Math.max(value, message.sequence || 0), baseMessages.length);
   const localMessages = local.map(message => ({ ...message, sequence: ++sequence }));

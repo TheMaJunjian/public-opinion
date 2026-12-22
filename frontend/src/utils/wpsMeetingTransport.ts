@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { exportMeetingDelta } from './meetingExchange';
 import { MAX_MEETING_BYTES } from './meetingIdentity';
 import { readDeviceBatch, signDeviceBatch } from './meetingDevice';
@@ -46,7 +47,7 @@ const rowsPerPage = 64;
 const retryDelay = (attempts: number) => Math.min(60_000, 500 * 2 ** Math.min(7, attempts - 1));
 
 function checkedCount(value: unknown): number {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new Error('WPS 未返回有效记录数。');
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new Error(translate('WPS 未返回有效记录数。'));
   return value;
 }
 
@@ -78,7 +79,7 @@ export function sdkResult<T>(operation: MaybePromise<T>, signal?: AbortSignal): 
     const clear = () => { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); };
     const fail = (error: unknown) => { clear(); reject(error); };
     const onAbort = () => fail(signal?.reason);
-    const timer = setTimeout(() => fail(new WpsRequestTimeout('WPS 请求超时，请检查文档访问权限后重试。')), 20_000);
+    const timer = setTimeout(() => fail(new WpsRequestTimeout(translate('WPS 请求超时，请检查文档访问权限后重试。'))), 20_000);
     signal?.addEventListener('abort', onAbort, { once: true });
     Promise.resolve(operation).then(value => { clear(); resolve(value); }, fail);
   });
@@ -86,7 +87,7 @@ export function sdkResult<T>(operation: MaybePromise<T>, signal?: AbortSignal): 
 
 export function selectColumn(value: unknown, expected: number): unknown[] {
   const rows = Array.isArray(value) ? value : [value];
-  if (rows.length !== expected) throw new Error('WPS 返回的行数与请求不符，将重新读取。');
+  if (rows.length !== expected) throw new Error(translate('WPS 返回的行数与请求不符，将重新读取。'));
   return rows.map(row => Array.isArray(row) ? row[0] : row);
 }
 
@@ -113,12 +114,12 @@ export class WpsMeetingTransport {
 
   private active(signal?: AbortSignal) {
     signal?.throwIfAborted();
-    if (this.closed) throw new DOMException('WPS 连接已关闭。', 'AbortError');
+    if (this.closed) throw new DOMException(translate('WPS 连接已关闭。'), 'AbortError');
   }
 
   private async rowId(row: number, signal?: AbortSignal): Promise<string> {
     const id = await sdkResult(this.view.Records.Item(row).Id, signal);
-    if (typeof id !== 'string' || !id) throw new Error('WPS 未返回可确认的记录编号。');
+    if (typeof id !== 'string' || !id) throw new Error(translate('WPS 未返回可确认的记录编号。'));
     return id;
   }
 
@@ -166,10 +167,10 @@ export class WpsMeetingTransport {
       }
     }
     if (indexes.length && cursor && await this.rowId(cursor, signal) !== anchor) {
-      throw new Error('读取时 WPS 记录顺序发生变化，请从上次进度重试。');
+      throw new Error(translate('读取时 WPS 记录顺序发生变化，请从上次进度重试。'));
     }
     if (fresh.length && last && await this.rowId(last, signal) !== saved?.anchor) {
-      throw new Error('并发写入改变了 WPS 末行位置，请从上次进度重试。');
+      throw new Error(translate('并发写入改变了 WPS 末行位置，请从上次进度重试。'));
     }
     this.active(signal);
     return { batches, occupied, recognized, checkpoint: { source: this.source, cursor, anchor, pendingRows: [...pending.values()] },
@@ -193,7 +194,7 @@ export class WpsMeetingTransport {
         return delta.entries;
       }
       if (existing === null || existing === undefined || existing === '') return [];
-      throw new Error('先前新增的 WPS 行包含其他内容，请核对该行。');
+      throw new Error(translate('先前新增的 WPS 行包含其他内容，请核对该行。'));
     }
     // Reopening loses the SDK range but keeps the tab's pending edit. Check the table
     // independently of the viewer checkpoint, which may already have advanced past it.
@@ -212,7 +213,7 @@ export class WpsMeetingTransport {
   }
 
   assertWritable() {
-    if (this.readonlyLink) throw new Error('该 WPS 链接为只读。');
+    if (this.readonlyLink) throw new Error(translate('该 WPS 链接为只读。'));
   }
 
   private async checkRoom(count: number, signal?: AbortSignal) {
@@ -223,23 +224,23 @@ export class WpsMeetingTransport {
       if (cells.some(c => typeof c === 'string' && parseDelta(c, this.meetingId, this.baseHash))) return;
       occupied ||= cells.some(c => c !== '' && c !== null && c !== undefined);
     }
-    if (occupied || this.knownRecords) throw new Error('无法识别这场讨论，请核对 WPS 表格中的讨论记录。');
+    if (occupied || this.knownRecords) throw new Error(translate('无法识别这场讨论，请核对 WPS 表格中的讨论记录。'));
   }
 
   private async write(delta: WpsMeetingDelta, signal?: AbortSignal) {
     this.active(signal);
     this.assertWritable();
     if (delta.format !== 'gonglun-meeting-delta' || delta.version !== 1 ||
-        delta.meetingId !== this.meetingId || delta.baseHash !== this.baseHash) throw new Error('WPS 连接属于另一场会议。');
+        delta.meetingId !== this.meetingId || delta.baseHash !== this.baseHash) throw new Error(translate('WPS 连接属于另一场会议。'));
     if (!delta.entries.length) return;
     const text = JSON.stringify(delta);
-    if (new Blob([text]).size > MAX_MEETING_BYTES) throw new Error('会议批次超过 32 MiB。');
+    if (new Blob([text]).size > MAX_MEETING_BYTES) throw new Error(translate('会议批次超过 32 MiB。'));
     let range = this.unfinished.get(text);
     if (range) {
       const [existing] = selectColumn(await sdkResult(range.Value, signal), 1);
       if (existing === text) { this.unfinished.delete(text); return; }
       if (existing !== null && existing !== undefined && existing !== '') {
-        throw new Error('先前新增的 WPS 行包含其他内容，请核对该行。');
+        throw new Error(translate('先前新增的 WPS 行包含其他内容，请核对该行。'));
       }
     } else {
       const count = checkedCount(await sdkResult(this.view.RecordRange.Count, signal));
@@ -256,9 +257,9 @@ export class WpsMeetingTransport {
       this.active(signal);
       const [actual] = selectColumn(await sdkResult(range.Value, signal), 1);
       if (actual === text) { this.unfinished.delete(text); return; }
-      if (actual !== null && actual !== undefined && actual !== '') throw new Error('WPS 返回的批次内容不一致。');
+      if (actual !== null && actual !== undefined && actual !== '') throw new Error(translate('WPS 返回的批次内容不一致。'));
     }
-    throw new Error('WPS 尚未确认批次写入，请同步后重试。');
+    throw new Error(translate('WPS 尚未确认批次写入，请同步后重试。'));
   }
 
   close() {
@@ -284,9 +285,9 @@ export function wpsUrlFromShareText(input: string): URL {
     }
     documents.set(url.href, url);
   }
-  if (documents.size > 1) throw new Error('检测到多个 WPS 云文档链接，请只保留要打开的一个。');
+  if (documents.size > 1) throw new Error(translate('检测到多个 WPS 云文档链接，请只保留要打开的一个。'));
   const [document] = documents.values();
-  if (!document) throw new Error('未找到 WPS 多维表格分享链接，请粘贴完整链接或分享文字。');
+  if (!document) throw new Error(translate('未找到 WPS 多维表格分享链接，请粘贴完整链接或分享文字。'));
   return document;
 }
 
@@ -294,7 +295,7 @@ export function wpsAssetUrl(path: string): string {
   // Development uses BrowserRouter (including nested /messages routes); a packaged
   // HashRouter site may instead live in a subdirectory under the current host.
   const url = new URL(path, import.meta.env.DEV ? location.origin + '/' : document.baseURI);
-  if (url.origin !== location.origin) throw new Error('WPS SDK 应由当前站点提供。');
+  if (url.origin !== location.origin) throw new Error(translate('WPS SDK 应由当前站点提供。'));
   return url.href;
 }
 
@@ -329,7 +330,7 @@ export async function openWpsMeetingView(options: Omit<OpenOptions, 'meetingId' 
     signal?.throwIfAborted();
     // A private WPS sign-in/access screen never sends the SDK's ready handshake.
     if (wpsAccessDenied(error) || (waitingForReady && error instanceof WpsRequestTimeout)) {
-      throw new WpsAccessRequired('WPS 未确认文档访问权限。请在 WPS 完成登录或申请权限后，返回这里重试。');
+      throw new WpsAccessRequired(translate('WPS 未确认文档访问权限。请在 WPS 完成登录或申请权限后，返回这里重试。'));
     }
     throw error;
   }

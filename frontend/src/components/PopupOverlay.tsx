@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { createPortal } from 'react-dom';
 import { Z_INDEX } from '../constants/zIndex';
 import { useContext, useId, useLayoutEffect, useRef, useState } from 'react';
@@ -14,7 +15,7 @@ export function MessageJumpOverlay({
   targetElement,
   targetRect,
   viewportElement,
-  hint = '已定位目标消息',
+  hint = translate('已定位目标消息'),
 }: {
   messageId?: string;
   targetElement: HTMLElement;

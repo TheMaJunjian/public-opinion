@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/messages';
 import { sendErrorMessage } from './sendErrors';
 import React from "react";
 import { api } from "../../../api";
@@ -45,12 +46,12 @@ export async function handleSendMessageOnly(dependencies: HandleSendMessageOnlyD
   if (!scopeMessageId) return null;
   const pts = typeof stakeAmount === 'number' ? stakeAmount : 0;
   if (pts < 0) {
-    setSendError('真假投入不能为负数');
+    setSendError(translate('真假投入不能为负数'));
     return null;
   }
   const recommendation = recommendationRef.current;
   if (!dependencies.local && pts === 0 && recommendation === 0) {
-    setSendError('真假和价值至少一项须大于 0');
+    setSendError(translate('真假和价值至少一项须大于 0'));
     return null;
   }
   const join=dependencies.joinContribution??{wager:1,recommendation:0};
@@ -58,16 +59,16 @@ export async function handleSendMessageOnly(dependencies: HandleSendMessageOnlyD
   const totalNeeded = pts + recommendation + stakeFeeAmountRef.current
     +(inContainer?join.wager+join.recommendation+stakeFeeAmountRef.current:0);
   if (totalNeeded > availablePoints) {
-    const parts = [`真假 ${pts}`, `协议费 ${stakeFeeAmountRef.current}`];
-    if (recommendation > 0) parts.push(`价值 ${recommendation}`);
-    if (inContainer) parts.push(`加入消息 ${join.wager+join.recommendation+stakeFeeAmountRef.current}`);
-    setSendError(`贡献点余额不足（可用 ${availablePoints}，需要 ${totalNeeded} 点 = ${parts.join(' + ')}）`);
+    const parts = [translate('真假 {0}', pts), translate('协议费 {0}', stakeFeeAmountRef.current)];
+    if (recommendation > 0) parts.push(translate('价值 {0}', recommendation));
+    if (inContainer) parts.push(translate('加入消息 {0}', join.wager+join.recommendation+stakeFeeAmountRef.current));
+    setSendError(translate('贡献点余额不足（可用 {0}，需要 {1} 点 = {2}）', availablePoints, totalNeeded, parts.join(' + ')));
     return null;
   }
   setSendError(null);
   try {
     const backendMsg = await (dependencies.createMessage ?? api.createMessage)(currentClassifyRelMsgId ?? scopeMessageId, { content: text, contentType: 'TEXT', stakeAmount: 0, wager: pts, selfAgree: pts > 0, recommendation,...(inContainer?{joinContribution:join}:{}) });
-    operationLog('发送消息', `message=${backendMsg.id} length=${text.length} stake=${pts}`);
+    operationLog(translate('发送消息'), `message=${backendMsg.id} length=${text.length} stake=${pts}`);
     const msg: DemoMessage = {
       id: backendMsg.id,
       revision: backendMsg.revision,
@@ -103,7 +104,7 @@ export async function handleSendMessageOnly(dependencies: HandleSendMessageOnlyD
     if (!dependencies.local) api.cancelCommandBatch(e);
     if (await handleAuthError(e)) return null;
     const detail = e instanceof ApiError
-      ? `${e.message}（HTTP ${e.status}，接口 ${e.path}${e.code ? `，错误码 ${e.code}` : ''}）`
+      ? translate('{0}（HTTP {1}，接口 {2}{3}）', e.message, e.status, e.path, e.code ? translate('，错误码 {0}', e.code) : '')
       : (sendErrorMessage(e));
     setSendError(detail);
     setTimeout(() => setSendError(null), 4000);

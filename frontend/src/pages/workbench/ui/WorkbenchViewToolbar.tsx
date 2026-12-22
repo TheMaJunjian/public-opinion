@@ -1,3 +1,4 @@
+import { useTranslation } from '../../../i18n/useTranslation';
 import { lazy, Suspense, useEffect, useId, useRef, useState, type ComponentProps, type Dispatch, type MutableRefObject, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import DeferredWorkbench from '../../../components/DeferredWorkbench';
 import { PerspectiveBanner, PerspectiveSwitch, type PerspectiveControls } from './PerspectiveSwitch';
@@ -62,6 +63,7 @@ function ActionGroup({ label, children }: { label: string; children: ReactNode }
   </div>;
 }
 function LayoutSettings({ value, onChange, terrain }: NonNullable<Props['discussion']> & Pick<Props, 'terrain'>) {
+  const t = useTranslation();
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null), id = useId();
   const popover = useToolbarPopover(open);
@@ -86,43 +88,42 @@ function LayoutSettings({ value, onChange, terrain }: NonNullable<Props['discuss
   }, [open]);
   return <div ref={container} style={{ position: 'relative', flexShrink: 0 }}>
     <button ref={trigger} type="button" className="workbench-view-toggle" aria-haspopup="dialog" aria-expanded={open}
-      aria-controls={open ? id : undefined} onClick={() => setOpen(current => !current)}>布局设置</button>
-    {open && <div ref={popover} id={id} role="dialog" aria-label="布局设置" onKeyDown={event => event.stopPropagation()}
+      aria-controls={open ? id : undefined} onClick={() => setOpen(current => !current)}>{t('布局设置')}</button>
+    {open && <div ref={popover} id={id} role="dialog" aria-label={t('布局设置')} onKeyDown={event => event.stopPropagation()}
       style={{ ...dialogStyles.panel, position: 'absolute', top: '100%', right: 0, marginTop: 4, width: 224, maxWidth: 'calc(100vw - 32px)', padding: 12, zIndex: 100, fontSize: 12 }}>
-      <div role="radiogroup" aria-label="消息图布局" style={{ display: 'grid' }}>
+      <div role="radiogroup" aria-label={t('消息图布局')} style={{ display: 'grid' }}>
         {(['discussion', 'graph'] as const).map(mode => <label key={mode} style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: 40, cursor: 'pointer' }}>
           <input type="radio" name={id} value={mode} checked={value.mode === mode}
             onChange={() => onChange({ ...value, mode })} />
-          {mode === 'discussion' ? '讨论布局（默认）' : '原关系图排布'}
+          {mode === 'discussion' ? t('讨论布局（默认）') : t('原关系图排布')}
         </label>)}
       </div>
       {terrain && <fieldset style={{ margin: '14px 0 0', padding: '8px 0 0', border: 0, borderTop: '1px solid var(--border-default)' }}>
-        <legend>讨论脉络</legend>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>脉络显示
-          <select aria-label="脉络显示" value={terrain.mode} onChange={event => terrain.onMode(event.target.value as DiscussionTerrainMode)}>
-            <option value="share">同级占比＋路径</option>
-            <option value="height">高度值</option><option value="depth">立体卡片</option>
-            <option value="inward">周边光点汇聚</option><option value="outward">周边光点散发</option>
-            <option value="contour">等高线</option><option value="off">原图</option>
+        <legend>{t('讨论脉络')}</legend>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{t('脉络显示')}<select aria-label={t('脉络显示')} value={terrain.mode} onChange={event => terrain.onMode(event.target.value as DiscussionTerrainMode)}>
+            <option value="share">{t('同级占比＋路径')}</option>
+            <option value="height">{t('高度值')}</option><option value="depth">{t('立体卡片')}</option>
+            <option value="inward">{t('周边光点汇聚')}</option><option value="outward">{t('周边光点散发')}</option>
+            <option value="contour">{t('等高线')}</option><option value="off">{t('原图')}</option>
           </select>
         </label>
-        {terrain.mode === 'contour' && <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>等高距
-          <select aria-label="等高距" value={terrain.interval} onChange={event => terrain.onInterval(event.target.value === '1' ? 1 : 'auto')}>
-            <option value="auto">自动</option><option value="1">每条一线（密集时抽稀）</option>
+        {terrain.mode === 'contour' && <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>{t('等高距')}<select aria-label={t('等高距')} value={terrain.interval} onChange={event => terrain.onInterval(event.target.value === '1' ? 1 : 'auto')}>
+            <option value="auto">{t('自动')}</option><option value="1">{t('每条一线（密集时抽稀）')}</option>
           </select>
         </label>}
-        {(terrain.mode === 'inward' || terrain.mode === 'outward') && <button type="button" style={{ marginTop: 8 }} onClick={() => { terrain.onReplay(); close(); }}>重播光点</button>}
+        {(terrain.mode === 'inward' || terrain.mode === 'outward') && <button type="button" style={{ marginTop: 8 }} onClick={() => { terrain.onReplay(); close(); }}>{t('重播光点')}</button>}
         {terrain.mode !== 'off' && <p style={{ margin: '8px 0 0' }}>
-          {terrain.mode === 'share' ? '条数含本条，占比按当前图中已加载的同级分支计算。点消息卡可查看阅读路径。' : terrain.mode === 'inward' || terrain.mode === 'outward'
-            ? '光点每轮在卡片边缘换一个位置。小、中、大光点分别代表 1、10、100 条后续消息。'
-            : '高度为当前已加载分支的消息数，含本条。'}
+          {terrain.mode === 'share' ? t('条数含本条，占比按当前图中已加载的同级分支计算。点消息卡可查看阅读路径。') : terrain.mode === 'inward' || terrain.mode === 'outward'
+            ? t('光点每轮在卡片边缘换一个位置。小、中、大光点分别代表 1、10、100 条后续消息。')
+            : t('高度为当前已加载分支的消息数，含本条。')}
         </p>}
       </fieldset>}
-      <button type="button" className="workbench-popover-close" aria-label="关闭布局设置" onClick={close} style={{ marginTop: 12 }}>关闭</button>
+      <button type="button" className="workbench-popover-close" aria-label={t('关闭布局设置')} onClick={close} style={{ marginTop: 12 }}>{t('关闭')}</button>
     </div>}
   </div>;
 }
 export default function WorkbenchViewToolbar({ top, scopeHeader, perspective, discussionStatus, meetingExchange, scopeMessageId, exportTitle, exportData, exportUsername, onLocalExport, discussion, terrain, home, clean, filter, view, comparison, correctionFilterTargetId, onLeaderboard, history, onJump, multiSelect }: Props) {
+  const t = useTranslation();
   const {layout}=useThemeSettings();
   const [exportOpen, setExportOpen] = useState(false);
   const nativeZhihuExport = isNativeZhihuView(exportData);
@@ -139,15 +140,15 @@ export default function WorkbenchViewToolbar({ top, scopeHeader, perspective, di
   return (
     <div data-workbench-view-toolbar="true" style={{ flex: "0 0 auto", borderBottom: "1px solid var(--line-333)", background: "var(--surface-141414)", position: "sticky", top, zIndex: Z_INDEX.header - 1 }}>
       <div className="workbench-view-bar">
-        <strong className="workbench-view-heading">{viewMode === "list" ? "消息列表" : "消息图"}</strong>
+        <strong className="workbench-view-heading">{viewMode === "list" ? t('消息列表') : t('消息图')}</strong>
         {multiSelect && <button type="button" className="workbench-jump-button workbench-multiselect-toggle"
           aria-pressed={multiSelect.active} onClick={multiSelect.toggle}
-          title={viewMode === 'graph' ? '在画布空白处拖动，框选多条消息' : '勾选消息，按住 Shift 点选可连续选择'}>
-          {viewMode === 'graph' ? '框选' : '多选'}
+          title={viewMode === 'graph' ? t('在画布空白处拖动，框选多条消息') : t('勾选消息，按住 Shift 点选可连续选择')}>
+          {viewMode === 'graph' ? t('框选') : t('多选')}
         </button>}
         {perspective && <PerspectiveSwitch {...perspective} />}
         <div className="workbench-view-actions">
-          {(showViewToggle || history || layout.messageJump === 'view') && <ActionGroup label="浏览">
+          {(showViewToggle || history || layout.messageJump === 'view') && <ActionGroup label={t('浏览')}>
             {showViewToggle && <button onClick={() => {
               if (leftPanelRef.current) {
                 viewModeScrollRef.current[viewMode] = { top: leftPanelRef.current.scrollTop, left: leftPanelRef.current.scrollLeft };
@@ -196,15 +197,15 @@ export default function WorkbenchViewToolbar({ top, scopeHeader, perspective, di
                     <rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M3 10h18M9 10v10m6-10v10" />
                   </>}
                 </svg>
-                {viewMode === "list" ? "切换为消息图" : "切换为消息表"}
+                {viewMode === "list" ? t('切换为消息图') : t('切换为消息表')}
               </span>
             </button>}
-            {history && <div role="group" aria-label="浏览历史" className="workbench-view-history">
+            {history && <div role="group" aria-label={t('浏览历史')} className="workbench-view-history">
               {(['back','forward'] as const).map(direction => {
                 const enabled = direction === 'back' ? history.canGoBack : history.canGoForward;
                 return <button key={direction} type="button" disabled={!enabled} onClick={history[direction]}
-                  className="workbench-history-button" aria-label={direction === 'back' ? '返回' : '前进'}
-                  title={direction === 'back' ? '返回上一个浏览位置' : '前进到下一个浏览位置'}
+                  className="workbench-history-button" aria-label={direction === 'back' ? t('返回') : t('前进')}
+                  title={direction === 'back' ? t('返回上一个浏览位置') : t('前进到下一个浏览位置')}
                 >
                   <HistoryArrowIcon direction={direction}/>
                 </button>;
@@ -212,32 +213,28 @@ export default function WorkbenchViewToolbar({ top, scopeHeader, perspective, di
             </div>}
             {layout.messageJump === 'view' && <MessageJumpControl knownIds={new Set(messages.map(message => message.id))} onJump={onJump} />}
           </ActionGroup>}
-          {(discussionStatus || showLayoutSettings) && <ActionGroup label="讨论">
+          {(discussionStatus || showLayoutSettings) && <ActionGroup label={t('讨论')}>
             {discussionStatus}
             {showLayoutSettings && <LayoutSettings {...discussion} terrain={terrain} />}
           </ActionGroup>}
-          <ActionGroup label="筛选与对比">
+          <ActionGroup label={t('筛选与对比')}>
             {!comparisonMode && !comparisonReviewed && <button className="workbench-toolbar-action"
               onClick={onStartComparison}
               style={{ padding: "2px 8px", borderRadius: 4, border: "1px solid var(--line-666)", background: "var(--surface-333)", color: "var(--ink-fff)", fontSize: 12, cursor: "pointer" }}
-              title="查看赞同/反对生效后的不同显示效果"
-            >
-              对比
-            </button>}
-            <DeferredWorkbench label="过滤选项" blocksDrawing><CleanFilterPanel {...clean} /></DeferredWorkbench>
+              title={t('查看赞同/反对生效后的不同显示效果')}
+            >{t('对比')}</button>}
+            <DeferredWorkbench label={t('过滤选项')} blocksDrawing><CleanFilterPanel {...clean} /></DeferredWorkbench>
           </ActionGroup>
-          <ActionGroup label="工具">
+          <ActionGroup label={t('工具')}>
             <HomeFilterPanel {...home} />
             <button
               className="workbench-leaderboard-button"
               onClick={onLeaderboard}
               style={{ padding: "2px 8px", borderRadius: 4, border: "1px solid var(--line-d97706)", background: "var(--surface-3f2a06)", color: "var(--ink-fbbf24)", fontSize: 12, cursor: "pointer" }}
-              title="查看人榜与消息榜"
-            >
-              排行榜
-            </button>
+              title={t('查看人榜与消息榜')}
+            >{t('排行榜')}</button>
             <button className="workbench-toolbar-action" onClick={() => onLocalExport && !nativeZhihuExport ? onLocalExport(exportView) : setExportOpen(true)} style={{ padding: "2px 8px", borderRadius: 4, border: "1px solid var(--line-666)", background: "var(--surface-333)", color: "var(--ink-fff)", fontSize: 12, cursor: "pointer", fontWeight: 400 }}>
-              {onLocalExport || nativeZhihuExport ? '下载阅览文件' : '导出'}
+              {onLocalExport || nativeZhihuExport ? t('下载阅览文件') : t('导出')}
             </button>
             {meetingExchange}
           </ActionGroup>
@@ -245,16 +242,16 @@ export default function WorkbenchViewToolbar({ top, scopeHeader, perspective, di
       </div>
       {perspective && <PerspectiveBanner {...perspective} />}
       {multiSelect?.active && <div className="workbench-selection-status" role="status">
-        <span>{viewMode === 'graph' ? '从空白处拖动框选，可连续追加。' : '勾选消息，按住 Shift 点选末条可连续选择。'}</span>
-        <span>已选 {getSelectedWholeMessageIds({ draftUnits }).length} 条消息</span>
+        <span>{viewMode === 'graph' ? t('从空白处拖动框选，可连续追加。') : t('勾选消息，按住 Shift 点选末条可连续选择。')}</span>
+        <span>{t('已选 {0} 条消息', getSelectedWholeMessageIds({ draftUnits }).length)}</span>
         {multiSelect.notice && <span>{multiSelect.notice}</span>}
       </div>}
       {discussion?.error && <div role="alert" style={{ padding: '4px 8px', color: 'var(--ink-f87171)', fontSize: 12 }}>
-        {discussion.error} <button type="button" onClick={discussion.retry}>重试保存布局</button>
+        {discussion.error} <button type="button" onClick={discussion.retry}>{t('重试保存布局')}</button>
       </div>}
       {scopeHeader}
-      {exportOpen && <Suspense fallback={<div role="status">正在打开导出…</div>}><ExportModal onClose={() => setExportOpen(false)} scopeMessageId={scopeMessageId}
-        filename={nativeZhihuExport ? '知乎阅览.json' : `${exportTitle}.json`} source={exportData} view={exportView} /></Suspense>}
+      {exportOpen && <Suspense fallback={<div role="status">{t('正在打开导出…')}</div>}><ExportModal onClose={() => setExportOpen(false)} scopeMessageId={scopeMessageId}
+        filename={nativeZhihuExport ? t('知乎阅览.json') : `${exportTitle}.json`} source={exportData} view={exportView} /></Suspense>}
     </div>
 
   );

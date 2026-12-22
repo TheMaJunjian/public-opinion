@@ -1,3 +1,4 @@
+import { systemLabel } from '../i18n/messages';
 import type { ReactNode } from 'react';
 
 const shapes = {
@@ -48,14 +49,14 @@ export default function ThemeIcon({ name, fallback, beforeLabel = false }: { nam
 
 const prefixes = [['🏛️', 'proposal'], ['🤝', 'delegation'], ['💻', 'code'], ['📊', 'operations'], ['⚖️', 'truth'], ['💎', 'value'], ['👍', 'agree'], ['👎', 'disagree']] as const;
 // Only governance message types opt into label icons; other relation glyphs stay in paperShapes for reuse.
-const labelIcons: Partial<Record<string, IconName>> = {
+const labelIcons = Object.entries({
   '提案': 'proposal', '治理提案': 'proposal', '委托': 'delegation', '创建委托': 'delegation', '完成委托': 'delegation',
   '代码': 'code', '运营': 'operations', '真假仲裁': 'truth', '真假仲裁结算': 'truth', '价值仲裁': 'value', '价值仲裁结算': 'value',
-};
+} satisfies Record<string, IconName>);
 
 /** For application-owned labels only; message content is rendered verbatim elsewhere. */
 export function ThemeLabel({ text }: { text: string }) {
   const prefix = prefixes.find(([symbol]) => text.startsWith(symbol));
-  const icon = prefix?.[1] ?? labelIcons[text];
+  const icon = prefix?.[1] ?? labelIcons.find(([source]) => systemLabel(source) === text)?.[1];
   return icon ? <><ThemeIcon name={icon} fallback={prefix?.[0] ?? null} beforeLabel={!prefix} />{prefix ? text.slice(prefix[0].length) : text}</> : <>{text}</>;
 }

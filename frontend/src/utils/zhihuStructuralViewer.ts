@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { ExportData } from '../api/client';
 import type { ReadingIdentity } from './readingIdentity';
 import type { Part } from '@gonglun/core';
@@ -353,7 +354,7 @@ export function createZhihuStructuralViewer(data: ExportData, username: ReadingI
     joinRelations, joinStatusByMessage: effect.context.joinStatusByMessage,
     joinRecordIds: (id: string, direction: 'incoming' | 'outgoing') => (direction === 'incoming' ? joinsByTarget : joinsBySource).get(id) ?? [],
     readContext: async (ids: string[]) => {
-      if (ids.some(id => !byId.has(id))) throw new Error('这份阅览文件中没有关联消息');
+      if (ids.some(id => !byId.has(id))) throw new Error(translate('这份阅览文件中没有关联消息'));
       return archiveToWorkbenchSnapshot(await hydrate(window({ classificationId: null, extraIds: ids }).data));
     },
     has: (id: string) => byId.has(id), memberCounts: effect.ownership.memberCounts,

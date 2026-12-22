@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {MessageReadingDetails,useMessagesReadingConfirmation,useReadingDisplayContext} from './MessageDisplayHints';
 import TraceReadingPanel,{ReadingConfirmationGroups} from './TraceReadingPanel';
@@ -25,11 +26,12 @@ export default function TraceReadingController(p:Props){
   return context?<ReadingController {...p} context={context}/>:null;
 }
 function ReadingController(p:Props&{context:NonNullable<ReturnType<typeof useReadingDisplayContext>>}){
+  const t = useTranslation();
   const {context}=p;
   const readingIds=useMemo(()=>p.focusIds??(p.focusId?[p.focusId]:[]),[p.focusIds,p.focusId]);
   const readingKey=JSON.stringify(readingIds);
   const confirmation=useMessagesReadingConfirmation(readingIds);
-  const messageTypes=useMemo(()=>new Map(context.readingInput.messages.map(message=>[message.id,getMessageTypeLabel(message)])),[context.readingInput.messages]);
+  const messageTypes=useMemo(()=>new Map(context.readingInput.messages.map(message=>[message.id,getMessageTypeLabel(message)])),[context.readingInput.messages,t]);
   const messagesById=useMemo(()=>new Map(context.readingInput.messages.map(message=>[message.id,message])),[context.readingInput.messages]);
   const getMessageSummary=useCallback((id:string)=>{
     const message=messagesById.get(id);
@@ -101,10 +103,10 @@ function ReadingController(p:Props&{context:NonNullable<ReturnType<typeof useRea
     const operation:Operation={kind:'visit',scopeKey:p.scopeKey,focusId:id,readingKey:JSON.stringify(ids)};activeOperation.current=operation;
     setBusy(true);setError(null);setNotice(null);
     try{
-      if(ids.length>1){if(!p.onNavigateGroup)throw new Error('暂时无法打开所选消息组');await p.onNavigateGroup(ids,items,force);}
+      if(ids.length>1){if(!p.onNavigateGroup)throw new Error(t('暂时无法打开所选消息组'));await p.onNavigateGroup(ids,items,force);}
       else await p.onNavigate(id,items,force);
     }
-    catch(reason){if(activeOperation.current===operation&&!(reason instanceof Error&&reason.name==='AbortError'))setError(reason instanceof Error?reason.message:'消息定位失败，请重试');}
+    catch(reason){if(activeOperation.current===operation&&!(reason instanceof Error&&reason.name==='AbortError'))setError(reason instanceof Error?reason.message:t('消息定位失败，请重试'));}
     finally{if(activeOperation.current===operation){activeOperation.current=null;setBusy(false);}}
   };
   const confirm=async()=>{
@@ -117,21 +119,21 @@ function ReadingController(p:Props&{context:NonNullable<ReturnType<typeof useRea
       const marks=confirmation.marks;
       const bodies=new Set(marks.filter(mark=>mark.scope==='message'&&mark.state!=='UNREAD').map(mark=>mark.messageId));
       const incomplete=current.some(task=>!bodies.has(task.destinationId));
-      if(!marks.length||incomplete)throw new Error('当前正文尚未准备好，请稍后重试');
+      if(!marks.length||incomplete)throw new Error(t('当前正文尚未准备好，请稍后重试'));
       await context.onMarkRead(marks);
       if(!isCurrent())return;
       const next=nextStructuredReadingVisit(latest.current.queue,current,navigationMode,neighbors);
       if(next)await visit(next.id,next.tasks);
-    }catch(reason){if(isCurrent())setError(reason instanceof Error?reason.message:'保存阅读状态失败，请重试');}
+    }catch(reason){if(isCurrent())setError(reason instanceof Error?reason.message:t('保存阅读状态失败，请重试'));}
     finally{if(activeOperation.current===operation){activeOperation.current=null;setBusy(false);}}
   };
   return <>
-    {!!p.incoming.length&&<details role="note" style={{fontSize:11,color:'var(--ink-94a3b8)',overflowWrap:'anywhere'}}><summary>本次阅读来源 · {p.incoming.length} 项</summary>
-      <ReadingConfirmationGroups groups={readingConfirmations(p.incoming,messageTypes)} focusId={p.focusId} messageTypes={messageTypes} getMessageSummary={getMessageSummary} disabled={busy||!p.ready} onNavigate={id=>void visit(id,tasks.filter(task=>task.destinationId===id))}/><div>来源提示不扩展当前追溯范围。</div></details>}
+    {!!p.incoming.length&&<details role="note" style={{fontSize:11,color:'var(--ink-94a3b8)',overflowWrap:'anywhere'}}><summary>{t('本次阅读来源 · {0} 项', p.incoming.length)}</summary>
+      <ReadingConfirmationGroups groups={readingConfirmations(p.incoming,messageTypes)} focusId={p.focusId} messageTypes={messageTypes} getMessageSummary={getMessageSummary} disabled={busy||!p.ready} onNavigate={id=>void visit(id,tasks.filter(task=>task.destinationId===id))}/><div>{t('来源提示不扩展当前追溯范围。')}</div></details>}
     <TraceReadingPanel messageTypes={messageTypes} getMessageSummary={getMessageSummary} ready={p.ready} focusLocated={p.focusLocated} order={p.order} onOrder={p.onOrder} {...queue} focusIds={readingIds} confirmations={readingConfirmations(currentTasks,messageTypes)} statistics={{bodies:tasks.filter(task=>task.kind==='body'&&task.location==='inside').length,
       influences:tasks.filter(task=>task.kind==='influence'&&task.location!=='filtered').length,outsideInfluences:tasks.filter(task=>task.kind==='influence'&&task.location==='outside').length}} busy={busy||!p.ready||queue.focusId!==p.focusId} canRead={!!context.onMarkRead} isWorking={busy} error={error} notice={notice}
       readingDetails={readingIds.length?<RecentWorkbenchViews ownerKey={context.versionHistory} viewKey={JSON.stringify([p.scopeKey,readingIds])}>{readingIds.map(id=><details key={id} open data-reading-message-section={id} style={{overflowWrap:'anywhere'}}>
-        <summary style={{cursor:'pointer'}}>【{messageTypes.get(id)??'消息'}】 {id} · 消息与影响</summary>
+        <summary style={{cursor:'pointer'}}>{t('【{0}】 {1} · 消息与影响', messageTypes.get(id)??t('消息'), id)}</summary>
         <MessageReadingDetails messageId={id} disabled={busy||!p.ready||!p.focusLocated}/>
       </details>)}</RecentWorkbenchViews>:undefined} canConfirm={confirmation.ready&&confirmation.pending}
       canGoBack={!!p.canGoBack} canGoForward={!!p.canGoForward} onBackward={()=>{setError(null);p.onBackward?.();}} onForward={()=>{setError(null);p.onForward?.();}} recentSelectedIds={p.recentSelectedIds}

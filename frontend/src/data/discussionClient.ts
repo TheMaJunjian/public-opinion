@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { DiscussionQuery, WorkbenchSnapshot } from '@gonglun/core';
 import { createZhihuStructuralViewer, type ZhihuViewerScope } from '../utils/zhihuStructuralViewer';
 import { onlineStructuralSource } from '../utils/onlineStructuralSource';
@@ -72,7 +73,7 @@ export function createDiscussionClient(initialFocus: string, options: {
       try {
         const loadPage = async (cursor?: string) => {
           const value = await options.load({ ...query, cursor }, signal);
-          if (!value.discussion) throw new Error('讨论范围响应不完整，请刷新讨论');
+          if (!value.discussion) throw new Error(translate('讨论范围响应不完整，请刷新讨论'));
           return { ...value, discussion: { ...value.discussion, cursor: value.discussion.cursor ?? cursor } };
         };
         const revalidate = async (values: WorkbenchSnapshot[]) => {
@@ -119,7 +120,7 @@ export function createDiscussionClient(initialFocus: string, options: {
           snapshot = value; publishedKey = nextKey; nextCursor = value.discussion.nextCursor;
           report(false); return;
         }
-        const source = onlineStructuralSource(value, async () => { throw new Error('讨论正文必须通过当前范围重新验证'); });
+        const source = onlineStructuralSource(value, async () => { throw new Error(translate('讨论正文必须通过当前范围重新验证')); });
         const local = createZhihuStructuralViewer(source, options.username);
         const index: typeof local = { ...local,
           memberCounts: id => value.discussion!.memberCounts[id] ?? local.memberCounts(id),
@@ -128,7 +129,7 @@ export function createDiscussionClient(initialFocus: string, options: {
             contextRequests.add(context);
             try {
               const result = await options.load({ focusId: ids[0] ?? focusId, extraIds: ids }, context.signal);
-              if (stopped || owner !== generation) throw new DOMException('讨论范围已切换', 'AbortError');
+              if (stopped || owner !== generation) throw new DOMException(translate('讨论范围已切换'), 'AbortError');
               return result;
             } finally { contextRequests.delete(context); }
           },

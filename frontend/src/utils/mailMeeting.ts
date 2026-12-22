@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { MailMeetingAccess, MailMeetingIdentity } from '@gonglun/core';
 import type { ExportData } from '../api/client';
 import { emptyMeetingIdentity } from './meetingIdentity';
@@ -25,9 +26,9 @@ export async function mailRequest<T>(path: string, body?: unknown, signal?: Abor
   });
   const value = await response.json().catch(() => {
     signal?.throwIfAborted();
-    throw new MailRequestError('当前页面无法连接邮箱后端，请打开已启用邮箱功能的公论。', response.status);
+    throw new MailRequestError(translate('当前页面无法连接邮箱后端，请打开已启用邮箱功能的公论。'), response.status);
   });
-  if (!response.ok) throw new MailRequestError(value.error || '无法连接邮箱讨论。', response.status);
+  if (!response.ok) throw new MailRequestError(value.error || translate('无法连接邮箱讨论。'), response.status);
   return value as T;
 }
 let verifiedOnThisPage = false;
@@ -61,7 +62,7 @@ export function mailSourceFromArchiveId(id?: string): MailMeetingSource | undefi
 }
 export async function mailMeetingStart(identity: MailMeetingIdentity): Promise<ExportData> {
   const meeting = await emptyMeetingIdentity(identity.meetingId);
-  if (meeting.baseHash !== identity.baseHash) throw new Error('邮箱会议起始内容不匹配。');
+  if (meeting.baseHash !== identity.baseHash) throw new Error(translate('邮箱会议起始内容不匹配。'));
   const exportedAt = new Date().toISOString();
   return {
     format: 'gonglun-view-3',

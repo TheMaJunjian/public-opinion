@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { useEffect, useState } from 'react';
 import { getNotificationRecipients } from '../api/client';
 
@@ -10,7 +11,7 @@ export function useNotificationRecipients(enabled:boolean,owner:string|undefined
     setState({key,users:[],loading:true,error:null});
     const timer=setTimeout(()=>{
       getNotificationRecipients(JSON.parse(key),abort.signal).then(result=>{if(!abort.signal.aborted)setState({key,users:result.users,loading:false,error:null});})
-        .catch(error=>{if(!abort.signal.aborted)setState({key,users:[],loading:false,error:error instanceof Error?error.message:'接收者加载失败'});});
+        .catch(error=>{if(!abort.signal.aborted)setState({key,users:[],loading:false,error:error instanceof Error?error.message:translate('接收者加载失败')});});
     },150);
     return()=>{abort.abort();clearTimeout(timer);};
   },[key,owner,enabled]);

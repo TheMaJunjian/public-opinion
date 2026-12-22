@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getFeishuStatus } from '../api/client';
@@ -10,6 +11,7 @@ import FeishuSetupDialog from './FeishuSetupDialog';
 export default function FeishuDocumentChooser({ disabled = false, expanded = false, onSelect }: {
   disabled?: boolean; expanded?: boolean; onSelect?: () => void;
 }) {
+  const t = useTranslation();
   const navigate = useNavigate();
   const [link, setLink] = useState('');
   const [error, setError] = useState('');
@@ -39,13 +41,13 @@ export default function FeishuDocumentChooser({ disabled = false, expanded = fal
       onSelect?.();
     } catch (cause) {
       opening.current = false;
-      setError(cause instanceof Error ? cause.message : '请检查飞书数据表链接。');
+      setError(cause instanceof Error ? cause.message : t('请检查飞书数据表链接。'));
     }
   }
   async function checkSetup(signal: AbortSignal): Promise<boolean> {
     const { enabled } = await getFeishuStatus(signal);
     signal.throwIfAborted();
-    if (typeof enabled !== 'boolean') throw new Error('无法确认飞书配置状态。');
+    if (typeof enabled !== 'boolean') throw new Error(t('无法确认飞书配置状态。'));
     setSetupRequired(!enabled);
     setSetupOpen(!enabled);
     return enabled;
@@ -68,7 +70,7 @@ export default function FeishuDocumentChooser({ disabled = false, expanded = fal
     try {
       const enabled = await checkSetup(controller.signal);
       if (controller.signal.aborted) return;
-      if (!enabled) setRetryMessage('服务器仍未加载飞书凭证。保存配置并重新启动服务后，再点重试。');
+      if (!enabled) setRetryMessage(t('服务器仍未加载飞书凭证。保存配置并重新启动服务后，再点重试。'));
       else {
         setError('');
         if (submitted.current) openTable();
@@ -76,7 +78,7 @@ export default function FeishuDocumentChooser({ disabled = false, expanded = fal
     } catch {
       if (!controller.signal.aborted) {
         setSetupOpen(true);
-        setRetryMessage('暂时无法连接公论服务器，请恢复连接后重试。');
+        setRetryMessage(t('暂时无法连接公论服务器，请恢复连接后重试。'));
       }
     } finally { if (!controller.signal.aborted) setCheckingAgain(false); }
   }
@@ -94,8 +96,7 @@ export default function FeishuDocumentChooser({ disabled = false, expanded = fal
     if (setupRequired) { submitted.current = true; void retrySetup(); }
     else openTable();
   }} className="cloud-source-form">
-    <label className="cloud-source-label">飞书数据表或公论邀请链接
-      <input required disabled={disabled} value={link} onChange={event => { setLink(event.target.value); setError(''); setPrivateMeeting(false); }}
+    <label className="cloud-source-label">{t('飞书数据表或公论邀请链接')}<input required disabled={disabled} value={link} onChange={event => { setLink(event.target.value); setError(''); setPrivateMeeting(false); }}
         inputMode="url" autoCapitalize="none" spellCheck={false} style={dialogStyles.input}
         onPaste={event => {
           const pasted = event.clipboardData.getData('text/plain');
@@ -105,15 +106,15 @@ export default function FeishuDocumentChooser({ disabled = false, expanded = fal
           setLink(link.slice(0, field.selectionStart ?? 0) + pasted.replace(/[\r\n]+/g, ' ') + link.slice(field.selectionEnd ?? link.length));
           setError(''); setPrivateMeeting(false);
         }}
-        placeholder="粘贴链接或整段分享文字" />
+        placeholder={t('粘贴链接或整段分享文字')} />
     </label>
-    <small>首次打开已授权的空表时，公论会自动创建讨论。{privateMeeting ? '请在工作台复制邀请链接给参与者。' : '默认持表链接并登录公论的人可以加入。'}</small>
-    <button type="submit" disabled={disabled || !link.trim()} style={dialogStyles.primaryButton}>打开讨论</button>
+    <small>{t('首次打开已授权的空表时，公论会自动创建讨论。{0}', privateMeeting ? t('请在工作台复制邀请链接给参与者。') : t('默认持表链接并登录公论的人可以加入。'))}</small>
+    <button type="submit" disabled={disabled || !link.trim()} style={dialogStyles.primaryButton}>{t('打开讨论')}</button>
     {error && <small role="alert" className="viewer-source-error">{error}</small>}
-    {setupRequired && <button type="button" onClick={() => setSetupOpen(true)} style={dialogStyles.button}>查看飞书配置步骤</button>}
-    {isDocument && <details><summary>新讨论的加入方式</summary>
+    {setupRequired && <button type="button" onClick={() => setSetupOpen(true)} style={dialogStyles.button}>{t('查看飞书配置步骤')}</button>}
+    {isDocument && <details><summary>{t('新讨论的加入方式')}</summary>
       <label><input type="checkbox" checked={privateMeeting} disabled={disabled}
-        onChange={event => setPrivateMeeting(event.target.checked)} /> 仅限持公论邀请链接的人加入</label>
+        onChange={event => setPrivateMeeting(event.target.checked)} />{t(' 仅限持公论邀请链接的人加入')}</label>
     </details>}
   </form>;
   return <>
@@ -122,7 +123,7 @@ export default function FeishuDocumentChooser({ disabled = false, expanded = fal
         setDisclosed(event.currentTarget.open);
         if (!event.currentTarget.open) closeSetup();
       }
-    }}><summary className="viewer-source-action">使用飞书云文档</summary>{form}</details>}
+    }}><summary className="viewer-source-action">{t('使用飞书云文档')}</summary>{form}</details>}
     <FeishuSetupDialog open={visible && setupOpen} checking={checkingAgain} retryMessage={retryMessage}
       onClose={closeSetup} onRetry={() => void retrySetup()} />
   </>;

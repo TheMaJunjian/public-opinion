@@ -216,3 +216,11 @@
   background: var(--button-secondary-bg) !important; color: var(--button-secondary-text) !important;
   border: 1px solid var(--button-secondary-border) !important; font-weight: 500 !important;
 }
+
+:root[data-theme='opus']:lang(en) {
+  --font-reading: Georgia, 'Times New Roman', 'Songti SC', 'Noto Serif CJK SC', SimSun, serif;
+}
+:root[data-theme='opus']:lang(en) body,
+:root[data-theme='opus']:lang(en) .workbench-shell {
+  font-family: system-ui, 'Microsoft YaHei', 'PingFang SC', sans-serif !important;
+}

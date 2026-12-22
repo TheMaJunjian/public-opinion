@@ -1,3 +1,5 @@
+import { getLocale, systemLabel, translate } from '../../i18n/messages';
+import { useTranslation } from '../../i18n/useTranslation';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { contactWaivers, type ContactPolicy, type Participant } from '@gonglun/core';
@@ -6,10 +8,10 @@ import { useParticipationQuote } from '../discussion/useParticipationQuote';
 import '../../theme/reader.css';
 import './invitations.css';
 
-export const dateTime = (date: string) => new Date(date).toLocaleString('zh-CN', {
+export const dateTime = (date: string) => new Date(date).toLocaleString(getLocale(), {
   month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
 });
-export const failure = (error: unknown) => error instanceof Error ? error.message : '暂时无法完成操作，请稍后重试';
+export const failure = (error: unknown) => error instanceof Error ? error.message : translate('暂时无法完成操作，请稍后重试');
 export function Person({ person }: { person: Participant }) {
   return person.id === 'system' ? <span>{person.username}</span> :
     <Link className="invite-person" to={personPath(person.id)}>{person.username}</Link>;
@@ -19,11 +21,12 @@ export function SignIn({ children }: { children: ReactNode }) {
   return <Link to="/login" className="reader-primary" state={{ returnTo: pathname + search }}>{children}</Link>;
 }
 export function ContactTerms({ policy }: { policy: ContactPolicy }) {
-  if (!policy.accepting) return <span>已暂停接收新邀请</span>;
-  if (policy.pricing === 'deposit') return <span>联系押金 {policy.minimum} 点 · {contactWaivers[policy.waiver]}应退回</span>;
-  return <span>{policy.minimum ? `邀答报酬 ${policy.minimum} 点起 · 可共同出资` : '可直接邀请 · 报酬自愿'}</span>;
+  const t = useTranslation();
+  if (!policy.accepting) return <span>{t('已暂停接收新邀请')}</span>;
+  if (policy.pricing === 'deposit') return <span>{t('联系押金 {0} 点 · {1}应退回', policy.minimum, systemLabel(contactWaivers[policy.waiver]))}</span>;
+  return <span>{policy.minimum ? t('邀答报酬 {0} 点起 · 可共同出资', policy.minimum) : t('可直接邀请 · 报酬自愿')}</span>;
 }
-export function PageHeader({ title, back = '/', label = '公开讨论', children }: {
+export function PageHeader({ title, back = '/', label = translate('公开讨论'), children }: {
   title: string; back?: string; label?: string; children?: ReactNode;
 }) {
   return <header className="invite-header">
@@ -54,17 +57,19 @@ export function usePage<T>(key: string, load: (signal: AbortSignal) => Promise<T
   return { data: current?.value, error: current?.error, reload };
 }
 export function Loading({ error, reload }: { error?: string; reload: () => void }) {
+  const t = useTranslation();
   return <div className="reader-card">{error
-    ? <p role="alert">{error} <button type="button" className="reader-quiet" onClick={reload}>重新加载</button></p>
-    : <p role="status">正在读取…</p>}</div>;
+    ? <p role="alert">{error} <button type="button" className="reader-quiet" onClick={reload}>{t('重新加载')}</button></p>
+    : <p role="status">{t('正在读取…')}</p>}</div>;
 }
 
-export function CostAndSubmit({ owner, label, kind, extraRelation, lock = 0, lockName = '邀答报酬',
+export function CostAndSubmit({ owner, label, kind, extraRelation, lock = 0, lockName = translate('邀答报酬'),
   disabled, busy, setBusy, submit }: {
   owner: string; label: string; kind: 'relation' | 'reason' | 'reply'; extraRelation?: boolean; lock?: number;
   lockName?: string; disabled?: boolean; busy: boolean; setBusy: (value: boolean) => void;
   submit: (version: number) => Promise<void>;
 }) {
+  const t = useTranslation();
   const quote = useParticipationQuote(true, owner, kind === 'relation' ? 'follow' : kind === 'reason' ? 'start' : 'reply');
   const { rules, cost, available } = quote;
   const [error, setError] = useState('');
@@ -91,21 +96,20 @@ export function CostAndSubmit({ owner, label, kind, extraRelation, lock = 0, loc
   }
   return <div className="invite-cost">
     {total !== null && cost && rules ? <>
-      <div className="reader-row"><strong>本次占用 {total} 点</strong>
-        <span>{available != null ? `可用 ${available} 点` : quote.failed ? '余额暂不可用' : '正在读取余额…'}</span></div>
-      <p className="reader-note">协议费 {cost.protocol + extra * rules.protocolFee} · 价值投入 {cost.value + extra}
-        {cost.review > 0 && ` · 审核报酬 ${cost.review}`}{cost.deposit > 0 && ` · 审核自押 ${cost.deposit}`}
-        {lock > 0 && ` · 锁定${lockName} ${lock}`}</p>
-      {lock > 0 && <p className="reader-note">退回{lockName}时，发言费用和价值投入仍按原规则处理。</p>}
-      {!!shortfall && <p className="invite-warning">还差 {shortfall} 点，余额足够后可手动确认。</p>}
-    </> : !quote.priceError && <p className="reader-note">正在核对发言费用…</p>}
-    {quote.priceError && <p role="alert">{quote.priceError} <button type="button" onClick={quote.reload}>重试</button></p>}
-    {quote.failed && <button type="button" onClick={() => window.dispatchEvent(new Event('points-refresh'))}>重查余额</button>}
+      <div className="reader-row"><strong>{t('本次占用 {0} 点', total)}</strong>
+        <span>{available != null ? t('可用 {0} 点', available) : quote.failed ? t('余额暂不可用') : t('正在读取余额…')}</span></div>
+      <p className="reader-note">{t('协议费 {0} · 价值投入 {1}', cost.protocol + extra * rules.protocolFee, cost.value + extra)}{cost.review > 0 && t(' · 审核报酬 {0}', cost.review)}{cost.deposit > 0 && t(' · 审核自押 {0}', cost.deposit)}
+        {lock > 0 && t(' · 锁定{0} {1}', lockName, lock)}</p>
+      {lock > 0 && <p className="reader-note">{t('退回{0}时，发言费用和价值投入仍按原规则处理。', lockName)}</p>}
+      {!!shortfall && <p className="invite-warning">{t('还差 {0} 点，余额足够后可手动确认。', shortfall)}</p>}
+    </> : !quote.priceError && <p className="reader-note">{t('正在核对发言费用…')}</p>}
+    {quote.priceError && <p role="alert">{quote.priceError} <button type="button" onClick={quote.reload}>{t('重试')}</button></p>}
+    {quote.failed && <button type="button" onClick={() => window.dispatchEvent(new Event('points-refresh'))}>{t('重查余额')}</button>}
     {error && <p role="alert">{error}</p>}
     <div className="reader-row">
-      <span className="reader-note">站内公开 · 操作将记入消息记录</span>
+      <span className="reader-note">{t('站内公开 · 操作将记入消息记录')}</span>
       <button type="button" className="reader-primary" disabled={!ready} onClick={() => void send()}>
-        {busy ? '正在提交…' : label}
+        {busy ? t('正在提交…') : label}
       </button>
     </div>
   </div>;

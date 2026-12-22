@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { discussionReturnPath } from '@gonglun/core';
 import type { ReaderOrigin } from '../context/ReaderGraphContext';
 import { discussionPath, graphPath } from './discussionRoutes';
@@ -25,16 +26,16 @@ export function authReturnOptions(state: unknown) {
  * or an unconfirmed follow intent. Only successful sign-in carries resume. */
 export function readerExit(state: unknown) {
   const origin = graphAfterLogin(state);
-  if (origin) return { path: discussionPath(origin.id), label: '返回原讨论', back: true };
+  if (origin) return { path: discussionPath(origin.id), label: translate('返回原讨论'), back: true };
   const path = authReturnPath(state);
-  if (/^\/users\/[^/?]+\/?(?:\?|$)/.test(path)) return { path, label: '返回名片' };
-  if (/^\/invitations(?:\/[^/?]+)?\/?(?:\?|$)/.test(path)) return { path, label: '返回邀答' };
+  if (/^\/users\/[^/?]+\/?(?:\?|$)/.test(path)) return { path, label: translate('返回名片') };
+  if (/^\/invitations(?:\/[^/?]+)?\/?(?:\?|$)/.test(path)) return { path, label: translate('返回邀答') };
   if (!path.startsWith('/discussion?')) return;
   const params = new URLSearchParams(path.slice('/discussion?'.length));
   const id = params.get('msg')?.trim();
-  if (id) return { path: discussionPath(id), label: '返回原讨论' };
-  if (params.get('example') === '1') return { path: '/discussion?example=1', label: '返回互动示例' };
-  if (params.get('new') === '1') return { path: '/discussion?new=1', label: '返回草稿' };
+  if (id) return { path: discussionPath(id), label: translate('返回原讨论') };
+  if (params.get('example') === '1') return { path: '/discussion?example=1', label: translate('返回互动示例') };
+  if (params.get('new') === '1') return { path: '/discussion?new=1', label: translate('返回草稿') };
 }
 
 export function currentDiscussionPath() {

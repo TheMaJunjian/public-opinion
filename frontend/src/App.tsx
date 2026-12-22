@@ -1,3 +1,4 @@
+import { useTranslation } from './i18n/useTranslation';
 import { BrowserRouter, HashRouter, Navigate, Route, useLocation } from 'react-router-dom';
 import { discussionPath, sharedMessageId } from './utils/discussionRoutes';
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -225,13 +226,14 @@ function AppContent() {
 }
 
 export default function App() {
+  const t = useTranslation();
   return (
     <AuthProvider>
       <AppUpdateNotice />
       <OperationFeedback />
       <ErrorBoundary fallback={<div role="alert" style={{ padding: 24, color: 'var(--ink-eee)' }}>
-        <p>页面加载失败，请检查网络后刷新页面。</p>
-        <button onClick={() => window.location.reload()}>刷新页面</button>
+        <p>{t('页面加载失败，请检查网络后刷新页面。')}</p>
+        <button onClick={() => window.location.reload()}>{t('刷新页面')}</button>
       </div>}>
         <AppContent />
       </ErrorBoundary>

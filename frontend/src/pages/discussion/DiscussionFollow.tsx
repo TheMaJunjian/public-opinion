@@ -1,3 +1,4 @@
+import { useTranslation } from '../../i18n/useTranslation';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { participationCost, type DiscussionFollowState, type DiscussionPage, type FeedPreview } from '@gonglun/core';
@@ -20,6 +21,7 @@ interface Props {
 }
 
 function RestoreVisibility({ target, reduction, refresh }: Pick<Props, 'target' | 'reduction' | 'refresh'>) {
+  const t = useTranslation();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   async function restore() {
@@ -30,19 +32,18 @@ function RestoreVisibility({ target, reduction, refresh }: Pick<Props, 'target' 
       window.dispatchEvent(new Event('gonglun:feed-preferences'));
       refresh();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : '恢复展示失败，请重试');
+      setError(failure instanceof Error ? failure.message : t('恢复展示失败，请重试'));
     } finally { setSaving(false); }
   }
   return <div className="reader-correction">
-    {reduction === 'self' ? <>你曾减少这条讨论的展示。关注后也会沿用这项偏好。
-      <button className="reader-quiet" type="button" disabled={saving} onClick={() => void restore()}>免费恢复展示</button>
-    </> : <>上文或所属分类已被减少展示，这条讨论也可能不会出现在首页。
-      <Link to="/?feed=following&reduced=1">管理已减少的讨论</Link></>}
+    {reduction === 'self' ? <>{t('你曾减少这条讨论的展示。关注后也会沿用这项偏好。')}<button className="reader-quiet" type="button" disabled={saving} onClick={() => void restore()}>{t('免费恢复展示')}</button>
+    </> : <>{t('上文或所属分类已被减少展示，这条讨论也可能不会出现在首页。')}<Link to="/?feed=following&reduced=1">{t('管理已减少的讨论')}</Link></>}
     {error && <p role="alert">{error}</p>}
   </div>;
 }
 
 export default function DiscussionFollow({ target, terms, state, reduction, refresh, children }: Props) {
+  const t = useTranslation();
   const { user } = useAuth();
   const priceId = useId();
   const location = useLocation();
@@ -61,8 +62,9 @@ export default function DiscussionFollow({ target, terms, state, reduction, refr
   const quote = useParticipationQuote(open, user?.id, 'follow', terms);
   const { rules, cost, missing, prices } = quote;
   const following = current !== 'none';
-  const label = following ? '取消关注' : '关注';
-  const title = current === 'inherited' ? '随上级关注' : following ? '已关注' : '关注讨论';
+  const action = following ? '取消关注' : '关注';
+  const label = t(action);
+  const title = current === 'inherited' ? t('随上级关注') : following ? t('已关注') : t('关注讨论');
   useLateResult(result => {
     if ((result.stopped || result.verified) && result.owner === user?.id) { setOffer(undefined); setFailure(''); }
   });
@@ -92,7 +94,7 @@ export default function DiscussionFollow({ target, terms, state, reduction, refr
         setOffer(undefined);
         refresh();
       }
-      setFailure(error instanceof Error ? error.message : '操作未确认，请先刷新讨论核对关注状态。');
+      setFailure(error instanceof Error ? error.message : t('操作未确认，请先刷新讨论核对关注状态。'));
     } finally { locked.current = false; setSending(false); }
   }
   return <>
@@ -100,29 +102,29 @@ export default function DiscussionFollow({ target, terms, state, reduction, refr
       {(!user || state) && <button type="button" className="reader-follow" onClick={toggle} aria-label={title}
         aria-describedby={prices ? priceId : undefined}
         aria-expanded={open} disabled={sending} data-following={following}>
-        {title}{prices && <small id={priceId}>{following && '取消需 '}{participationCost('follow', false, 1, prices).total} 点</small>}
+        {title}{prices && <small id={priceId}>{following && t('取消需 ')}{t('{0} 点', participationCost('follow', false, 1, prices).total)}</small>}
       </button>}
       {children}
     </div>
     {user && reduction && <RestoreVisibility target={target} reduction={reduction} refresh={refresh} />}
-    {open && <section className="reader-follow-confirm" ref={panel} aria-label={`确认${label}`}>
-      <strong>{label}这条讨论？</strong>
-      {current === 'inherited' && <p>你已通过上级关注这条讨论。单独取消后，上级仍会保留关注。</p>}
+    {open && <section className="reader-follow-confirm" ref={panel} aria-label={t('确认{0}', label)}>
+      <strong>{t('{0}这条讨论？', label)}</strong>
+      {current === 'inherited' && <p>{t('你已通过上级关注这条讨论。单独取消后，上级仍会保留关注。')}</p>}
       <p>{following
-        ? '将公开发布取消关注标注，向原文的价值反方投入 1 点。之前的投入不会退回。'
-        : <>将公开发布关注标注，向原文的价值正方投入 1 点。{reduction
-          ? '恢复展示后，可在首页「关注」查看近期回应。' : '之后可在首页「关注」查看近期回应。'}</>}</p>
-      <p className="reader-note">不计入原文的支持或反对。{!following && '以后取消关注也需要贡献点。'}</p>
-      <ReaderPrice quote={quote} label={label} />
+        ? t('将公开发布取消关注标注，向原文的价值反方投入 1 点。之前的投入不会退回。')
+        : <>{t('将公开发布关注标注，向原文的价值正方投入 1 点。{0}', reduction
+          ? t('恢复展示后，可在首页「关注」查看近期回应。') : t('之后可在首页「关注」查看近期回应。'))}</>}</p>
+      <p className="reader-note">{t('不计入原文的支持或反对。')}{!following && t('以后取消关注也需要贡献点。')}</p>
+      <ReaderPrice quote={quote} label={action} />
       <div className="reader-submit">
-        <button type="button" disabled={sending} className="reader-quiet" onClick={toggle}>返回讨论</button>
+        <button type="button" disabled={sending} className="reader-quiet" onClick={toggle}>{t('返回讨论')}</button>
         {user ? <button type="button" disabled={!rules || missing !== 0 || sending} className="reader-primary"
-          onClick={() => void confirm()}>{sending ? '正在提交…' : `确认${label}${cost ? ` · ${cost.total} 点` : ''}`}</button>
-          : <Link className="reader-primary" to="/login" state={{ returnTo: discussionSignInPath(location, 'follow') }}>登录后关注</Link>}
+          onClick={() => void confirm()}>{sending ? t('正在提交…') : t('确认{0}{1}', label, cost ? t(' · {0} 点', cost.total) : '')}</button>
+          : <Link className="reader-primary" to="/login" state={{ returnTo: discussionSignInPath(location, 'follow') }}>{t('登录后关注')}</Link>}
       </div>
     </section>}
-    {success && <p role="status" className="reader-success">{success === 'follow' ? '已关注。' : '已取消关注。'}
-      <Link to="/?feed=following">查看关注列表</Link></p>}
+    {success && <p role="status" className="reader-success">{success === 'follow' ? t('已关注。') : t('已取消关注。')}
+      <Link to="/?feed=following">{t('查看关注列表')}</Link></p>}
     {failure && <p role="alert">{failure}</p>}
   </>;
 }

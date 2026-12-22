@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/messages';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { DiscussionFilter, DiscussionPage } from '@gonglun/core';
 import { api } from '../../api';
@@ -36,7 +37,7 @@ export function useDiscussion(id: string) {
         const token = next.nextCursor;
         const following = await api.getDiscussion(id, token, controller.signal, query);
         if (controller.signal.aborted) return;
-        if (following.nextCursor === token) throw new Error('回复分页未前进，请刷新后重试');
+        if (following.nextCursor === token) throw new Error(translate('回复分页未前进，请刷新后重试'));
         for (const row of following.responses) responses.set(row.relationId, row);
         next = following;
       }
@@ -48,7 +49,7 @@ export function useDiscussion(id: string) {
       if ([401, 403, 404].includes((reason as { status?: number }).status ?? 0)) {
         latest.current = undefined; setView(undefined);
       }
-      setError(reason instanceof Error ? reason.message : '讨论暂时无法加载，请重试');
+      setError(reason instanceof Error ? reason.message : translate('讨论暂时无法加载，请重试'));
     } finally {
       if (!controller.signal.aborted) {
         setLoading(false);

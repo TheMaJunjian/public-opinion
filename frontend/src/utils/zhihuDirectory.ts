@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { getExportCacheReference, withArchiveStore } from './exportViewerCache';
 import { isZhihuViewingData, prepareZhihuForViewing, type ZhihuViewingData } from './zhihuArchive';
 import { mergeZhihuLocalHistory, mergeZhihuSourceUpdate, sameZhihuValue, stableZhihuValue, zhihuDocumentIdentity, zhihuEditState, zhihuHistoryPrefix, type ZhihuEditState } from './zhihuIncremental';
@@ -18,14 +19,14 @@ type PermissionHandle = FileSystemDirectoryHandle & {
 };
 export const canLinkZhihuDirectory = supportsDirectoryPicker;
 export async function chooseZhihuDirectory(): Promise<FileSystemDirectoryHandle> {
-  if (!canLinkZhihuDirectory()) throw new Error('当前浏览器不支持关联目录，请使用 Chrome 或 Edge 打开阅览。');
+  if (!canLinkZhihuDirectory()) throw new Error(translate('当前浏览器不支持关联目录，请使用 Chrome 或 Edge 打开阅览。'));
   return pickWritableDirectory('gonglun-zhihu-export');
 }
 const connectionKey = (id: string) => `__zhihu_directory__:${id}`;
 const connections = new Map<string, LinkedDirectory>();
 export async function rememberZhihuDirectory(data: ExportData, connection: LinkedDirectory): Promise<void> {
   const reference = getExportCacheReference(data);
-  if (!reference) throw new Error('本机缓存不可用，目录尚未关联。');
+  if (!reference) throw new Error(translate('本机缓存不可用，目录尚未关联。'));
   await withArchiveStore('readwrite', store => store.put(connection, connectionKey(reference.viewCacheId)));
   connections.set(reference.viewCacheId, connection);
 }
@@ -42,7 +43,7 @@ export async function requireDirectoryPermission(connection: LinkedDirectory, re
   const options = { mode: 'readwrite' as const };
   if (await handle.queryPermission(options) === 'granted') return;
   if (request && await handle.requestPermission(options) === 'granted') return;
-  throw new Error('目录权限需要恢复，请点击“检查更新”后允许访问。本机整理记录仍已保留。');
+  throw new Error(translate('目录权限需要恢复，请点击“检查更新”后允许访问。本机整理记录仍已保留。'));
 }
 export async function readZhihuDirectory(directory: FileSystemDirectoryHandle): Promise<{ data: ExportData; connection: LinkedDirectory }> {
   // gonglun.json is atomically replaced by the exporter after a completed export.
@@ -50,14 +51,14 @@ export async function readZhihuDirectory(directory: FileSystemDirectoryHandle): 
   const parsed = (await readViewerFile(file)).data;
   if (isNativeZhihuView(parsed)) {
     const data = (await prepareExportForViewing(parsed)).data;
-    if (!isNativeZhihuView(data)) throw new Error('精简阅览文件格式无效。');
+    if (!isNativeZhihuView(data)) throw new Error(translate('精简阅览文件格式无效。'));
     const connection = { directory, sourceName: 'gonglun.json', signature: `${file.lastModified}:${file.size}`, documentId: nativeZhihuIdentity(parsed), journalSignature: '' };
     const restored = await restoreNativeJournal(connection, data);
     connection.journalSignature = await nativeJournalSignature(connection);
     return { data: restored, connection };
   }
   const data = prepareZhihuForViewing(parsed);
-  if (!isZhihuViewingData(data)) throw new Error('此目录没有可阅览的知乎 gonglun.json。');
+  if (!isZhihuViewingData(data)) throw new Error(translate('此目录没有可阅览的知乎 gonglun.json。'));
   const connection = { directory, sourceName: 'gonglun.json', signature: `${file.lastModified}:${file.size}`, documentId: zhihuDocumentIdentity(data) };
   const restored = await restoreZhihuJournal(connection, data);
   return { data: restored, connection: { ...connection, journalSignature: await getJournalSignature(connection) } };
@@ -82,21 +83,21 @@ async function readJournal(connection: LinkedDirectory): Promise<Journal> {
   let file: File;
   try { file = await (await connection.directory.getFileHandle(ZHIHU_LOCAL_JOURNAL)).getFile(); }
   catch (error) { if ((error as DOMException).name === 'NotFoundError') return { state: emptyState(), digest: null, size: 0 }; throw error; }
-  if (file.size > 100_000_000) throw new Error('本地整理日志超过可读取大小，已保留原文件。');
+  if (file.size > 100_000_000) throw new Error(translate('本地整理日志超过可读取大小，已保留原文件。'));
   const text = await file.text(), state = emptyState();
   let previous: string | null = null;
-  if (text && !text.endsWith('\n')) throw new Error('本地整理日志末尾不完整，已停止同步并保留原文件。');
+  if (text && !text.endsWith('\n')) throw new Error(translate('本地整理日志末尾不完整，已停止同步并保留原文件。'));
   for (const line of text.split('\n').filter(Boolean)) {
     let record: JournalRecord;
     try { record = JSON.parse(line) as JournalRecord; }
-    catch { throw new Error('本地整理日志无法解析，已停止同步并保留原文件。'); }
-    if (!record || typeof record !== 'object') throw new Error('本地整理日志格式无效，已停止同步并保留原文件。');
+    catch { throw new Error(translate('本地整理日志无法解析，已停止同步并保留原文件。')); }
+    if (!record || typeof record !== 'object') throw new Error(translate('本地整理日志格式无效，已停止同步并保留原文件。'));
     const { digest: checksum, ...payload } = record;
     if (record.format !== 'gonglun-zhihu-local-update' || record.version !== 1 || record.documentId !== connection.documentId
-      || record.previous !== previous || !record.base || !record.added || checksum !== await digest(payload)) throw new Error('本地整理日志身份、顺序或校验失败，已停止同步并保留原文件。');
+      || record.previous !== previous || !record.base || !record.added || checksum !== await digest(payload)) throw new Error(translate('本地整理日志身份、顺序或校验失败，已停止同步并保留原文件。'));
     const current = arrays(state);
     for (const field of fields) {
-      if (!Array.isArray(record.added[field]) || current[field].length !== record.base[field]) throw new Error('本地整理日志顺序不一致，未覆盖文件。');
+      if (!Array.isArray(record.added[field]) || current[field].length !== record.base[field]) throw new Error(translate('本地整理日志顺序不一致，未覆盖文件。'));
       for (const entry of record.added[field]) current[field].push(entry);
     }
     if (record.view) state.view = record.view;
@@ -113,11 +114,11 @@ export async function restoreZhihuJournal(connection: LinkedDirectory, source: Z
 /** Atomic close publishes a new tail. Re-reading under a browser lock prevents tab races. */
 export async function appendZhihuJournal(connection: LinkedDirectory, data: ExportData): Promise<void> {
   if (isNativeZhihuView(data)) { await appendNativeJournal(connection, data); return; }
-  if (!isZhihuViewingData(data)) throw new Error('不是可整理的知乎文档。');
-  if (connection.documentId !== zhihuDocumentIdentity(data)) throw new Error('关联目录与当前资料不一致，未写入整理日志。');
+  if (!isZhihuViewingData(data)) throw new Error(translate('不是可整理的知乎文档。'));
+  if (connection.documentId !== zhihuDocumentIdentity(data)) throw new Error(translate('关联目录与当前资料不一致，未写入整理日志。'));
   const append = async () => {
     const journal = await readJournal(connection), before = arrays(journal.state), after = arrays(zhihuEditState(data));
-    for (const field of fields) if (!zhihuHistoryPrefix(before[field], after[field])) throw new Error('目录中的整理记录比当前阅览更新或存在分叉，未覆盖日志。请重新打开关联目录。');
+    for (const field of fields) if (!zhihuHistoryPrefix(before[field], after[field])) throw new Error(translate('目录中的整理记录比当前阅览更新或存在分叉，未覆盖日志。请重新打开关联目录。'));
     const added = Object.fromEntries(fields.map(field => [field, after[field].slice(before[field].length)])) as HistoryArrays;
     if (fields.every(field => !added[field].length) && stableZhihuValue(journal.state.view) === stableZhihuValue(data.view)) return;
     const payload: Omit<JournalRecord, 'digest'> = { format: 'gonglun-zhihu-local-update', version: 1, documentId: connection.documentId,
@@ -130,7 +131,7 @@ export async function appendZhihuJournal(connection: LinkedDirectory, data: Expo
     catch (error) { await writable.abort().catch(() => undefined); throw error; }
     connection.journalSignature = await getJournalSignature(connection);
   };
-  if (!navigator.locks) throw new Error('当前浏览器不支持安全的目录同步，请使用 Chrome 或 Edge。');
+  if (!navigator.locks) throw new Error(translate('当前浏览器不支持安全的目录同步，请使用 Chrome 或 Edge。'));
   await navigator.locks.request(`gonglun-zhihu:${connection.documentId}`, append);
 }
 
@@ -146,7 +147,7 @@ export async function refreshZhihuDirectory(connection: LinkedDirectory, current
     const journalSignature = await nativeJournalSignature(connection);
     if (signature === connection.signature && journalSignature === connection.journalSignature) return { data: current, signature, journalSignature };
     const incoming = signature === connection.signature ? current : (await readViewerFile(file)).data;
-    if (!isNativeZhihuView(incoming)) throw new Error('关联目录中的文件格式已改变，已保留当前阅览。');
+    if (!isNativeZhihuView(incoming)) throw new Error(translate('关联目录中的文件格式已改变，已保留当前阅览。'));
     const restored = await restoreNativeJournal(connection, incoming);
     const merged = mergeNativeZhihuUpdate(current, restored);
     const unchanged = (signature === connection.signature || !pagedArchiveSource(current) && !pagedArchiveSource(incoming))
@@ -154,7 +155,7 @@ export async function refreshZhihuDirectory(connection: LinkedDirectory, current
       && sameZhihuValue(current.scope, merged.scope) && sameZhihuValue(current.users, merged.users);
     return { data: unchanged ? current : merged, signature, journalSignature };
   }
-  if (!isZhihuViewingData(current)) throw new Error('当前文件不支持目录更新。');
+  if (!isZhihuViewingData(current)) throw new Error(translate('当前文件不支持目录更新。'));
   const journalSignature = await getJournalSignature(connection);
   if (signature === connection.signature && journalSignature === connection.journalSignature) return { data: current, signature, journalSignature };
   const incoming = signature === connection.signature ? current : prepareZhihuForViewing(JSON.parse(await file.text()));

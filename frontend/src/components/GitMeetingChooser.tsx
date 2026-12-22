@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { useEffect, useRef, useState } from 'react';
 import type { ExportData } from '../api/client';
 import { authenticatedGitHubAccount, githubRepositoryUrl, GitHubRequestError, type GitHubAccount } from '../utils/gitMeetingTransport';
@@ -24,6 +25,7 @@ type Props = {
 };
 
 export default function GitMeetingChooser({ disabled, onOpen }: Props) {
+  const t = useTranslation();
   const [creating, setCreating] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [manual, setManual] = useState(false);
@@ -65,7 +67,7 @@ export default function GitMeetingChooser({ disabled, onOpen }: Props) {
         setBrowse({ repository: listRepository, token: credential, user });
         return;
       }
-      if (creating && !credential) throw new Error('请先授权 GitHub 或填写有 Issues 写权限的令牌，再新建讨论。');
+      if (creating && !credential) throw new Error(t('请先授权 GitHub 或填写有 Issues 写权限的令牌，再新建讨论。'));
       if (createRepo) {
         url = await createGitHubRepository(name, visibility, credential, signal);
         signal.throwIfAborted();
@@ -95,7 +97,7 @@ export default function GitMeetingChooser({ disabled, onOpen }: Props) {
           setExistingAccess(access);
           setReviewIssues(cause.repository + '/issues');
         }
-        setError(cause instanceof Error ? cause.message : 'GitHub 仓库连接失败，请重新打开。');
+        setError(cause instanceof Error ? cause.message : t('GitHub 仓库连接失败，请重新打开。'));
       }
     } finally {
       operation.current = null;
@@ -112,9 +114,9 @@ export default function GitMeetingChooser({ disabled, onOpen }: Props) {
   const fieldsDisabled = disabled || working;
   const complete = creating ? !!title.trim() && !!(createRepo ? name.trim() : repository.trim()) : !!invitation.trim();
   const needsGrant = hosted && !auth.connected;
-  const submitLabel = createRepo ? '创建仓库和讨论' : creating ? (needsGrant ? '创建讨论' : '创建并进入讨论') : listRepository ? '查看仓库 Issues' : '进入讨论';
+  const submitLabel = createRepo ? t('创建仓库和讨论') : creating ? (needsGrant ? t('创建讨论') : t('创建并进入讨论')) : listRepository ? t('查看仓库 Issues') : t('进入讨论');
   return <details onToggle={event => { if (event.target === event.currentTarget) setExpanded(event.currentTarget.open); }}>
-    <summary className="viewer-source-action">使用 GitHub 仓库</summary>
+    <summary className="viewer-source-action">{t('使用 GitHub 仓库')}</summary>
     <GitLiveSetup />
     <GitMeetingGuide hosted={auth.enabled} />
     <form className="git-meeting-form" onSubmit={event => {
@@ -123,58 +125,54 @@ export default function GitMeetingChooser({ disabled, onOpen }: Props) {
       void submit(button?.value === 'anonymous');
     }}>
       <fieldset disabled={disabled || working}>
-        <legend>讨论操作</legend>
+        <legend>{t('讨论操作')}</legend>
         <label><input type="radio" name="git-discussion-mode" checked={!creating}
-          onChange={() => selectMode(false)} />进入已有讨论</label>
+          onChange={() => selectMode(false)} />{t('进入已有讨论')}</label>
         <label><input type="radio" name="git-discussion-mode" checked={creating}
-          onChange={() => selectMode(true)} />新建讨论</label>
+          onChange={() => selectMode(true)} />{t('新建讨论')}</label>
       </fieldset>
       {hosted && creating && <label> <input type="checkbox" checked={newRepository} disabled={fieldsDisabled}
-        onChange={event => { setNewRepository(event.target.checked); setError(''); }} /> 同时新建个人 GitHub 仓库</label>}
+        onChange={event => { setNewRepository(event.target.checked); setError(''); }} />{t(' 同时新建个人 GitHub 仓库')}</label>}
       {createRepo ? <>
-        <label className="git-meeting-label">新仓库名称
-          <input required maxLength={100} pattern="[A-Za-z0-9._\-]+" value={name} disabled={fieldsDisabled}
+        <label className="git-meeting-label">{t('新仓库名称')}<input required maxLength={100} pattern="[A-Za-z0-9._\-]+" value={name} disabled={fieldsDisabled}
             placeholder="group-discussion" style={dialogStyles.input} onChange={event => setName(event.target.value)} />
         </label>
-        <label className="git-meeting-label">仓库可见性
-          <select style={dialogStyles.input} value={visibility} disabled={fieldsDisabled}
+        <label className="git-meeting-label">{t('仓库可见性')}<select style={dialogStyles.input} value={visibility} disabled={fieldsDisabled}
             onChange={event => setVisibility(event.target.value as GitHubAccess)}>
-            <option value="private">私有 · 仅限有权限的成员</option><option value="public">公开 · 所有人可读</option>
+            <option value="private">{t('私有 · 仅限有权限的成员')}</option><option value="public">{t('公开 · 所有人可读')}</option>
           </select>
         </label>
-      </> : <label className="git-meeting-label">{creating ? 'GitHub 仓库地址' : 'GitHub 仓库或讨论链接'}
+      </> : <label className="git-meeting-label">{creating ? t('GitHub 仓库地址') : t('GitHub 仓库或讨论链接')}
         <input required value={creating ? repository : invitation} disabled={fieldsDisabled} spellCheck={false}
-          placeholder={creating ? 'https://github.com/用户名/仓库名' : '仓库地址或 Issue 链接'}
+          placeholder={creating ? t('https://github.com/用户名/仓库名') : t('仓库地址或 Issue 链接')}
           style={dialogStyles.input}
           onChange={event => { (creating ? setRepository : setInvitation)(event.target.value); setBrowse(undefined); setError(''); }} />
       </label>}
-      {creating && createdUrl && repository === createdUrl && !createRepo && <small role="status">GitHub 已创建仓库 {createdUrl}，可继续在这个仓库新建讨论。</small>}
+      {creating && createdUrl && repository === createdUrl && !createRepo && <small role="status">{t('GitHub 已创建仓库 {0}，可继续在这个仓库新建讨论。', createdUrl)}</small>}
       {creating && <>
-        {!hosted && <small>已有仓库可直接使用。首次建仓可先在 GitHub 选择仓库名称、可见范围和协作者。{' '}
-          <a href="https://github.com/new" target="_blank" rel="noreferrer">在 GitHub 新建仓库</a>
+        {!hosted && <small>{t('已有仓库可直接使用。首次建仓可先在 GitHub 选择仓库名称、可见范围和协作者。 ')}<a href="https://github.com/new" target="_blank" rel="noreferrer">{t('在 GitHub 新建仓库')}</a>
         </small>}
-        <label className="git-meeting-label">讨论名称
-          <input value={title} required maxLength={200} disabled={fieldsDisabled} style={dialogStyles.input}
+        <label className="git-meeting-label">{t('讨论名称')}<input value={title} required maxLength={200} disabled={fieldsDisabled} style={dialogStyles.input}
             onChange={event => setTitle(event.target.value)} />
         </label>
       </>}
       {hosted ? <>
         <GitHubAccessField access={access} onChange={createRepo ? undefined : value => { setExistingAccess(value); setBrowse(undefined); }} disabled={fieldsDisabled} />
-        {auth.error && <small role="alert">{auth.error} <button type="button" onClick={auth.retry}>重试加载授权</button></small>}
+        {auth.error && <small role="alert">{auth.error} <button type="button" onClick={auth.retry}>{t('重试加载授权')}</button></small>}
       </> : <>
-        {!auth.enabled && <small>此站点尚未配置 GitHub 托管授权。</small>}
+        {!auth.enabled && <small>{t('此站点尚未配置 GitHub 托管授权。')}</small>}
         <GitTokenField token={token} onChange={value => { setToken(value); setBrowse(undefined); }} disabled={fieldsDisabled} />
       </>}
       {error && <small role="alert" className="viewer-source-error">{error}</small>}
-      {reviewIssues && <a href={reviewIssues} target="_blank" rel="noreferrer">查看仓库的 Issues</a>}
+      {reviewIssues && <a href={reviewIssues} target="_blank" rel="noreferrer">{t('查看仓库的 Issues')}</a>}
       <button type="submit" style={dialogStyles.primaryButton} disabled={fieldsDisabled || !complete || (hosted && !auth.ready)}>
-        {working ? '正在连接 GitHub…' : needsGrant ? 'GitHub 授权并' + submitLabel : submitLabel}
+        {working ? t('正在连接 GitHub…') : needsGrant ? t('GitHub 授权并') + submitLabel : submitLabel}
       </button>
       {hosted && !creating && <button type="submit" value="anonymous" style={dialogStyles.button}
-        disabled={fieldsDisabled || !complete}>{listRepository ? '只读查看公开仓库 Issues' : '只读进入公开讨论'}</button>}
+        disabled={fieldsDisabled || !complete}>{listRepository ? t('只读查看公开仓库 Issues') : t('只读进入公开讨论')}</button>}
       {auth.enabled && <button type="button" style={dialogStyles.button} disabled={fieldsDisabled}
         onClick={() => { setManual(!manual); setNewRepository(false); setToken(''); setBrowse(undefined); setError(''); }}>
-        {manual ? '改用 GitHub 授权' : '改用个人访问令牌'}
+        {manual ? t('改用 GitHub 授权') : t('改用个人访问令牌')}
       </button>}
     </form>
     {browse && <GitRepositoryIssues repository={browse.repository} token={browse.token} disabled={fieldsDisabled}

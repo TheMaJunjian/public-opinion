@@ -1,3 +1,5 @@
+import { translate } from '../i18n/messages';
+import { useTranslation } from '../i18n/useTranslation';
 import { createPortal } from 'react-dom';
 import {dialogStyles} from './dialogStyles';
 import { Z_INDEX } from '../constants/zIndex';
@@ -31,18 +33,18 @@ function shouldBlockTouchScroll(points: GesturePoint[], current: GesturePoint) {
 }
 
 const directionActions: Record<GestureDirection, string> = {
-  up: '当前界面向上滚动',
-  down: '当前界面向下滚动',
-  left: '当前界面向左滚动',
-  right: '当前界面向右滚动',
+  get up() { return translate('当前界面向上滚动'); },
+  get down() { return translate('当前界面向下滚动'); },
+  get left() { return translate('当前界面向左滚动'); },
+  get right() { return translate('当前界面向右滚动'); },
 };
 
 const shortcutActions: Record<ShortcutSymbol, string> = {
   'scroll-up': directionActions.up, 'scroll-down': directionActions.down,
   'scroll-left': directionActions.left, 'scroll-right': directionActions.right,
-  'zoom-in': '放大界面', 'zoom-out': '缩小界面',
-  confirm: '确认当前可确认操作', 'open-input': '打开快捷符输入蒙版', cancel: ' 取消或关闭',
-  'close-input': '关闭快捷符输入蒙版', 'switch-view': '切换显示视图',
+  get 'zoom-in'() { return translate('放大界面'); }, get 'zoom-out'() { return translate('缩小界面'); },
+  get confirm() { return translate('确认当前可确认操作'); }, get 'open-input'() { return translate('打开快捷符输入蒙版'); }, get cancel() { return translate(' 取消或关闭'); },
+  get 'close-input'() { return translate('关闭快捷符输入蒙版'); }, get 'switch-view'() { return translate('切换显示视图'); },
 };
 
 const shortcutGuide: ShortcutSymbol[] = [
@@ -180,6 +182,7 @@ function ShortcutSymbolImage({
 }
 
 export default function GestureShortcutManager({ onConfirm }: Props) {
+  const t = useTranslation();
   const pointsRef = useRef<GesturePoint[]>([]);
   const pointerIdRef = useRef<number | null>(null);
   const suppressedPointerIdRef = useRef<number | null>(null);
@@ -535,7 +538,7 @@ export default function GestureShortcutManager({ onConfirm }: Props) {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="快捷符输入蒙版"
+        aria-label={t('快捷符输入蒙版')}
         style={{
           position: 'fixed', inset: 0, zIndex: Z_INDEX.shortcut,
           display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -583,12 +586,10 @@ export default function GestureShortcutManager({ onConfirm }: Props) {
             zIndex: Z_INDEX.shortcutContent,
           }}
         >
-          <div style={{ fontSize: 16, fontWeight: 600 }}>快捷符输入</div>
-          <div style={{ color: 'var(--ink-cbd5e1)', fontSize: 13, textAlign: 'center' }}>
-            按住鼠标左键或手指滑动绘制快捷符
-          </div>
+          <div style={{ fontSize: 16, fontWeight: 600 }}>{t('快捷符输入')}</div>
+          <div style={{ color: 'var(--ink-cbd5e1)', fontSize: 13, textAlign: 'center' }}>{t('按住鼠标左键或手指滑动绘制快捷符')}</div>
           <div
-            aria-label="快捷符功能"
+            aria-label={t('快捷符功能')}
             style={{
               width: '100%', marginTop: 8, padding: 8, boxSizing: 'border-box',
               display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6,
@@ -618,11 +619,11 @@ export default function GestureShortcutManager({ onConfirm }: Props) {
               boxShadow: '0 4px 18px var(--shadow-rgba-0-0-0-0-5)',
             }}
           >
-            <div>识别结果：</div>
+            <div>{t('识别结果：')}</div>
             <ShortcutSymbolImage symbol={pendingSymbol} side={pendingSide} width={96} height={64} />
-            <div>快捷操作：{shortcutActions[pendingSymbol]}</div>
-            <div style={{ marginTop: 2, color: 'var(--ink-cbd5e1)' }}>无操作将执行</div>
-            <div style={{ color: 'var(--ink-fca5a5)' }}>其他操作将取消</div>
+            <div>{t('快捷操作：{0}', shortcutActions[pendingSymbol])}</div>
+            <div style={{ marginTop: 2, color: 'var(--ink-cbd5e1)' }}>{t('无操作将执行')}</div>
+            <div style={{ color: 'var(--ink-fca5a5)' }}>{t('其他操作将取消')}</div>
           </div>
         )}
         {cancelledPosition && !pendingDirection && (
@@ -636,9 +637,7 @@ export default function GestureShortcutManager({ onConfirm }: Props) {
               border: '1px solid var(--line-f87171)', color: 'var(--ink-fecaca)', fontSize: 13,
               boxShadow: '0 4px 18px var(--shadow-rgba-0-0-0-0-5)',
             }}
-          >
-            快捷操作已取消
-          </div>
+          >{t('快捷操作已取消')}</div>
         )}
         {shortcutFailurePosition && (
           <div
@@ -651,9 +650,7 @@ export default function GestureShortcutManager({ onConfirm }: Props) {
               border: '1px solid var(--line-f87171)', color: 'var(--ink-fecaca)', fontSize: 13,
               boxShadow: '0 4px 18px var(--shadow-rgba-0-0-0-0-5)',
             }}
-          >
-            快捷符识别失败
-          </div>
+          >{t('快捷符识别失败')}</div>
         )}
       </div>
     ), document.body);
@@ -673,7 +670,7 @@ export default function GestureShortcutManager({ onConfirm }: Props) {
           ...dialogStyles.panel, borderColor: 'var(--ink-f87171)', color: 'var(--ink-fecaca)', fontSize: 13,
         }}
       >
-        {shortcutFailurePosition ? '快捷符识别失败' : '快捷符操作已取消'}
+        {shortcutFailurePosition ? t('快捷符识别失败') : t('快捷符操作已取消')}
       </div>
     ), document.body);
   }
@@ -688,11 +685,11 @@ export default function GestureShortcutManager({ onConfirm }: Props) {
         ...dialogStyles.panel, fontSize: 13,
       }}
     >
-      <div>识别结果：</div>
+      <div>{t('识别结果：')}</div>
       <ShortcutSymbolImage symbol={pendingSymbol} side={pendingSide} width={96} height={64} />
-      <div>快捷操作：{shortcutActions[pendingSymbol]}</div>
-      <div style={{ marginTop: 2, color: 'var(--ink-cbd5e1)' }}>无操作将执行</div>
-      <div style={{ color: 'var(--ink-fca5a5)' }}>其他操作将取消</div>
+      <div>{t('快捷操作：{0}', shortcutActions[pendingSymbol])}</div>
+      <div style={{ marginTop: 2, color: 'var(--ink-cbd5e1)' }}>{t('无操作将执行')}</div>
+      <div style={{ color: 'var(--ink-fca5a5)' }}>{t('其他操作将取消')}</div>
     </div>
   ), document.body);
 }

@@ -1,3 +1,5 @@
+import { getLocale } from '../i18n/messages';
+import { useTranslation } from '../i18n/useTranslation';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { api } from '../api';
 import { useAuth, useOptionalAuth } from '../context/AuthContext';
@@ -40,6 +42,7 @@ type PersonalSettlement = NonNullable<SettlementRoundItem['personalSettlement']>
  * 显示押注池状态、结算轮次、投票和结算操作
  */
 export default function SettlementPanel({ messageId, highlightRoundId, entryHighlight, onMessageCreated, filterSettlementType }: Props) {
+  const t = useTranslation();
   const viewedReference=useViewedBodyReference(messageId);
   const { user: currentUser } = useAuth();
   const [loading, setLoading] = useState(true);
@@ -97,7 +100,7 @@ export default function SettlementPanel({ messageId, highlightRoundId, entryHigh
       }
     } catch (e: unknown) {
       if (loadId !== loadIdRef.current) return;
-      setError((e as Error)?.message ?? '加载失败');
+      setError((e as Error)?.message ?? t('加载失败'));
     } finally {
       if (loadId === loadIdRef.current) setLoading(false);
     }
@@ -142,11 +145,12 @@ export default function SettlementPanel({ messageId, highlightRoundId, entryHigh
       setCreatingRound(true);
       const stype = filterSettlementType ?? 'TRUTH';
       const round = await api.createRound(messageId, { settlementType: stype,reference:viewedReference });
-      operationLog('发起结算', `message=${messageId} round=${round.id} type=${stype}`);
+      operationLog(t('发起结算'), `message=${messageId} round=${round.id} type=${stype}`);
       setActiveRounds(prev => [...prev, round]);
       setRounds(prev => [round, ...prev]);
       window.dispatchEvent(new Event('points-refresh'));
       if (onMessageCreated) {
+        // Message records keep their original language, independent of the UI.
         const settlementLabel = round.settlementType === 'VALUE' ? '价值仲裁' : '真假仲裁';
         onMessageCreated({
           id: round.roundMessageId || round.id,
@@ -160,7 +164,7 @@ export default function SettlementPanel({ messageId, highlightRoundId, entryHigh
         });
       }
     } catch (e: unknown) {
-      setError((e as Error)?.message ?? '创建轮次失败');
+      setError((e as Error)?.message ?? t('创建轮次失败'));
     } finally {
       creatingRoundRef.current = false;
       setCreatingRound(false);
@@ -168,7 +172,7 @@ export default function SettlementPanel({ messageId, highlightRoundId, entryHigh
   }
 
   function resultLabel(result: string | null): string {
-    if (!result) return '未结算';
+    if (!result) return t('未结算');
     const labels: Record<string, string> = { TRUE: '✅ TRUE', FALSE: '❌ FALSE', UNKNOWN: '⚪ UNKNOWN' };
     return labels[result] ?? result;
   }
@@ -195,7 +199,7 @@ export default function SettlementPanel({ messageId, highlightRoundId, entryHigh
   const currentActive=activeRounds;
   const hasCurrentActive=currentActive.length>0;
 
-  const titleLabel = filterSettlementType === 'VALUE' ? '💎 价值仲裁' : filterSettlementType === 'TRUTH' ? '⚖️ 真假仲裁' : '⚖️ 结算市场';
+  const titleLabel = filterSettlementType === 'VALUE' ? t('💎 价值仲裁') : filterSettlementType === 'TRUTH' ? t('⚖️ 真假仲裁') : t('⚖️ 结算市场');
   const settledRounds = rounds.filter(r => r.status === 'SETTLED' && (!filterSettlementType || r.settlementType === filterSettlementType));
   const allRoundStake = totalStaked, allRoundPro = filteredPro, allRoundCon = filteredCon;
   const currentUserStakes = currentUser
@@ -224,7 +228,7 @@ export default function SettlementPanel({ messageId, highlightRoundId, entryHigh
   if (loading) {
     return (
       <div className="border border-[color:var(--border-default)] rounded-lg p-4 bg-[color:var(--surface-card)]">
-        <div className="text-sm text-[color:var(--text-muted)]">加载结算数据...</div>
+        <div className="text-sm text-[color:var(--text-muted)]">{t('加载结算数据...')}</div>
       </div>
     );
   }
@@ -242,7 +246,7 @@ export default function SettlementPanel({ messageId, highlightRoundId, entryHigh
             disabled={creatingRound}
             className="record-action px-3 py-1.5 bg-[color:var(--surface-4f46e5)] hover:bg-[color:var(--surface-4338ca)] disabled:bg-[color:var(--surface-a5b4fc)] text-[color:var(--ink-fff-2)] text-xs font-medium rounded transition-colors"
           >
-            {creatingRound ? '创建中...' : '发起结算'}
+            {creatingRound ? t('创建中...') : t('发起结算')}
           </button>
         )}
       </div>
@@ -258,20 +262,15 @@ export default function SettlementPanel({ messageId, highlightRoundId, entryHigh
       {totalStaked > 0 && (
         <div>
           <div className="text-xs text-[color:var(--text-muted)] mb-1.5">
-            <ThemeIcon name="operations" fallback="📊" /> 累计投入{hasAnyActive ? '（含进行中）' : allSettled ? '（已结算）' : ''} · 每侧人数按账号去重
-          </div>
+            <ThemeIcon name="operations" fallback="📊" />{t(' 累计投入{0} · 每侧人数按账号去重', hasAnyActive ? t('（含进行中）') : allSettled ? t('（已结算）') : '')}</div>
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div className="bg-[color:var(--surface-f0fdf4)] border border-[color:var(--line-bbf7d0)] rounded px-3 py-2 text-center">
-              <div className="text-[color:var(--ink-4ade80)] font-semibold text-lg">
-                {filteredPro} 点
-              </div>
-              <div className="text-[color:var(--ink-166534)]">{filterSettlementType === 'VALUE' ? '有价值' : '支持'} · {participants('PRO')} 人</div>
+              <div className="text-[color:var(--ink-4ade80)] font-semibold text-lg">{t('{0} 点', filteredPro)}</div>
+              <div className="text-[color:var(--ink-166534)]">{t('{0} · {1} 人', filterSettlementType === 'VALUE' ? t('有价值') : t('支持'), participants('PRO'))}</div>
             </div>
             <div className="bg-[color:var(--surface-fef2f2)] border border-[color:var(--line-fecaca)] rounded px-3 py-2 text-center">
-              <div className="text-[color:var(--ink-f87171)] font-semibold text-lg">
-                {filteredCon} 点
-              </div>
-              <div className="text-[color:var(--ink-991b1b)]">{filterSettlementType === 'VALUE' ? '低价值' : '反对'} · {participants('CON')} 人</div>
+              <div className="text-[color:var(--ink-f87171)] font-semibold text-lg">{t('{0} 点', filteredCon)}</div>
+              <div className="text-[color:var(--ink-991b1b)]">{t('{0} · {1} 人', filterSettlementType === 'VALUE' ? t('低价值') : t('反对'), participants('CON'))}</div>
             </div>
           </div>
         </div>
@@ -279,7 +278,7 @@ export default function SettlementPanel({ messageId, highlightRoundId, entryHigh
 
       {/* Active Rounds — each TRUTH/VALUE round in its own card */}
       {activeRounds.map(round => <div key={round.id}>
-        <div style={{fontSize:11,color:'var(--ink-64748b)'}}>投票和结算保留本轮原依据，各显示版本共享本消息的投入。</div>
+        <div style={{fontSize:11,color:'var(--ink-64748b)'}}>{t('投票和结算保留本轮原依据，各显示版本共享本消息的投入。')}</div>
         <ActiveRoundCard
           key={round.id}
           round={round}
@@ -301,13 +300,10 @@ export default function SettlementPanel({ messageId, highlightRoundId, entryHigh
       {/* Settled Rounds History */}
       {settledRounds.length > 0 && (
         <div>
-          <div className="text-xs font-semibold text-[color:var(--text-muted)] mb-2">结算历史（双击查看详情）</div>
-          <div className="text-xs text-[color:var(--text-secondary)] bg-[color:var(--surface-eef2ff)] border border-[color:var(--line-c7d2fe)] rounded px-3 py-2 mb-2">
-            所有轮次总押注 {allRoundStake} 点（PRO {allRoundPro}，CON {allRoundCon}）·{' '}
-            {currentUser
-              ? `当前与会者投入 ${investedContribution} 点 → ${activeRounds.length > 0 ? '预计结算后' : '当前'}贡献点 ${projectedAfter} 点，${projectedChange >= 0 ? '收益' : '损失'}${Math.abs(projectedChange)} 点`
-              : '当前与会者未登录，无法显示个人变化'}
-          </div>
+          <div className="text-xs font-semibold text-[color:var(--text-muted)] mb-2">{t('结算历史（双击查看详情）')}</div>
+          <div className="text-xs text-[color:var(--text-secondary)] bg-[color:var(--surface-eef2ff)] border border-[color:var(--line-c7d2fe)] rounded px-3 py-2 mb-2">{t('所有轮次总押注 {0} 点（PRO {1}，CON {2}）· {3}', allRoundStake, allRoundPro, allRoundCon, currentUser
+              ? t('当前与会者投入 {0} 点 → {1}贡献点 {2} 点，{3}{4} 点', investedContribution, activeRounds.length > 0 ? t('预计结算后') : t('当前'), projectedAfter, projectedChange >= 0 ? t('收益') : t('损失'), Math.abs(projectedChange))
+              : t('当前与会者未登录，无法显示个人变化'))}</div>
           <div className="space-y-2">
             {settledRounds.slice(0, 5).map(round => (
               <div key={round.id}>
@@ -324,18 +320,14 @@ export default function SettlementPanel({ messageId, highlightRoundId, entryHigh
                     const previousRound = rounds.find(r => r.id === round.previousRoundId);
                     return previousRound?.result && previousRound.result !== round.result;
                   })() && (
-                    <div className="text-[color:var(--text-muted)] mt-1">
-                      ↩ 推翻自 {round.previousRoundId.slice(-6)}
-                    </div>
+                    <div className="text-[color:var(--text-muted)] mt-1">{t('↩ 推翻自 {0}', round.previousRoundId.slice(-6))}</div>
                   )}
                   {round.closedAt && (
                     <div className="text-[color:var(--text-muted)] mt-0.5">
-                      {new Date(round.closedAt).toLocaleString('zh-CN')}
+                      {new Date(round.closedAt).toLocaleString(getLocale())}
                     </div>
                   )}
-                  <div className="text-[color:var(--text-muted)] mt-1">
-                    本轮押注 {(round.settlementPro ?? round.weights?.TRUE ?? 0) + (round.settlementCon ?? round.weights?.FALSE ?? 0)} 点 · 收益 {round.result === 'TRUE' ? (round.settlementCon ?? round.weights?.FALSE ?? 0) : round.result === 'FALSE' ? (round.settlementPro ?? round.weights?.TRUE ?? 0) : 0} 点
-                  </div>
+                  <div className="text-[color:var(--text-muted)] mt-1">{t('本轮押注 {0} 点 · 收益 {1} 点', (round.settlementPro ?? round.weights?.TRUE ?? 0) + (round.settlementCon ?? round.weights?.FALSE ?? 0), round.result === 'TRUE' ? (round.settlementCon ?? round.weights?.FALSE ?? 0) : round.result === 'FALSE' ? (round.settlementPro ?? round.weights?.TRUE ?? 0) : 0)}</div>
                 </div>
                 {expandedSettledRound === round.id && (
                   <div className="mt-1 border border-[color:var(--line-c7d2fe)] rounded">
@@ -350,15 +342,11 @@ export default function SettlementPanel({ messageId, highlightRoundId, entryHigh
 
       {/* Summary footer */}
       {!hasAnyActive && totalStaked > 0 && rounds.filter(r => r.status === 'SETTLED').length === 0 && (
-        <div className="text-xs text-[color:var(--text-muted)] text-center">
-          尚无结算记录。点击「发起结算」创建新一轮投票，发送请求需投入价值 1 点并另付协议费。
-        </div>
+        <div className="text-xs text-[color:var(--text-muted)] text-center">{t('尚无结算记录。点击「发起结算」创建新一轮投票，发送请求需投入价值 1 点并另付协议费。')}</div>
       )}
 
       {totalStaked === 0 && (
-        <div className="text-xs text-[color:var(--text-muted)] text-center">
-          暂无押注。发布消息或赞同/反对即可参与押注。
-        </div>
+        <div className="text-xs text-[color:var(--text-muted)] text-center">{t('暂无押注。发布消息或赞同/反对即可参与押注。')}</div>
       )}
     </div>
   );
@@ -389,6 +377,7 @@ function ActiveRoundCard({ round, messageId, stakes, rounds, totalRoundStake, to
   }) => void;
   onSettled: (settledId: string) => void;
 }) {
+  const t = useTranslation();
   const { user: currentUser } = useAuth();
   const [voteDirection, setVoteDirection] = useState<'TRUE' | 'FALSE'>('TRUE');
   const [voteAmount, setVoteAmount] = useState<number | ''>(1);
@@ -450,7 +439,7 @@ function ActiveRoundCard({ round, messageId, stakes, rounds, totalRoundStake, to
   async function handleVote() {
     if (mutationPending.current) return;
     if (typeof voteAmount !== 'number' || !Number.isInteger(voteAmount) || voteAmount <= 0) {
-      setSettleError('投票押注必须是大于 0 的整数');
+      setSettleError(t('投票押注必须是大于 0 的整数'));
       return;
     }
     mutationPending.current = true;
@@ -459,7 +448,7 @@ function ActiveRoundCard({ round, messageId, stakes, rounds, totalRoundStake, to
       setSettleNotice(null);
       setVoting(true);
       const result = await api.castVote(localRound.id, { vote: voteDirection, amount: voteAmount });
-      operationLog('投票', `round=${localRound.id} vote=${voteDirection} amount=${voteAmount}`);
+      operationLog(t('投票'), `round=${localRound.id} vote=${voteDirection} amount=${voteAmount}`);
       setVoteAmount(1);
       window.dispatchEvent(new Event('points-refresh'));
       window.dispatchEvent(new CustomEvent('stakes-refresh', { detail: { messageId } }));
@@ -468,10 +457,10 @@ function ActiveRoundCard({ round, messageId, stakes, rounds, totalRoundStake, to
         const updated = await api.getRoundDetail(localRound.id);
         setLocalRound(updated);
       } catch {
-        setSettleNotice('投票已获服务器确认，但最新数据读取失败。请刷新查看，勿重复投票。');
+        setSettleNotice(t('投票已获服务器确认，但最新数据读取失败。请刷新查看，勿重复投票。'));
       }
     } catch (e: unknown) {
-      setSettleError((e as Error)?.message ?? '投票失败');
+      setSettleError((e as Error)?.message ?? t('投票失败'));
     } finally {
       mutationPending.current = false;
       setVoting(false);
@@ -529,9 +518,9 @@ function ActiveRoundCard({ round, messageId, stakes, rounds, totalRoundStake, to
   const projectedAfter = Math.max(0, currentRoundPayout > 0 ? currentRoundPayout : previousAfter + currentRoundPayout);
   const projectedChange = projectedAfter - previousAfter;
   const personalSettlementPrompt = currentUser && personalPrincipal > 0
-    ? `截至本轮累计投入贡献 ${personalPrincipal} 点（押注${personalStakePrincipal}点，协议费${personalProtocolFee}点） → 上一轮结算为 ${previousAfter} 点 → 本轮预计结算后贡献点为 ${projectedAfter} 点；本轮预计贡献点变化：${projectedChange >= 0 ? '收益' : '损失'}${Math.abs(projectedChange)} 点。`
-    : '当前与会者未贡献押注点';
-  const settlementPrompt = `本轮押注：${totalStake} 点（PRO ${weights.TRUE}，CON ${weights.FALSE}）。\n总押注：${totalRoundStake} 点（PRO ${totalRoundPro}，CON ${totalRoundCon}）。\n结算结果：${settlementResult === 'TRUE' ? '赞同胜出' : settlementResult === 'FALSE' ? '反对胜出' : 'UNKNOWN 平局'}。\n总收益池：${profitPool} 点；\n胜方每点押注收益：${settlementResult === 'UNKNOWN' ? '无（平局，双方贡献点全部返还）' : `${winnerRate} 点`}。\n当前与会者贡献结算：${personalSettlementPrompt}`;
+    ? t('截至本轮累计投入贡献 {0} 点（押注{1}点，协议费{2}点） → 上一轮结算为 {3} 点 → 本轮预计结算后贡献点为 {4} 点；本轮预计贡献点变化：{5}{6} 点。', personalPrincipal, personalStakePrincipal, personalProtocolFee, previousAfter, projectedAfter, projectedChange >= 0 ? t('收益') : t('损失'), Math.abs(projectedChange))
+    : t('当前与会者未贡献押注点');
+  const settlementPrompt = t('本轮押注：{0} 点（PRO {1}，CON {2}）。\n总押注：{3} 点（PRO {4}，CON {5}）。\n结算结果：{6}。\n总收益池：{7} 点；\n胜方每点押注收益：{8}。\n当前与会者贡献结算：{9}', totalStake, weights.TRUE, weights.FALSE, totalRoundStake, totalRoundPro, totalRoundCon, settlementResult === 'TRUE' ? t('赞同胜出') : settlementResult === 'FALSE' ? t('反对胜出') : t('UNKNOWN 平局'), profitPool, settlementResult === 'UNKNOWN' ? t('无（平局，双方贡献点全部返还）') : t('{0} 点', winnerRate), personalSettlementPrompt);
 
   async function handleSettleConfirmed() {
     if (mutationPending.current) return;
@@ -542,13 +531,13 @@ function ActiveRoundCard({ round, messageId, stakes, rounds, totalRoundStake, to
       setConfirmOpen(false);
       const result = await api.closeAndSettle(localRound.id);
       if (result.result === null || result.status && result.status !== 'SETTLED') {
-        operationLog('请求终止结算', `round=${localRound.id} status=${result.status ?? '等待截止'}`);
+        operationLog(t('请求终止结算'), `round=${localRound.id} status=${result.status ?? t('等待截止')}`);
         setLocalRound(previous => ({ ...previous, status: result.status ?? 'VOTING', endsAt: result.endsAt, result: null, weights: result.weights }));
-        setSettleNotice(result.message || '已请求终止，等待规则规定的截止时间');
+        setSettleNotice(result.message || t('已请求终止，等待规则规定的截止时间'));
         window.dispatchEvent(new Event('points-refresh'));
         return;
       }
-      operationLog('完成结算', `round=${localRound.id} result=${result.result}`);
+      operationLog(t('完成结算'), `round=${localRound.id} result=${result.result}`);
       const settlementLabel = localRound.settlementType === 'VALUE' ? '价值仲裁' : '真假仲裁';
       const resultLabel = result.result === 'TRUE' ? '赞成胜出' : result.result === 'FALSE' ? '反对胜出' : '平局';
       const resultContent = result.resultContent
@@ -581,7 +570,7 @@ function ActiveRoundCard({ round, messageId, stakes, rounds, totalRoundStake, to
       window.dispatchEvent(new CustomEvent('points-flash'));
       window.dispatchEvent(new Event('revenue-refresh'));
     } catch (e: unknown) {
-      setSettleError((e as Error)?.message ?? '结算失败');
+      setSettleError((e as Error)?.message ?? t('结算失败'));
     } finally {
       mutationPending.current = false;
       setSettling(false);
@@ -596,21 +585,18 @@ function ActiveRoundCard({ round, messageId, stakes, rounds, totalRoundStake, to
   })).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   const headerEmoji = isValue ? '💎' : '🔵';
-  const headerLabel = isValue ? '价值仲裁' : '真假仲裁';
-  const trueLabel = isValue ? '推荐' : '赞同';
-  const falseLabel = isValue ? '冷藏' : '反对';
+  const headerLabel = isValue ? t('价值仲裁') : t('真假仲裁');
+  const trueLabel = isValue ? t('推荐') : t('赞同');
+  const falseLabel = isValue ? t('冷藏') : t('反对');
 
   return (
     <div className="border border-[color:var(--line-a5b4fc-2)] bg-[color:var(--surface-eef2ff)] rounded-lg p-3 space-y-3">
       <div className="flex items-center justify-between">
         <div>
           <span className="text-xs font-semibold text-[color:var(--ink-3730a3)]">
-            <ThemeIcon name={isValue ? 'value' : 'truth'} fallback={headerEmoji} /> {headerLabel} · 轮次 {localRound.id.slice(-6)}
-          </span>
+            <ThemeIcon name={isValue ? 'value' : 'truth'} fallback={headerEmoji} />{t(' {0} · 轮次 {1}', headerLabel, localRound.id.slice(-6))}</span>
           {previousRound && previousRound.result && previousRound.result !== settlementResult && (
-            <span className="ml-2 text-xs text-[color:var(--ink-fbbf24)] bg-[color:var(--surface-fef3c7)] rounded px-1.5 py-0.5">
-              推翻 {previousRound.result === 'TRUE' ? '✅ TRUE' : previousRound.result === 'FALSE' ? '❌ FALSE' : '⚪ UNKNOWN'} → {settlementResult === 'TRUE' ? '✅ TRUE' : settlementResult === 'FALSE' ? '❌ FALSE' : '⚪ UNKNOWN'}
-            </span>
+            <span className="ml-2 text-xs text-[color:var(--ink-fbbf24)] bg-[color:var(--surface-fef3c7)] rounded px-1.5 py-0.5">{t('推翻 {0} → {1}', previousRound.result === 'TRUE' ? '✅ TRUE' : previousRound.result === 'FALSE' ? '❌ FALSE' : '⚪ UNKNOWN', settlementResult === 'TRUE' ? '✅ TRUE' : settlementResult === 'FALSE' ? '❌ FALSE' : '⚪ UNKNOWN')}</span>
           )}
         </div>
         <button
@@ -618,17 +604,17 @@ function ActiveRoundCard({ round, messageId, stakes, rounds, totalRoundStake, to
           data-guide-settle="true"
           disabled={totalWeight === 0 || voting || settling || isWaiting}
           className={`px-2 py-1 text-[color:var(--ink-fff-2)] text-xs font-medium rounded transition-colors ${totalWeight === 0 || voting || settling || isWaiting ? 'bg-[color:var(--surface-9ca3af)] cursor-not-allowed' : 'bg-[color:var(--surface-f59e0b)] hover:bg-[color:var(--surface-d97706)]'}`}
-          title={isWaiting ? '已请求终止，等待截止后结算' : totalWeight === 0 ? '暂无押注，无法结算' : voting ? '投票请求处理中' : settling ? '结算请求处理中' : '结算'}
+          title={isWaiting ? t('已请求终止，等待截止后结算') : totalWeight === 0 ? t('暂无押注，无法结算') : voting ? t('投票请求处理中') : settling ? t('结算请求处理中') : t('结算')}
         >
-          {settling ? '结算中...' : isWaiting ? '等待结算' : '结算'}
+          {settling ? t('结算中...') : isWaiting ? t('等待结算') : t('结算')}
         </button>
       </div>
 
       {/* Settlement error */}
       {(settleNotice || isWaiting) && (
         <div role="status" className="text-xs text-[color:var(--ink-1d4ed8)] bg-[color:var(--surface-eff6ff)] border border-[color:var(--line-bfdbfe)] rounded px-3 py-2">
-          {settleNotice || '已请求终止，等待规则规定的截止时间'}
-          {localRound.endsAt && `（${new Date(localRound.endsAt).toLocaleString('zh-CN')}）`}
+          {settleNotice || t('已请求终止，等待规则规定的截止时间')}
+          {localRound.endsAt && `（${new Date(localRound.endsAt).toLocaleString(getLocale())}）`}
         </div>
       )}
       {settleError && (
@@ -640,11 +626,9 @@ function ActiveRoundCard({ round, messageId, stakes, rounds, totalRoundStake, to
       {/* Weights summary */}
       {totalWeight > 0 && (
         <div>
-          <div className="text-xs text-[color:var(--text-muted)] mb-1">本轮投票权重（按投票押注点数计算）</div>
+          <div className="text-xs text-[color:var(--text-muted)] mb-1">{t('本轮投票权重（按投票押注点数计算）')}</div>
           {weights.TRUE === weights.FALSE && (
-            <div className="text-xs text-[color:var(--ink-fbbf24)] bg-[color:var(--surface-fffbeb)] border border-[color:var(--line-fde68a)] rounded px-2 py-1 mb-1">
-              当前平局，结算结果将为 UNKNOWN
-            </div>
+            <div className="text-xs text-[color:var(--ink-fbbf24)] bg-[color:var(--surface-fffbeb)] border border-[color:var(--line-fde68a)] rounded px-2 py-1 mb-1">{t('当前平局，结算结果将为 UNKNOWN')}</div>
           )}
           <div className="flex items-stretch gap-1 text-center text-xs">
           <div className={`flex-1 bg-[color:var(--surface-card)] rounded px-2 py-1 border-2 ${weights.TRUE > weights.FALSE ? 'border-[color:var(--line-4ade80-2)]' : 'border-[color:var(--border-default)]'}`}>
@@ -678,7 +662,7 @@ function ActiveRoundCard({ round, messageId, stakes, rounds, totalRoundStake, to
       {/* Round entries */}
       {entries.length > 0 && (
         <div>
-          <div className="text-xs text-[color:var(--text-muted)] mb-1">记录 ({entries.length}):</div>
+          <div className="text-xs text-[color:var(--text-muted)] mb-1">{t('记录 ({0}):', entries.length)}</div>
           <ul className="divide-y divide-[color:var(--border-default)] max-h-32 overflow-y-auto bg-[color:var(--surface-card)] rounded">
             {entries.map(e => {
               const isHighlighted = entryHighlight
@@ -691,7 +675,7 @@ function ActiveRoundCard({ round, messageId, stakes, rounds, totalRoundStake, to
               return (
                 <li key={e.id} className={`py-1 flex justify-between px-1.5 rounded text-xs ${isHighlighted ? 'bg-[color:var(--surface-utility-yellow-100)] border border-[color:var(--line-utility-yellow-300)]' : ''}`}>
                   <span className="text-[color:var(--text-primary)]">{e.username}</span>
-                  <span className={colorClass}>{e.label} {e.amount}点</span>
+                  <span className={colorClass}>{t('{0} {1}点', e.label, e.amount)}</span>
                 </li>
               );
             })}
@@ -701,12 +685,12 @@ function ActiveRoundCard({ round, messageId, stakes, rounds, totalRoundStake, to
 
       <PromptModal
         open={confirmOpen}
-        title="确认结算"
+        title={t('确认结算')}
         guideSettlementConfirm
-        message={`${settlementPrompt}\n\n发送终止请求需投入价值 1 点并另付协议费。发送后按当前规则终止并分配押注池贡献点；若规则设有等待时间，将在截止后计算。之后的结算可更新结果并重新分配。\n确定要终止此轮次吗？`}
-        confirmText={settling ? '结算中...' : '确认结算'}
+        message={t('{0}\n\n发送终止请求需投入价值 1 点并另付协议费。发送后按当前规则终止并分配押注池贡献点；若规则设有等待时间，将在截止后计算。之后的结算可更新结果并重新分配。\n确定要终止此轮次吗？', settlementPrompt)}
+        confirmText={settling ? t('结算中...') : t('确认结算')}
         confirmDisabled={settling}
-        cancelText="取消"
+        cancelText={t('取消')}
         danger
         onConfirm={() => {
           if (!settling) {
@@ -729,6 +713,7 @@ function SettledRoundDetail({ roundId, messageId, entryHighlight }: {
   messageId: string;
   entryHighlight?: { side?: 'PRO' | 'CON'; vote?: 'TRUE' | 'FALSE'; username?: string; stakeId?: string; voteId?: string } | null;
 }) {
+  const t = useTranslation();
   const [detail, setDetail] = useState<import('../types').SettlementRoundItem | null>(null);
   const [previousDetail, setPreviousDetail] = useState<import('../types').SettlementRoundItem | null>(null);
   const [stakes, setStakes] = useState<Array<{ id: string; side: string; amount: number; createdAt: string; roundId?: string | null; user: { username: string } }>>([]);
@@ -748,8 +733,8 @@ function SettledRoundDetail({ roundId, messageId, entryHighlight }: {
     }).catch(() => setLoading(false));
   }, [roundId, messageId]);
 
-  if (loading) return <div className="text-xs text-[color:var(--text-muted)] p-2">加载中...</div>;
-  if (!detail) return <div className="text-xs text-[color:var(--text-muted)] p-2">加载失败</div>;
+  if (loading) return <div className="text-xs text-[color:var(--text-muted)] p-2">{t('加载中...')}</div>;
+  if (!detail) return <div className="text-xs text-[color:var(--text-muted)] p-2">{t('加载失败')}</div>;
 
   return <SettledRoundDetailView detail={detail} previousDetail={previousDetail} stakes={stakes} roundId={roundId} entryHighlight={entryHighlight} />;
 }
@@ -762,6 +747,7 @@ function SettledRoundDetailView({ detail, previousDetail, stakes, roundId, entry
   roundId: string;
   entryHighlight?: { side?: 'PRO' | 'CON'; vote?: 'TRUE' | 'FALSE'; username?: string; stakeId?: string; voteId?: string } | null;
 }) {
+  const t = useTranslation();
   const auth = useOptionalAuth();
   const currentUser = auth?.user ?? null;
 
@@ -782,8 +768,8 @@ function SettledRoundDetailView({ detail, previousDetail, stakes, roundId, entry
   return (
     <div className="p-2 space-y-2 text-xs bg-[color:var(--surface-panel)] text-[color:var(--text-primary)]">
       <div className="flex justify-between text-[color:var(--text-muted)]">
-        <span className="text-[color:var(--text-secondary)]">发起者: {detail.createdBy?.username}</span>
-        <span>{new Date(detail.openedAt).toLocaleString('zh-CN')}</span>
+        <span className="text-[color:var(--text-secondary)]">{t('发起者: {0}', detail.createdBy?.username)}</span>
+        <span>{new Date(detail.openedAt).toLocaleString(getLocale())}</span>
       </div>
 
       {detail.result && (
@@ -801,15 +787,13 @@ function SettledRoundDetailView({ detail, previousDetail, stakes, roundId, entry
 
       {(clawbackPro > 0 || clawbackCon > 0) && (
         <div className="bg-[color:var(--surface-fffbeb)] border border-[color:var(--line-fde68a)] rounded px-2 py-1.5 text-xs">
-          <span className="text-[color:var(--ink-fbbf24)] font-medium">↩ 推翻扣回</span>
-          <span className="text-[color:var(--text-muted)] ml-2">
-            PRO {clawbackPro} · CON {clawbackCon} · 合计 {clawbackPro + clawbackCon} 点
-          </span>
+          <span className="text-[color:var(--ink-fbbf24)] font-medium">{t('↩ 推翻扣回')}</span>
+          <span className="text-[color:var(--text-muted)] ml-2">{t('PRO {0} · CON {1} · 合计 {2} 点', clawbackPro, clawbackCon, clawbackPro + clawbackCon)}</span>
         </div>
       )}
 
       <div>
-        <div className="font-medium text-[color:var(--text-secondary)] mb-1">记录 ({entries.length}):</div>
+        <div className="font-medium text-[color:var(--text-secondary)] mb-1">{t('记录 ({0}):', entries.length)}</div>
         {entries.length > 0 ? (
           <ul className="divide-y divide-[color:var(--border-default)] max-h-48 overflow-y-auto">
             {entries.map(e => {
@@ -823,12 +807,12 @@ function SettledRoundDetailView({ detail, previousDetail, stakes, roundId, entry
               return (
                 <li key={e.id} className={`py-1 flex justify-between px-1 rounded ${isHighlighted ? 'bg-[color:var(--surface-utility-yellow-100)] border border-[color:var(--line-utility-yellow-300)]' : ''}`}>
                   <span className="text-[color:var(--text-primary)]">{e.username}</span>
-                  <span className={colorClass}>{e.label} {e.amount}点</span>
+                  <span className={colorClass}>{t('{0} {1}点', e.label, e.amount)}</span>
                 </li>
               );
             })}
           </ul>
-        ) : <div className="text-[color:var(--text-muted)]">无记录</div>}
+        ) : <div className="text-[color:var(--text-muted)]">{t('无记录')}</div>}
       </div>
     </div>
   );
@@ -836,21 +820,22 @@ function SettledRoundDetailView({ detail, previousDetail, stakes, roundId, entry
 
 /** 我的押注 — 当前与会者在活跃轮次中的投票 */
 function MyStakesInRound({ votes, currentUsername }: { votes: SettlementRoundItem['votes']; currentUsername: string }) {
+  const t = useTranslation();
   if (!votes) return null;
   const myVotes = votes.filter(v => v.user.username === currentUsername);
   if (myVotes.length === 0) {
-    return <div className="text-xs text-[color:var(--text-muted)]">我的押注：尚未投票</div>;
+    return <div className="text-xs text-[color:var(--text-muted)]">{t('我的押注：尚未投票')}</div>;
   }
   const trueVotes = myVotes.filter(v => v.vote === 'TRUE');
   const falseVotes = myVotes.filter(v => v.vote === 'FALSE');
   const parts: string[] = [];
   if (trueVotes.length > 0) {
-    parts.push(`TRUE ${trueVotes.reduce((s, v) => s + v.amount, 0)} 点`);
+    parts.push(t('TRUE {0} 点', trueVotes.reduce((s, v) => s + v.amount, 0)));
   }
   if (falseVotes.length > 0) {
-    parts.push(`FALSE ${falseVotes.reduce((s, v) => s + v.amount, 0)} 点`);
+    parts.push(t('FALSE {0} 点', falseVotes.reduce((s, v) => s + v.amount, 0)));
   }
-  return <div className="text-xs text-[color:var(--ink-4338ca)]">我的押注：{parts.join('  ')}</div>;
+  return <div className="text-xs text-[color:var(--ink-4338ca)]">{t('我的押注：{0}', parts.join('  '))}</div>;
 }
 
 /** 结算结果摘要 — 纯展示：公开资金流向 + 个人收益 */
@@ -864,31 +849,30 @@ function SettlementSummary({ weights, result, previousResult, totalProAtSettleme
   cumulativeWeights: { TRUE: number; FALSE: number; UNKNOWN: number };
   personalSettlement?: { principal: number; stakePrincipal: number; protocolFee: number; change: number; after: number; previousAfter?: number };
 }) {
+  const t = useTranslation();
   const totalStake = weights.TRUE + weights.FALSE;
   const totalAtSettlement = totalProAtSettlement !== null && totalConAtSettlement !== null
     ? totalProAtSettlement + totalConAtSettlement
     : null;
-  const resultLabel = result === 'TRUE' ? 'TRUE（PRO 胜出）' : result === 'FALSE' ? 'FALSE（CON 胜出）' : 'UNKNOWN（PRO、CON 相等）';
+  const resultLabel = result === 'TRUE' ? t('TRUE（PRO 胜出）') : result === 'FALSE' ? t('FALSE（CON 胜出）') : t('UNKNOWN（PRO、CON 相等）');
   const resultChanged = previousResult !== null && previousResult !== result;
   const cumulativeTotal = cumulativeWeights.TRUE + cumulativeWeights.FALSE;
 
   if (result === 'UNKNOWN') {
     return (
       <div className="bg-[color:var(--surface-card)] rounded border border-[color:var(--border-default)] px-3 py-2 space-y-1 text-xs">
-        <div className="text-[color:var(--text-secondary)]">本轮本金 {totalStake} 点：PRO 方 {weights.TRUE} 点，CON 方 {weights.FALSE} 点。</div>
-        <div className="text-[color:var(--text-secondary)]">结算累计总计 {cumulativeTotal} 点：PRO 方 {cumulativeWeights.TRUE} 点，CON 方 {cumulativeWeights.FALSE} 点。</div>
+        <div className="text-[color:var(--text-secondary)]">{t('本轮本金 {0} 点：PRO 方 {1} 点，CON 方 {2} 点。', totalStake, weights.TRUE, weights.FALSE)}</div>
+        <div className="text-[color:var(--text-secondary)]">{t('结算累计总计 {0} 点：PRO 方 {1} 点，CON 方 {2} 点。', cumulativeTotal, cumulativeWeights.TRUE, cumulativeWeights.FALSE)}</div>
         {totalAtSettlement !== null && (
-          <div className="text-[color:var(--text-secondary)]">本次结算完成时总押注 {totalAtSettlement} 点：PRO 方 {totalProAtSettlement} 点，CON 方 {totalConAtSettlement} 点。</div>
+          <div className="text-[color:var(--text-secondary)]">{t('本次结算完成时总押注 {0} 点：PRO 方 {1} 点，CON 方 {2} 点。', totalAtSettlement, totalProAtSettlement, totalConAtSettlement)}</div>
         )}
-        <div className="text-[color:var(--ink-fbbf24)]">本次结算结果：{resultLabel}。</div>
+        <div className="text-[color:var(--ink-fbbf24)]">{t('本次结算结果：{0}。', resultLabel)}</div>
         {resultChanged && previousResult && (
-          <div className="text-[color:var(--ink-fbbf24)]">上轮结果：{previousResult}；本轮结果不同，构成推翻，双方所有贡献点返还。</div>
+          <div className="text-[color:var(--ink-fbbf24)]">{t('上轮结果：{0}；本轮结果不同，构成推翻，双方所有贡献点返还。', previousResult)}</div>
         )}
         {showPersonal && personalSettlement && (
-          <div className="text-[color:var(--text-muted)] border-t border-[color:var(--border-default)] pt-1 mt-1">
-            截至本轮累计投入贡献 {personalSettlement.principal} 点（押注{personalSettlement.stakePrincipal}点，协议费{personalSettlement.protocolFee}点）
-            {personalSettlement.previousAfter !== undefined && ` → 上一轮结算为 ${personalSettlement.previousAfter} 点`}
-            {` → 本轮结算后贡献点为 ${personalSettlement.after} 点；本轮贡献点变化：${personalSettlement.change >= 0 ? '收益' : '损失'}${Math.abs(personalSettlement.change)} 点。`}
+          <div className="text-[color:var(--text-muted)] border-t border-[color:var(--border-default)] pt-1 mt-1">{t('截至本轮累计投入贡献 {0} 点（押注{1}点，协议费{2}点）', personalSettlement.principal, personalSettlement.stakePrincipal, personalSettlement.protocolFee)}{personalSettlement.previousAfter !== undefined && t(' → 上一轮结算为 {0} 点', personalSettlement.previousAfter)}
+            {t(' → 本轮结算后贡献点为 {0} 点；本轮贡献点变化：{1}{2} 点。', personalSettlement.after, personalSettlement.change >= 0 ? t('收益') : t('损失'), Math.abs(personalSettlement.change))}
           </div>
         )}
       </div>
@@ -902,29 +886,21 @@ function SettlementSummary({ weights, result, previousResult, totalProAtSettleme
   return (
     <div className="bg-[color:var(--surface-card)] rounded border border-[color:var(--border-default)] px-3 py-2 space-y-1 text-xs">
       {/* Public */}
-      <div className="text-[color:var(--text-secondary)]">
-        本轮本金 {totalStake} 点：PRO 方 {weights.TRUE} 点，CON 方 {weights.FALSE} 点。
-      </div>
-      <div className="text-[color:var(--text-secondary)]">
-        结算累计总计 {cumulativeTotal} 点：PRO 方 {cumulativeWeights.TRUE} 点，CON 方 {cumulativeWeights.FALSE} 点。
-      </div>
+      <div className="text-[color:var(--text-secondary)]">{t('本轮本金 {0} 点：PRO 方 {1} 点，CON 方 {2} 点。', totalStake, weights.TRUE, weights.FALSE)}</div>
+      <div className="text-[color:var(--text-secondary)]">{t('结算累计总计 {0} 点：PRO 方 {1} 点，CON 方 {2} 点。', cumulativeTotal, cumulativeWeights.TRUE, cumulativeWeights.FALSE)}</div>
       {totalAtSettlement !== null && (
-        <div className="text-[color:var(--text-secondary)]">
-          本次结算完成时总押注 {totalAtSettlement} 点：PRO 方 {totalProAtSettlement} 点，CON 方 {totalConAtSettlement} 点。
-        </div>
+        <div className="text-[color:var(--text-secondary)]">{t('本次结算完成时总押注 {0} 点：PRO 方 {1} 点，CON 方 {2} 点。', totalAtSettlement, totalProAtSettlement, totalConAtSettlement)}</div>
       )}
-      <div className="text-[color:var(--text-secondary)]">
-        本次结算结果：{resultLabel}。累计收益池 {loserTotal} 点；胜方每点押注收益 {rate} 点，胜方贡献本金返还后按权重分配收益。
-      </div>
+      <div className="text-[color:var(--text-secondary)]">{t('本次结算结果：{0}。累计收益池 {1} 点；胜方每点押注收益 {2} 点，胜方贡献本金返还后按权重分配收益。', resultLabel, loserTotal, rate)}</div>
       {resultChanged && previousResult && (
-        <div className="text-[color:var(--ink-fbbf24)]">上轮结果：{previousResult}；本轮结果不同，构成推翻，重新分配贡献点。</div>
+        <div className="text-[color:var(--ink-fbbf24)]">{t('上轮结果：{0}；本轮结果不同，构成推翻，重新分配贡献点。', previousResult)}</div>
       )}
       {/* Personal */}
       {showPersonal && personalSettlement && (
         <div className="text-[color:var(--text-muted)] border-t border-[color:var(--border-default)] pt-1 mt-1">
-          <span>截至本轮累计投入贡献 {personalSettlement.principal} 点（押注{personalSettlement.stakePrincipal}点，协议费{personalSettlement.protocolFee}点）</span>
-          {personalSettlement.previousAfter !== undefined && <span> → 上一轮结算为 {personalSettlement.previousAfter} 点</span>}
-          <span> → 本轮结算后贡献点为 {personalSettlement.after} 点；本轮贡献点变化：{personalSettlement.change >= 0 ? '收益' : '损失'}{Math.abs(personalSettlement.change)} 点</span>
+          <span>{t('截至本轮累计投入贡献 {0} 点（押注{1}点，协议费{2}点）', personalSettlement.principal, personalSettlement.stakePrincipal, personalSettlement.protocolFee)}</span>
+          {personalSettlement.previousAfter !== undefined && <span>{t(' → 上一轮结算为 {0} 点', personalSettlement.previousAfter)}</span>}
+          <span>{t(' → 本轮结算后贡献点为 {0} 点；本轮贡献点变化：{1}{2} 点', personalSettlement.after, personalSettlement.change >= 0 ? t('收益') : t('损失'), Math.abs(personalSettlement.change))}</span>
         </div>
       )}
     </div>

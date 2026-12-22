@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/messages';
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { hasReviewContext, REVIEW_CONTEXT_RELATION, reviewContextOf, sameReviewContext, type ReviewContext } from '@gonglun/core';
 import { displayDependencyIds } from '../../utils/displayDependency';
@@ -44,8 +45,8 @@ export function useBulkMessageSelection(
             return next.length === previous.length ? previous : next;
           });
         }
-        const skipped = [attached && `${attached} 条附属记录`, source && `${source} 条已在来源集合中的消息`].filter(Boolean);
-        setNotice(skipped.length ? `上次批量选择略过 ${skipped.join('、')}` : '');
+        const skipped = [attached && translate('{0} 条附属记录', attached), source && translate('{0} 条已在来源集合中的消息', source)].filter(Boolean);
+        setNotice(skipped.length ? translate('上次批量选择略过 {0}', skipped.join(translate('、'))) : '');
       },
     };
   }, [enabled, sourceUnits, setDraftUnits, reviewContext]);

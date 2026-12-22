@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import React from 'react';
 import { isCapturingPreview } from '../api/commandBatch';
 import type { DemoEdge, UnitSelection, Selection, RelationType } from './modelBridge';
@@ -162,7 +163,7 @@ export function renderAnnoNodes(
         data-rel-anchor={`${node.relationType}::${node.start}:${node.end}`}
         data-fragment-selected={selected || undefined}
         onClick={e => { e.stopPropagation(); onFragClick(messageId, node.start, len, frag); }}
-        title="点击：进入文本选择状态并切换选中该片段"
+        title={translate('点击：进入文本选择状态并切换选中该片段')}
         style={{whiteSpace:"pre-wrap",cursor:"pointer",position:"relative",zIndex:isInner?Math.min(9,1+depth):undefined,
           backgroundColor:bgColor,outline:outlineStyle,borderRadius:2,
           boxShadow:selected?selectedStyle.ring:(isTargetHint?"inset 0 0 0 1px var(--shadow-rgba-110-231-183-0-85)":undefined)}}

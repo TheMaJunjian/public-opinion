@@ -1,3 +1,4 @@
+import { useTranslation } from '../../i18n/useTranslation';
 import { useContext } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -5,6 +6,7 @@ import { ReaderGraphContext, type ReaderOrigin } from '../../context/ReaderGraph
 import { graphPath } from '../../utils/discussionRoutes';
 
 export default function GraphLink({ id, children, primary = false }: { id: string; children: string; primary?: boolean }) {
+  const t = useTranslation();
   const { user } = useAuth();
   const { key } = useLocation();
   const trip = useContext(ReaderGraphContext);
@@ -20,6 +22,6 @@ export default function GraphLink({ id, children, primary = false }: { id: strin
       <path d="M7.6 10.5 15.4 6m-7.8 7.5 7.8 4.5" />
       <circle cx="5" cy="12" r="3" /><circle cx="18" cy="5" r="3" /><circle cx="18" cy="19" r="3" />
     </svg>}
-    {!user && '登录后'}{children}
+    {user ? children : primary ? t('登录后打开消息图') : t('登录后查看版本对照')}
   </Link>;
 }

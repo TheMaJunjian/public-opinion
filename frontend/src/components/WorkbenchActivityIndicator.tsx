@@ -1,15 +1,18 @@
+import { translate } from '../i18n/messages';
+import { useTranslation } from '../i18n/useTranslation';
 import { Z_INDEX } from '../constants/zIndex';
 import { useWorkbenchActivity } from '../utils/workbenchActivity';
 
 const durationLabel = (milliseconds: number) => milliseconds < 1000
-  ? `${Math.round(milliseconds)} 毫秒`
-  : `${(milliseconds / 1000).toFixed(1)} 秒`;
+  ? translate('{0} 毫秒', Math.round(milliseconds))
+  : translate('{0} 秒', (milliseconds / 1000).toFixed(1));
 
 export default function WorkbenchActivityIndicator() {
+  const t = useTranslation();
   const activity = useWorkbenchActivity();
   const labels = [
-    activity.sync.active ? '正在同步消息…' : activity.sync.lastDuration !== null
-      ? `消息同步用时 ${durationLabel(activity.sync.lastDuration)}` : null,
+    activity.sync.active ? t('正在同步消息…') : activity.sync.lastDuration !== null
+      ? t('消息同步用时 {0}', durationLabel(activity.sync.lastDuration)) : null,
   ].filter((label): label is string => label !== null);
   if (labels.length === 0) return null;
 

@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { DiscussionSummary } from './discussionSummaries';
 import type { Box } from './frameLayout';
 import { discussionLabels } from './discussionTypes';
@@ -7,14 +8,14 @@ export type SummaryLabelMetrics = Readonly<Record<string, { width: number; heigh
 
 /** Reuse native label placement, reserving a visible tail and arrowhead. */
 export function layoutDiscussionSummaryEdges(summaries: readonly DiscussionSummary[], boxes: Readonly<Record<string, Box>>,
-  obstacles: readonly Box[] = [], metrics: SummaryLabelMetrics = {}) {
+  obstacles: readonly Box[] = [], metrics: SummaryLabelMetrics = {}, t = translate) {
   const connectors = summaries.flatMap(summary => {
     const { region } = summary, target = boxes[region.targetId];
     if (!target) return [];
     const start = { x: region.x, y: region.y + region.headerHeight / 2 };
     const end = { x: target.x + target.width, y: Math.max(target.y + 10, Math.min(start.y, target.y + target.height - 10)) };
     const ctrl = curvedEdgeControl(start,end,true);
-    const text = `汇总${discussionLabels[region.type]}`;
+    const text = t('汇总{0}', discussionLabels[region.type]);
     const metric = metrics[region.key] ?? { width: text.length * 12, height: 14 };
     return [{ ...summary, start, ctrl, end, text, metric }];
   });

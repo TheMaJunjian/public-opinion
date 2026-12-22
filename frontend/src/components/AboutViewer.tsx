@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -10,6 +11,7 @@ export default function AboutViewer({ appRoot, onDocumentKeyDown }: {
   appRoot: RefObject<HTMLDivElement>;
   onDocumentKeyDown?: (event: KeyboardEvent) => void;
 }) {
+  const t = useTranslation();
   const theme = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
@@ -149,7 +151,8 @@ export default function AboutViewer({ appRoot, onDocumentKeyDown }: {
     if (frame.contentWindow) frame.contentWindow.history.scrollRestoration = 'manual';
     restoreScroll();
     for (const anchor of doc.querySelectorAll<HTMLAnchorElement>('a[href]')) {
-      if (new URL(anchor.href).origin !== window.location.origin) {
+      const url = new URL(anchor.href);
+      if (url.origin !== window.location.origin || url.pathname === '/about-en.html') {
         anchor.target = '_blank'; anchor.rel = 'noopener noreferrer';
       }
     }
@@ -206,12 +209,12 @@ export default function AboutViewer({ appRoot, onDocumentKeyDown }: {
   };
 
   if (!prepared) return null;
-  return createPortal(<div role="dialog" aria-label="公论介绍" aria-modal={open ? true : undefined} hidden={!open}
+  return createPortal(<div role="dialog" aria-label={t('公论介绍')} aria-modal={open ? true : undefined} hidden={!open}
     style={{ display: open ? 'flex' : 'none', position: 'fixed', inset: 0, zIndex: 4000, flexDirection: 'column', background: 'var(--surface-page)' }}>
     <div className="about-viewer-toolbar">
-      <span>公论介绍与文档</span>
+      <span>{t('公论介绍与文档')}</span>
     </div>
-    <iframe ref={frameRef} title="公论介绍与文档" src={initialUrl.current} onLoad={connectDocument}
+    <iframe ref={frameRef} title={t('公论介绍与文档')} src={initialUrl.current} onLoad={connectDocument}
       sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
       style={{ width: '100%', flex: 1, minHeight: 0, border: 0, background: 'var(--surface-page)' }} />
   </div>, document.body);

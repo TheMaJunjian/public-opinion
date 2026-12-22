@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { meetingHash, type GitPointsPolicy, type PointCheckpoint, type PointEvidence } from '@gonglun/core';
 import { pointProofKeyPrefix } from './gitSessionStorage';
 export { pointProofKeyPrefix } from './gitSessionStorage';
@@ -17,7 +18,7 @@ const sealBlock = (scope: string, block: Block) =>
   meetingHash(JSON.stringify([scope, block.start, block.previous, block.records]));
 const blockKey = (scope: string, seal: string) => scope + ':' + seal;
 export class PointProofRace extends Error {
-  constructor() { super('其他标签页已更新贡献点凭据，请重新同步。'); }
+  constructor() { super(translate('其他标签页已更新贡献点凭据，请重新同步。')); }
 }
 export class InvalidPointProofHead extends Error {}
 
@@ -30,7 +31,7 @@ function validHead(head?: PointProofHead): PointProofHead | undefined {
 export async function readPointProofHead(scope: string, signal: AbortSignal): Promise<PointProofHead | undefined> {
   const { withArchiveStore } = await import('./exportViewerCache');
   const head = await withArchiveStore('readonly', store => store.get(scope), signal);
-  if (head !== undefined && !validHead(head)) throw new InvalidPointProofHead('本机贡献点凭据的索引损坏。');
+  if (head !== undefined && !validHead(head)) throw new InvalidPointProofHead(translate('本机贡献点凭据的索引损坏。'));
   return head;
 }
 

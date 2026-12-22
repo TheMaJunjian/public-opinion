@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { createContext, useContext, useRef, useState, type ReactNode, type UIEventHandler } from 'react';
 
 const ComparisonScrollContext = createContext(false);
@@ -9,6 +10,7 @@ type ScrollBindings = {
 
 /** The outer comparison owns synchronization when readable versions are nested. */
 export default function ComparisonScrollSync({ children }: { children: (bindings: ScrollBindings) => ReactNode }) {
+  const t = useTranslation();
   const inherited = useContext(ComparisonScrollContext);
   const [enabled, setEnabled] = useState(true);
   const mirroredPositions = useRef(new WeakMap<HTMLElement, number>());
@@ -48,7 +50,7 @@ export default function ComparisonScrollSync({ children }: { children: (bindings
         <input type="checkbox" checked={enabled} onChange={event => {
           setEnabled(event.target.checked);
         }} />
-        <span>同步滚动</span>
+        <span>{t('同步滚动')}</span>
       </label>,
     })}
   </ComparisonScrollContext.Provider>;

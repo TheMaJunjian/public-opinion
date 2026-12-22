@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { WorkbenchSnapshot } from '@gonglun/core';
 
 export interface WorkbenchCache {
@@ -15,7 +16,7 @@ function withStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => 
     const opening = indexedDB.open(DATABASE_NAME, 1);
     opening.onupgradeneeded = () => opening.result.createObjectStore(STORE_NAME);
     opening.onerror = () => reject(opening.error);
-    opening.onblocked = () => { blocked = true; reject(new Error('消息缓存暂时不可用')); };
+    opening.onblocked = () => { blocked = true; reject(new Error(translate('消息缓存暂时不可用'))); };
     opening.onsuccess = () => {
       const database = opening.result;
       if (blocked) { database.close(); return; }

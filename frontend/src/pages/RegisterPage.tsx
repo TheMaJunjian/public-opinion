@@ -1,3 +1,6 @@
+import LanguageSwitcher from '../components/LanguageSwitcher';
+import { systemLabel, translate } from '../i18n/messages';
+import { useTranslation } from '../i18n/useTranslation';
 import { useCallback, useContext, useEffect, useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -9,12 +12,13 @@ import { dialogStyles } from '../components/dialogStyles';
 import { AutoAuthEntryContext } from '../context/AutoAuthEntryContext';
 import { authReturnOptions, authReturnPath, readerExit } from '../utils/authReturnPath';
 
-export default function RegisterPage({ onClose, onLogin, onSuccess, closeText = '返回首页' }: {
+export default function RegisterPage({ onClose, onLogin, onSuccess, closeText = translate('返回首页') }: {
   onClose?: () => void;
   onLogin?: () => void;
   onSuccess?: () => void;
   closeText?: string;
 } = {}) {
+  const t = useTranslation();
   const { register } = useAuth();
   const autoAuthEntry = useContext(AutoAuthEntryContext);
   const suspended = autoAuthEntry?.suspended ?? false;
@@ -66,19 +70,17 @@ export default function RegisterPage({ onClose, onLogin, onSuccess, closeText = 
   }
 
   return (
-    <PromptModal open title="注册公论" hideActions onConfirm={() => {}} onCancel={close} onClose={close}
+    <PromptModal open headerAction={<LanguageSwitcher />} title={t('注册公论')} hideActions onConfirm={() => {}} onCancel={close} onClose={close}
       dialogProps={{ style: { width: 'min(400px, 100%)' } }} message={<div style={{ whiteSpace: 'normal' }}>
-        {exit && <p className="text-center text-[color:var(--ink-d1d5db)] text-sm mb-6">
-          注册后{exit.back ? '打开消息图' : exit.label}，不会自动发布或扣点。
-        </p>}
+        {exit && <p className="text-center text-[color:var(--ink-d1d5db)] text-sm mb-6">{t('注册后{0}，不会自动发布或扣点。', exit.back ? t('打开消息图') : exit.label)}</p>}
         {error && (
           <div role="alert" className="bg-[color:var(--surface-450a0a)] border border-[color:var(--line-991b1b)] text-[color:var(--ink-fecaca-2)] rounded px-3 py-2 text-sm mb-4">
-            {error}
+            {systemLabel(error)}
           </div>
         )}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="register-username" className="block text-sm font-medium text-[color:var(--ink-e5e7eb-2)] mb-1">与会者名</label>
+            <label htmlFor="register-username" className="block text-sm font-medium text-[color:var(--ink-e5e7eb-2)] mb-1">{t('与会者名')}</label>
             <input
               id="register-username"
               type="text"
@@ -87,19 +89,20 @@ export default function RegisterPage({ onClose, onLogin, onSuccess, closeText = 
               autoFocus
               value={username}
               onChange={e => setUsername(e.target.value)}
-              placeholder="2-30位字母、数字、下划线或汉字"
+              placeholder={t('2-30位字母、数字、下划线或汉字')}
+              title={t('与会者名需为 2-30 位字母、数字、下划线或汉字（不含空格和标点）')}
               className="auth-input"
             />
           </div>
           <div>
-            <label htmlFor="register-password" className="block text-sm font-medium text-[color:var(--ink-e5e7eb-2)] mb-1">密码</label>
+            <label htmlFor="register-password" className="block text-sm font-medium text-[color:var(--ink-e5e7eb-2)] mb-1">{t('密码')}</label>
             <input
               id="register-password"
               type="password"
               autoComplete="new-password"
               value={password}
               onChange={e => setPassword(e.target.value)}
-              placeholder="请输入密码"
+              placeholder={t('请输入密码')}
               className="auth-input"
             />
           </div>
@@ -110,17 +113,15 @@ export default function RegisterPage({ onClose, onLogin, onSuccess, closeText = 
             style={{ ...dialogStyles.primaryButton, padding: '9px 14px' }}
             className="w-full disabled:opacity-50 disabled:cursor-wait"
           >
-            {loading ? '注册中…' : '注册账户'}
+            {loading ? t('注册中…') : t('注册账户')}
           </button>
         </form>
-        <p className="mt-4 text-center text-sm text-[color:var(--ink-9ca3af)]">
-          已有账户？{' '}
-          {onLogin
-            ? <button type="button" onClick={onLogin} className="text-[color:var(--ink-60a5fa-2)] hover:underline font-medium">立即登录</button>
-            : <Link to="/login" replace={!!exit} state={location.state} className="text-[color:var(--ink-60a5fa-2)] hover:underline font-medium">立即登录</Link>}
+        <p className="mt-4 text-center text-sm text-[color:var(--ink-9ca3af)]">{t('已有账户？ ')}{onLogin
+            ? <button type="button" onClick={onLogin} className="text-[color:var(--ink-60a5fa-2)] hover:underline font-medium">{t('立即登录')}</button>
+            : <Link to="/login" replace={!!exit} state={location.state} className="text-[color:var(--ink-60a5fa-2)] hover:underline font-medium">{t('立即登录')}</Link>}
         </p>
         <button type="button" onClick={() => { close(); window.dispatchEvent(new Event('open-export-viewer')); }}
-          style={{ ...dialogStyles.button, width: '100%', marginTop: 16 }}>打开讨论或文件</button>
+          style={{ ...dialogStyles.button, width: '100%', marginTop: 16 }}>{t('打开讨论或文件')}</button>
         <button type="button" onClick={close} style={{ ...dialogStyles.button, width: '100%', marginTop: 16 }}>{exit?.label ?? closeText}</button>
       </div>} />
   );

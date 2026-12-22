@@ -1,3 +1,4 @@
+import { useTranslation } from '../../i18n/useTranslation';
 import { useLayoutEffect, useRef, type CSSProperties, type SyntheticEvent } from 'react';
 import type { DiscussionRegionGeometry } from '../../utils/discussionLayout';
 import { DISCUSSION_REGION_FOOTER } from '../../utils/discussionLayout';
@@ -18,6 +19,7 @@ export default function DiscussionRegions({ regions, onToggle, clipFor, summaryC
   onToggleSummary?: (key: string) => void;
   onHeaderWidthsChange?: (widths: Readonly<Record<string, number>>) => void;
 }) {
+  const t = useTranslation();
   const headerContents = useRef<Record<string, HTMLSpanElement | null>>({});
   const reportedWidths = useRef<{callback: typeof onHeaderWidthsChange; widths: Record<string, number>}>({callback: undefined, widths: {}});
   useLayoutEffect(() => {
@@ -53,7 +55,7 @@ export default function DiscussionRegions({ regions, onToggle, clipFor, summaryC
     const clip = clipFor(region.targetId);
     const extent = clip ? intersectFrameRects(region, clip) : region;
     if (!extent.width || !extent.height) return null;
-    const title = `${labels[region.type]}区域 ${region.targetId}`;
+    const title = t('{0}区域 {1}', labels[region.type], region.targetId);
     const counts = region.textCounts ?? { total: 0, agree: 0, reply: 0, disagree: 0 };
     const countTypes = [region.type, ...discussionTypes.filter(type => type !== region.type && (counts[type] ?? 0) > 0)];
     const accent = accents[region.type];
@@ -77,8 +79,8 @@ export default function DiscussionRegions({ regions, onToggle, clipFor, summaryC
       role="group" aria-label={title} style={style}>
       <button type="button" data-discussion-group={region.key} data-discussion-branch-type={region.type}
         data-rel-overlay="true" aria-expanded={!region.collapsed}
-        aria-label={`${region.collapsed ? '展开' : '收起'}${labels[region.type]}分支 ${region.targetId}`}
-        title={`${title}；区域内共${counts.total}条${isReviewDiscussionType(region.type)?'消息':'文本'}；${countTypes.map(type => `${labels[type]}${counts[type] ?? 0}`).join('/')}。${region.collapsed ? '展开区域内的消息及分支' : '收起区域内的消息及全部后续分支，仅保留标题和数量'}。`}
+        aria-label={t('{0}{1}分支 {2}', region.collapsed ? t('展开') : t('收起'), labels[region.type], region.targetId)}
+        title={t('{0}；区域内共{1}条{2}；{3}。{4}。', title, counts.total, isReviewDiscussionType(region.type)?t('消息'):t('文本'), countTypes.map(type => `${labels[type]}${counts[type] ?? 0}`).join('/'), region.collapsed ? t('展开区域内的消息及分支') : t('收起区域内的消息及全部后续分支，仅保留标题和数量'))}
         onClick={event => { event.stopPropagation(); onToggle(region.key); }}
         onDoubleClick={stop} onMouseDown={stop} onMouseUp={stop} onPointerDown={stop} onKeyDown={stop}
         style={{ position: 'absolute', left: -1, top: -1, width: region.width, minWidth: 'max-content', height: region.headerHeight,
@@ -90,26 +92,24 @@ export default function DiscussionRegions({ regions, onToggle, clipFor, summaryC
         <span data-discussion-header-content={region.key} ref={element => { headerContents.current[region.key] = element; }}
           style={{display:'inline-flex',alignItems:'center',gap:7,width:'max-content',flexShrink:0}}>
         <span aria-hidden="true" style={{color:accent}}>{region.collapsed ? '▸' : '▾'}</span>
-        {countTypes.map((type, index) => <span key={type} data-discussion-text-type={type} data-discussion-text-count={counts[type]}>
-          {index > 0 ? ' · ' : ''}{labels[type]} {counts[type] ?? 0} 条
-        </span>)}
+        {countTypes.map((type, index) => <span key={type} data-discussion-text-type={type} data-discussion-text-count={counts[type]}>{t('{0}{1} {2} 条', index > 0 ? ' · ' : '', labels[type], counts[type] ?? 0)}</span>)}
         </span>
       </button>
       {summaryCount > 0 && onToggleSummary && <button type="button" data-discussion-summary-toggle={region.key}
         data-rel-overlay="true" aria-pressed={summaryVisible}
-        aria-label={`${summaryVisible ? '隐藏' : '显示'}${labels[region.type]}汇总关系 ${region.targetId}`}
-        title={`${summaryVisible ? '隐藏' : '显示'}汇总${labels[region.type]}消息和连线（${summaryCount}条关系），点击汇总关系可查看原记录`}
+        aria-label={t('{0}{1}汇总关系 {2}', summaryVisible ? t('隐藏') : t('显示'), labels[region.type], region.targetId)}
+        title={t('{0}汇总{1}消息和连线（{2}条关系），点击汇总关系可查看原记录', summaryVisible ? t('隐藏') : t('显示'), labels[region.type], summaryCount)}
         onClick={event => { event.stopPropagation(); onToggleSummary(region.key); }}
         onDoubleClick={stop} onMouseDown={stop} onMouseUp={stop} onPointerDown={stop} onKeyDown={stop}
         style={{ position: 'absolute', left: 4, top: 2, width: 22, height: region.headerHeight - 6,
           zIndex: 3, padding: 0, border: '1px solid var(--line-444)', borderRadius: 3,
           background: 'var(--surface-141414)', color: summaryVisible ? accent : 'var(--ink-94a3b8)',
           fontSize: 11, lineHeight: 1, cursor: 'pointer', pointerEvents: 'auto',
-          visibility: titleVisible ? undefined : 'hidden' }}>汇</button>}
+          visibility: titleVisible ? undefined : 'hidden' }}>{t('汇')}</button>}
       {!region.collapsed && region.height > region.headerHeight && <button type="button" data-discussion-footer={region.key}
         data-rel-overlay="true" aria-expanded="true"
-        aria-label={`从底部收起${labels[region.type]}分支 ${region.targetId}`}
-        title={`收起${labels[region.type]}汇总并跳转到目标消息 ${region.targetId}`}
+        aria-label={t('从底部收起{0}分支 {1}', labels[region.type], region.targetId)}
+        title={t('收起{0}汇总并跳转到目标消息 {1}', labels[region.type], region.targetId)}
         onClick={event => { event.stopPropagation(); onToggle(region.key); }}
         onDoubleClick={stop} onMouseDown={stop} onMouseUp={stop} onPointerDown={stop} onKeyDown={stop}
         style={{ position: 'absolute', left: -1, top: region.height-DISCUSSION_REGION_FOOTER-1,
@@ -119,8 +119,7 @@ export default function DiscussionRegions({ regions, onToggle, clipFor, summaryC
           borderRadius: 3, background: 'var(--surface-141414)', color: 'var(--ink-eee)',
           fontSize: 12, lineHeight: 1, cursor: 'pointer', pointerEvents: 'auto',
           visibility: footerVisible ? undefined : 'hidden' }}>
-        <span aria-hidden="true" style={{color:accent}}>▴</span>收起{labels[region.type]}汇总
-      </button>}
+        <span aria-hidden="true" style={{color:accent}}>▴</span>{t('收起{0}汇总', labels[region.type])}</button>}
     </div>;
   })}</>;
 }

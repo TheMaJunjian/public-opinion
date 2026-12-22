@@ -1,3 +1,4 @@
+import { useLocale } from '../i18n/useTranslation';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import { emptyGraphOverlays, measureGraphOverlays } from '../utils/graphOverlays';
@@ -21,6 +22,7 @@ export function useGraphOverlays(input: Omit<GraphOverlayInput, 'labelBboxes'> &
 }) {
   const startOverlays = useWorkbenchDrawingTask('overlays');
   const theme = useTheme();
+  const locale = useLocale();
   const { canvasRef, normalIds, msgMap, relationCardMsgIds, cardRefs, colOf, layout, normals, headerRefs, contentRefs, edges, messages, isTraceWindow, anonCorrectedRelMsgIds, finalFrameRects, traceExpandedFrameIds, edgesByRelMsg, comparisonSuppressedRelIds, correctedEdgeIdsByRelMsg, textRefs, actualCanvasWidth, actualCanvasHeight } = input;
   const [overlays, setOverlays] = useState(emptyGraphOverlays);
   const [labelBboxes, setLabelBboxes] = useState<Record<string, LabelBbox>>({});
@@ -58,7 +60,7 @@ export function useGraphOverlays(input: Omit<GraphOverlayInput, 'labelBboxes'> &
       if (measured) setOverlays(measured);
       task.complete();
     });
-  }, [canvasRef, normalIds, msgMap, relationCardMsgIds, cardRefs, colOf, layout, normals, headerRefs, contentRefs, edges, messages, isTraceWindow, anonCorrectedRelMsgIds, finalFrameRects, traceExpandedFrameIds, edgesByRelMsg, labelBboxes, comparisonSuppressedRelIds, correctedEdgeIdsByRelMsg, input.pendingMeasurements,input.excludedStanceEdges,input.visibleDecorationIds,input.hiddenMessageIds,input.semanticEdges,input.frameDecorationAnchors,input.labelObstacles,input.reviewVoteGroups,input.reviewVoteHints]);
+  }, [locale, canvasRef, normalIds, msgMap, relationCardMsgIds, cardRefs, colOf, layout, normals, headerRefs, contentRefs, edges, messages, isTraceWindow, anonCorrectedRelMsgIds, finalFrameRects, traceExpandedFrameIds, edgesByRelMsg, labelBboxes, comparisonSuppressedRelIds, correctedEdgeIdsByRelMsg, input.pendingMeasurements,input.excludedStanceEdges,input.visibleDecorationIds,input.hiddenMessageIds,input.semanticEdges,input.frameDecorationAnchors,input.labelObstacles,input.reviewVoteGroups,input.reviewVoteHints]);
   useLayoutEffect(() => {
     const canvasEl=canvasRef.current; if (!canvasEl) return;
     const task = startOverlays();
@@ -104,6 +106,6 @@ export function useGraphOverlays(input: Omit<GraphOverlayInput, 'labelBboxes'> &
     });
   // Virtual reveal/scroll can mount labels without changing their routed paths.
   // Measure that new DOM as well, so its hit areas and decorations appear.
-  }, [positionedEdges, actualCanvasWidth, actualCanvasHeight, input.labelViewport, input.labelRetainedIds, theme]);
+  }, [positionedEdges, actualCanvasWidth, actualCanvasHeight, input.labelViewport, input.labelRetainedIds, theme, locale]);
   return { ...overlays, labelBboxes };
 }

@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { ExportData } from '../api/client';
 import { meetingDirectoryName } from './meetingDirectorySync';
 import { createMeetingStart, MAX_MEETING_BYTES, restoreMeetingDocument } from './meetingExchange';
@@ -25,11 +26,11 @@ class InvalidMeetingFile extends Error {}
 async function readJson(handle: FileSystemFileHandle, limit: number, signal?: AbortSignal): Promise<unknown> {
   signal?.throwIfAborted();
   const file = await handle.getFile();
-  if (!file.size || file.size > limit) throw new InvalidMeetingFile('会议文件为空或超过允许的大小。');
+  if (!file.size || file.size > limit) throw new InvalidMeetingFile(translate('会议文件为空或超过允许的大小。'));
   const bytes = await blobBytes(file);
   signal?.throwIfAborted();
   try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
-  catch { throw new InvalidMeetingFile('会议文件格式无效，请刷新后重试。'); }
+  catch { throw new InvalidMeetingFile(translate('会议文件格式无效，请刷新后重试。')); }
 }
 
 /** Scan only meeting descriptors. A previously downloaded start file can also be placed in the shared root. */
@@ -65,7 +66,7 @@ async function writeNewFile(folder: FileSystemDirectoryHandle, name: string, val
   signal?.throwIfAborted();
   try {
     await folder.getFileHandle(name);
-    throw new Error('会议文件已存在，请刷新会议列表。');
+    throw new Error(translate('会议文件已存在，请刷新会议列表。'));
   } catch (error) { if (errorName(error) !== 'NotFoundError') throw error; }
   const handle = await folder.getFileHandle(name, { create: true });
   const stream = await handle.createWritable();
@@ -82,18 +83,18 @@ async function writeNewFile(folder: FileSystemDirectoryHandle, name: string, val
 
 export async function createFolderMeeting(root: FileSystemDirectoryHandle, name: string, source = createLocalMessageFile(), signal?: AbortSignal): Promise<ExportData> {
   const title = name.trim();
-  if (!isTitle(title)) throw new Error(`会议名称须为 1 到 ${MAX_FOLDER_MEETING_TITLE} 个字符。`);
+  if (!isTitle(title)) throw new Error(translate('会议名称须为 1 到 {0} 个字符。', MAX_FOLDER_MEETING_TITLE));
   signal?.throwIfAborted();
   const start = await createMeetingStart(source);
   start.scope = { ...start.scope, title };
   const file = new Blob([JSON.stringify(start)], { type: 'application/json' });
-  if (file.size > MAX_MEETING_BYTES) throw new Error('会议起始文件超过 32 MiB。');
+  if (file.size > MAX_MEETING_BYTES) throw new Error(translate('会议起始文件超过 32 MiB。'));
   const { id, baseHash } = start.meeting!;
   const key = meetingDirectoryName(id, baseHash);
   signal?.throwIfAborted();
   try {
     await root.getDirectoryHandle(key);
-    throw new Error('会议编号已存在，请重试创建。');
+    throw new Error(translate('会议编号已存在，请重试创建。'));
   } catch (error) { if (errorName(error) !== 'NotFoundError') throw error; }
   const folder = await root.getDirectoryHandle(key, { create: true });
   await writeNewFile(folder, startName, file, signal);
@@ -106,22 +107,22 @@ export async function createFolderMeeting(root: FileSystemDirectoryHandle, name:
 export async function openFolderMeeting(root: FileSystemDirectoryHandle, selection: FolderMeeting, signal?: AbortSignal): Promise<ExportData> {
   signal?.throwIfAborted();
   const { id, baseHash } = selection;
-  if (!validId.test(id) || (baseHash !== null && !/^[0-9a-f]{64}$/.test(baseHash))) throw new Error('所选会议编号无效。');
+  if (!validId.test(id) || (baseHash !== null && !/^[0-9a-f]{64}$/.test(baseHash))) throw new Error(translate('所选会议编号无效。'));
   let handle: FileSystemFileHandle;
   try {
     handle = baseHash
       ? await (await root.getDirectoryHandle(meetingDirectoryName(id, baseHash))).getFileHandle(startName)
       : await root.getFileHandle(`会议起始-${id}.json`);
   } catch (error) {
-    if (errorName(error) === 'NotFoundError') throw new Error('会议起始文件已移走，请刷新会议列表。');
+    if (errorName(error) === 'NotFoundError') throw new Error(translate('会议起始文件已移走，请刷新会议列表。'));
     throw error;
   }
   const input = await readJson(handle, MAX_MEETING_BYTES, signal);
   if (!isRecord(input) || input.format !== 'gonglun-view-3' || input.formatVersion !== 5 || !isRecord(input.meeting)
     || !isRecord(input.scope) || !isTitle(input.scope.title) || !isDate(input.exportedAt) || !Array.isArray(input.messages)
-    || !Array.isArray(input.relations) || !Array.isArray(input.meeting.baseIds)) throw new Error('会议起始文件格式无效。');
+    || !Array.isArray(input.relations) || !Array.isArray(input.meeting.baseIds)) throw new Error(translate('会议起始文件格式无效。'));
   if (input.meeting.id !== id || (baseHash !== null && (input.meeting.baseHash !== baseHash || input.scope.title !== selection.title
-    || input.exportedAt !== selection.createdAt))) throw new Error('起始文件与所选会议不匹配。');
+    || input.exportedAt !== selection.createdAt))) throw new Error(translate('起始文件与所选会议不匹配。'));
   const data = await restoreMeetingDocument(input as unknown as ExportData, { startOnly: true });
   signal?.throwIfAborted();
   return data;

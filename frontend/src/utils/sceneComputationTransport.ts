@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { SceneLayoutInput } from './frameLayout';
 import type { SceneComputationJob } from './sceneComputationInput';
 
@@ -37,7 +38,7 @@ export function createSceneRequestDecoder() {
       return request.job;
     }
     if (!previous || previous.id !== request.patch.baseId || previous.job.kind !== 'layout') {
-      throw new Error('布局输入已失效，请重新打开当前视图');
+      throw new Error(translate('布局输入已失效，请重新打开当前视图'));
     }
     const input = { ...previous.job.input, ...request.patch.input };
     for (const key of request.patch.removed) delete input[key];

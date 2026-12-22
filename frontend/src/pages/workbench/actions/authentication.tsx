@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/messages';
 import { api } from "../../../api";
 import type { MessageStakes, User } from "../../../types";
 import { currentDiscussionPath } from '../../../utils/authReturnPath';
@@ -13,7 +14,7 @@ export function requireAuth(dependencies: RequireAuthDependencies): boolean {
   const token = localStorage.getItem('token');
   if (!user || !token) {
     logout();
-    navigate('/login', { state: { reason: '发送消息需要登录', returnTo: currentDiscussionPath() } });
+    navigate('/login', { state: { reason: translate('发送消息需要登录'), returnTo: currentDiscussionPath() } });
     return false;
   }
   return true;
@@ -37,7 +38,7 @@ export async function handleAuthError(dependencies: HandleAuthErrorDependencies,
     navigate('/login', {
       state: {
         returnTo: currentDiscussionPath(),
-        reason: `认证失败：${apiError.message ?? '登录令牌无效或已过期'}。请求接口：${(err as any)?.path ?? '未知'}`,
+        reason: translate('认证失败：{0}。请求接口：{1}', apiError.message ?? translate('登录令牌无效或已过期'), (err as any)?.path ?? translate('未知')),
       },
     });
     return true;
@@ -57,7 +58,7 @@ export async function blockCorrectionForSecondBettor(dependencies: BlockCorrecti
     mergeStakeSnapshot(messageId, stakes);
     const bettors = new Set(stakes.stakes.map(stake => stake.user.id || stake.user.username)).size;
     if (bettors >= 2) {
-      showAlert('目标消息已有第二位与会者押注，不能再发送更正消息');
+      showAlert(translate('目标消息已有第二位与会者押注，不能再发送更正消息'));
       return true;
     }
   } catch {

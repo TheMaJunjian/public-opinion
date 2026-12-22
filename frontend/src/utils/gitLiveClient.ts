@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { emptyPointsAccount, gitUsageReportMs, publicationId, type GitServiceBinding, type MeetingDelta, type PaidBatch, type PointReceipt, type PointsAccount, type UsageAction } from '@gonglun/core';
 import type { GitMeetingCommentSource } from './gitMeetingComments';
 
@@ -35,7 +36,7 @@ export class GitLiveClient {
   constructor(source: GitMeetingCommentSource, readonly binding: GitServiceBinding, private token: string) {
     const api = new URL((import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '') + '/', location.href);
     // Only the service explicitly configured by this frontend may receive its credential.
-    if (api.origin !== binding.origin) throw new Error('请在仓库登记的公论站点 ' + binding.origin + ' 打开讨论。');
+    if (api.origin !== binding.origin) throw new Error(translate('请在仓库登记的公论站点 ') + binding.origin + translate(' 打开讨论。'));
     this.url = api.href + 'git-live' + new URL(source.repository).pathname + '/' + source.issue;
   }
   private headers(json = false) {
@@ -50,8 +51,8 @@ export class GitLiveClient {
     const result = await response.json().catch(() => undefined);
     if (response.status===409 && result?.code==='GIT_HISTORY_BEHIND') throw new GitHistoryBehind(result.error);
     if ([502,503,504].includes(response.status) && !result?.code)
-      throw new GitGatewayUnavailable(result?.error || '公论服务暂时无法连接。');
-    if (!response.ok || result === undefined) throw new Error(result?.error || '无法连接仓库登记的公论服务。');
+      throw new GitGatewayUnavailable(result?.error || translate('公论服务暂时无法连接。'));
+    if (!response.ok || result === undefined) throw new Error(result?.error || translate('无法连接仓库登记的公论服务。'));
     return result as T;
   }
   async balance(signal: AbortSignal, force = false) {
@@ -113,7 +114,7 @@ export class GitLiveClient {
       if (result.length === 100 || result[result.length-1].seq === this.tail) return result;
     }
     const page = await this.request<Publication[]>('/messages?after=' + after + '&compact=1' + (this.polling && !fullScan ? '&poll=1' : ''), signal);
-    if (!Array.isArray(page) || page.some((row,i) => row.seq !== after+i+1)) throw new Error('讨论消息游标不连续，请重新同步。');
+    if (!Array.isArray(page) || page.some((row,i) => row.seq !== after+i+1)) throw new Error(translate('讨论消息游标不连续，请重新同步。'));
     // During catch-up the stream is connected before the last page has been read.
     if (page.length < 100) this.resume(after + page.length);
     return page;
@@ -126,10 +127,10 @@ export class GitLiveClient {
       return;
     }
     if (frame === ': connected' || frame === ': keepalive') return;
-    if (!frame.startsWith('event: batches\n')) throw new Error('无法识别实时推送。');
+    if (!frame.startsWith('event: batches\n')) throw new Error(translate('无法识别实时推送。'));
     const rows = JSON.parse(frame.slice(frame.indexOf('data: ') + 6)) as Publication[];
     for (const record of rows) {
-      if (!Number.isSafeInteger(record.seq) || record.seq < 1) throw new Error('讨论消息游标无效。');
+      if (!Number.isSafeInteger(record.seq) || record.seq < 1) throw new Error(translate('讨论消息游标无效。'));
       this.records.set(record.seq, record);
       this.resume(record.seq);
     }
@@ -204,7 +205,7 @@ export class GitLiveClient {
           continue;
         }
         if (!response.ok) await response.body?.cancel().catch(()=>{});
-        if (!response.ok || !response.body) throw new Error('讨论连接中断。');
+        if (!response.ok || !response.body) throw new Error(translate('讨论连接中断。'));
         const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
         let pending = '';
         try {

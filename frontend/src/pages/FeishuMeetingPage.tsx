@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import FeishuDocumentChooser from '../components/FeishuDocumentChooser';
@@ -14,11 +15,12 @@ import { createExportViewerState } from '../utils/exportViewerSession';
 import '../components/ExportViewerModal.css';
 
 function JoinTable({ source }: { source: FeishuMeetingSource }) {
+  const t = useTranslation();
   const { user, loading } = useAuth();
   const { hash, search, state } = useLocation();
   const navigate = useNavigate();
   const path = feishuJoinPath(source);
-  const [error, setError] = useState<string>(state?.inviteError ?? (state?.feishuSetupRequired ? '本站尚未配置飞书会议存储。' : state?.feishuDocumentAccess ? '飞书应用尚未取得这张表的访问权限。' : ''));
+  const [error, setError] = useState<string>(state?.inviteError ?? (state?.feishuSetupRequired ? t('本站尚未配置飞书会议存储。') : state?.feishuDocumentAccess ? t('飞书应用尚未取得这张表的访问权限。') : ''));
   const [setup, setSetup] = useState<'open' | 'dismissed' | null>(state?.feishuSetupRequired ? 'open' : null);
   const [documentAccess, setDocumentAccess] = useState(state?.feishuDocumentAccess === true);
   const [inviteRequired, setInviteRequired] = useState(state?.feishuInviteRequired ?? (Boolean(state?.inviteError) && !state?.feishuDocumentAccess && !state?.feishuSetupRequired));
@@ -34,14 +36,14 @@ function JoinTable({ source }: { source: FeishuMeetingSource }) {
       let inviteError: string | undefined;
       try {
         setFeishuInvite(table, inviteFromFeishuHash(hash));
-      } catch (cause) { inviteError = cause instanceof Error ? cause.message : '邀请码无效。'; }
+      } catch (cause) { inviteError = cause instanceof Error ? cause.message : t('邀请码无效。'); }
       navigate(path, { replace: true, state: inviteError ? { inviteError } : null });
       return;
     }
     if (loading || (!state?.feishuSetupRequired && (state?.inviteError || state?.feishuDocumentAccess) && attempt === 0)) return;
     if (!accountId) {
       const returnTo = pendingFeishuDocumentOpen(requestedPath) ? requestedPath : path;
-      navigate('/login', { replace: true, state: { returnTo, reason: '登录公论后即可打开这张飞书表的讨论。' } });
+      navigate('/login', { replace: true, state: { returnTo, reason: t('登录公论后即可打开这张飞书表的讨论。') } });
       return;
     }
     if (state?.feishuSetupRequired && attempt === 0) return;
@@ -74,7 +76,7 @@ function JoinTable({ source }: { source: FeishuMeetingSource }) {
       setDocumentAccess(isFeishuDocumentAccessError(cause));
       setSetup(isFeishuSetupRequired(cause) ? 'open' : null);
       setInviteRequired(cause?.code === 'FEISHU_INVITE_REQUIRED');
-      setError(cause instanceof Error ? cause.message.replace(/\s*\[FEISHU_[A-Z_]+\]$/, '') : '无法连接这张飞书表，请重试。');
+      setError(cause instanceof Error ? cause.message.replace(/\s*\[FEISHU_[A-Z_]+\]$/, '') : t('无法连接这张飞书表，请重试。'));
     });
     return () => controller.abort();
   }, [hash, search, path, requestedPath, loading, accountId, navigate, baseToken, tableId, state, attempt]);
@@ -82,14 +84,14 @@ function JoinTable({ source }: { source: FeishuMeetingSource }) {
   return <>{error ? <>
     <p role="alert" className="viewer-source-error">{error}</p>
     {setup && <>
-      <button type="button" style={dialogStyles.button} onClick={() => setSetup('open')}>查看飞书配置步骤</button>
+      <button type="button" style={dialogStyles.button} onClick={() => setSetup('open')}>{t('查看飞书配置步骤')}</button>
       <FeishuSetupDialog open={setup === 'open' && !!accountId && !loading} onClose={() => setSetup('dismissed')}
-        retryMessage={attempt ? '服务端仍未启用飞书会议存储，请确认填写凭证后已重新启动服务。' : undefined}
+        retryMessage={attempt ? t('服务端仍未启用飞书会议存储，请确认填写凭证后已重新启动服务。') : undefined}
         onRetry={() => { setSetup(null); setAttempt(value => value + 1); }} />
     </>}
     {documentAccess && <>
-      <p>请表主为本站使用的飞书应用授予该表的读写和字段管理权限，完成后回到此页。</p>
-      <a href={feishuDocumentAccessUrl(source)} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">在飞书登录或申请权限</a>
+      <p>{t('请表主为本站使用的飞书应用授予该表的读写和字段管理权限，完成后回到此页。')}</p>
+      <a href={feishuDocumentAccessUrl(source)} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{t('在飞书登录或申请权限')}</a>
     </>}
     <form className="cloud-source-form" onSubmit={event => {
       event.preventDefault();
@@ -101,27 +103,27 @@ function JoinTable({ source }: { source: FeishuMeetingSource }) {
         }
         setAttempt(value => value + 1);
       }
-      catch (cause) { setError(cause instanceof Error ? cause.message : '请检查邀请码。'); }
+      catch (cause) { setError(cause instanceof Error ? cause.message : t('请检查邀请码。')); }
     }}>
-      {inviteRequired && <details open><summary>使用已有邀请码</summary><label className="cloud-source-label">邀请码（可选）
-        <input type="password" autoComplete="off" style={dialogStyles.input} value={inviteInput}
-          onChange={event => setInviteInput(event.target.value)} placeholder="使用普通表链接时可留空" />
+      {inviteRequired && <details open><summary>{t('使用已有邀请码')}</summary><label className="cloud-source-label">{t('邀请码（可选）')}<input type="password" autoComplete="off" style={dialogStyles.input} value={inviteInput}
+          onChange={event => setInviteInput(event.target.value)} placeholder={t('使用普通表链接时可留空')} />
       </label></details>}
-      <button type="submit" style={dialogStyles.primaryButton}>{documentAccess ? '完成授权后重试' : '重新打开'}</button>
+      <button type="submit" style={dialogStyles.primaryButton}>{documentAccess ? t('完成授权后重试') : t('重新打开')}</button>
     </form>
-    <Link to="/feishu">选择其他飞书表</Link>
-  </> : <p role="status">正在连接飞书讨论…</p>}</>;
+    <Link to="/feishu">{t('选择其他飞书表')}</Link>
+  </> : <p role="status">{t('正在连接飞书讨论…')}</p>}</>;
 }
 
 export default function FeishuMeetingPage() {
+  const t = useTranslation();
   const location = useLocation();
   const source = location.pathname === '/feishu' ? sourceFromFeishuSearch(location.search) : undefined;
   return <section className="viewer-source feishu-meeting-entry" aria-labelledby="feishu-join-title">
-    <h2 id="feishu-join-title">加入飞书讨论</h2>
+    <h2 id="feishu-join-title">{t('加入飞书讨论')}</h2>
     {source ? <JoinTable key={location.key} source={source} /> : <>
-      {(location.pathname !== '/feishu' || location.search) && <p role="alert">这个链接缺少飞书数据表信息。请粘贴组织者发来的表地址或公论邀请链接。</p>}
+      {(location.pathname !== '/feishu' || location.search) && <p role="alert">{t('这个链接缺少飞书数据表信息。请粘贴组织者发来的表地址或公论邀请链接。')}</p>}
       <FeishuDocumentChooser expanded />
     </>}
-    <Link to="/">返回首页</Link>
+    <Link to="/">{t('返回首页')}</Link>
   </section>;
 }

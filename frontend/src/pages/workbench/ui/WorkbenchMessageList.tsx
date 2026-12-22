@@ -1,3 +1,4 @@
+import { useTranslation } from '../../../i18n/useTranslation';
 import React, {useLayoutEffect, useMemo, useRef, type ComponentProps, type ReactNode } from 'react';
 import {formatCorrectionSummary} from '@gonglun/core';
 import RelatedMessages from '../../../components/RelatedMessages';
@@ -103,6 +104,7 @@ interface Props {
 }
 
 export default function WorkbenchMessageList(props: Props) {
+  const t = useTranslation();
   const perspectiveName = useReadingDisplayContext()?.input.perspective?.username;
   const navigate = useNavigate();
   const { visibleMessages: messagesToRenderFiltered, scopeMessageId, onJoinFilter, cardHandlers,
@@ -280,7 +282,7 @@ export default function WorkbenchMessageList(props: Props) {
               key={msg.id} msg={msg} ctx={ctx}
               stakeCounts={sc}
               selectionControl={multiSelect && <input type="checkbox" className="workbench-row-checkbox"
-                aria-label={`选择消息 ${msg.id}`} checked={selectedWhole.current.has(id)} readOnly
+                aria-label={t('选择消息 {0}', msg.id)} checked={selectedWhole.current.has(id)} readOnly
                 onMouseDown={event => { event.stopPropagation(); if (event.shiftKey) event.preventDefault(); }}
                 onMouseUp={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}
                 onClick={event => { event.stopPropagation(); selectRow(event, id); }} />}
@@ -294,21 +296,16 @@ export default function WorkbenchMessageList(props: Props) {
               onContentMouseUp={cardHandlers.onContentMouseUp}
               headerBetweenIdAuthor={
                 <>
-                  {ballot&&!msg.restricted&&<span>{msg.author}{msg.spending?.reviewWager!==undefined&&` · 押注 ${msg.spending.reviewWager} 点`}</span>}
-                  {reviewedTarget&&<button type="button" title={`跳转到目标消息 ${reviewedTarget.messageId}`}
+                  {ballot&&!msg.restricted&&<span>{msg.author}{msg.spending?.reviewWager!==undefined&&t(' · 押注 {0} 点', msg.spending.reviewWager)}</span>}
+                  {reviewedTarget&&<button type="button" title={t('跳转到目标消息 {0}', reviewedTarget.messageId)}
                     style={{fontSize:11,maxWidth:'100%',overflowWrap:'anywhere'}}
-                    onClick={event=>{event.stopPropagation();handleNavigateToMessage(reviewedTarget.messageId);}}>
-                    目标 {reviewedTarget.messageId}{reviewedTarget.revision&&` · 第 ${reviewedTarget.revision} 版`}
+                    onClick={event=>{event.stopPropagation();handleNavigateToMessage(reviewedTarget.messageId);}}>{t('目标 {0}', reviewedTarget.messageId)}{reviewedTarget.revision&&t(' · 第 {0} 版', reviewedTarget.revision)}
                   </button>}
                   {activeStanceInfo && activeStanceInfo.targetRelId === comparisonTargetId && comparisonReviewed && (
-                    <span style={{ color: recommendationMatchesUser ? 'var(--ink-86efac)' : 'var(--ink-fbbf24)', fontWeight: 600 }}>
-                      当前统计结果：{comparisonRecommendedDisplay === 'disagree' ? '反对' : '赞同'} · {recommendationMatchesUser ? '与你相同' : '与你不同'}
-                    </span>
+                    <span style={{ color: recommendationMatchesUser ? 'var(--ink-86efac)' : 'var(--ink-fbbf24)', fontWeight: 600 }}>{t('当前统计结果：{0} · {1}', comparisonRecommendedDisplay === 'disagree' ? t('反对') : t('赞同'), recommendationMatchesUser ? t('与你相同') : t('与你不同'))}</span>
                   )}
                   {!activeStanceInfo && isCurrentComparisonTarget && activeTargetStanceInfo && (
-                    <span style={{ color: recommendationMatchesUser ? 'var(--ink-86efac)' : 'var(--ink-fbbf24)', fontWeight: 600 }}>
-                      当前统计结果：{comparisonRecommendedDisplay === 'disagree' ? '反对' : '赞同'} · {recommendationMatchesUser ? '与你相同' : '与你不同'}
-                    </span>
+                    <span style={{ color: recommendationMatchesUser ? 'var(--ink-86efac)' : 'var(--ink-fbbf24)', fontWeight: 600 }}>{t('当前统计结果：{0} · {1}', comparisonRecommendedDisplay === 'disagree' ? t('反对') : t('赞同'), recommendationMatchesUser ? t('与你相同') : t('与你不同'))}</span>
                   )}
                   <JoinRecordBadges messageId={msg.id} memberRecords={relatedJoinRelations} containerRecords={outgoingJoinRelations}
                     isContainer={isOrganizationMessage} isEffective={join => effectiveJoinRelationIds.has(join.id)} onOpen={onJoinFilter} compact />
@@ -330,7 +327,7 @@ export default function WorkbenchMessageList(props: Props) {
                       }
                     }}
                     style={{ cursor: 'pointer', textDecoration: 'underline', textUnderlineOffset: 2 }}
-                    title={`跳转到更正消息 ${msg.id}`}
+                    title={t('跳转到更正消息 {0}', msg.id)}
                   >
                     {msg.id}
                   </span>
@@ -340,12 +337,12 @@ export default function WorkbenchMessageList(props: Props) {
                     color: correctionVersion?.valid && !correctionVersion.conflicted ? 'var(--ink-4ade80)' : 'var(--ink-f87171)',
                     textDecoration: 'none',
                   }}>
-                    {correctionVersion?.valid && !correctionVersion.conflicted ? '（有效）' : '（无效）'}
+                    {correctionVersion?.valid && !correctionVersion.conflicted ? t('（有效）') : t('（无效）')}
                   </span>
                 </span>
               ) : undefined}
               headerAfterAuthor={correctionRecords.length > 0 ? (
-                <span><span role="button" tabIndex={0} style={{ color: 'var(--ink-fbbf24)', fontWeight: 600, cursor:'pointer' }} title="双击查看更正记录"
+                <span><span role="button" tabIndex={0} style={{ color: 'var(--ink-fbbf24)', fontWeight: 600, cursor:'pointer' }} title={t('双击查看更正记录')}
                   onClick={event=>{event.stopPropagation();props.onCorrectionCompare?.(event,correctionRecords[0].relationMessageId);}} onDoubleClick={event=>{event.stopPropagation();props.onCorrectionHistory?.(event,correctionRecords[0].relationMessageId);}}
                   onKeyDown={event=>{if(event.key==='Enter'){event.stopPropagation();props.onCorrectionCompare?.(event as unknown as React.MouseEvent,correctionRecords[0].relationMessageId);}}}>
                   ✏ {correctionRecords.length}
@@ -377,7 +374,7 @@ export default function WorkbenchMessageList(props: Props) {
                           : (payload?.notifyUserIds ?? []).map(id => ({ id, username: id }));
                         return notifyUsers.length > 0 ? (
                           <span
-                            title="通知关系标签"
+                            title={t('通知关系标签')}
                             style={{ fontSize: 10, fontWeight: 600, padding: "1px 6px", borderRadius: 4, background: "var(--surface-rgba-59-130-246-0-18)", color: "var(--ink-93c5fd)", border: "1px solid var(--line-rgba-59-130-246-0-45)", display: "inline-flex", alignItems: "center", gap: 3 }}
                           >
                             {notifyUsers.map((notifyUser, index) => (
@@ -395,24 +392,24 @@ export default function WorkbenchMessageList(props: Props) {
                                     }
                                   }}
                                   style={{ color: "var(--ink-bfdbfe)", cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 2, fontFamily: "monospace" }}
-                                  title={`在清爽视图中查看 ${notifyUser.username} 的消息`}
+                                  title={t('在清爽视图中查看 {0} 的消息', notifyUser.username)}
                                 >
                                   {notifyUser.id}
                                 </span>
                               </React.Fragment>
                             ))}
-                            <span>：通知</span>
+                            <span>{t('：通知')}</span>
                           </span>
                         ) : null;
                       })()}
-                      {suppressedRelIds.has(msg.id) && <span style={{ fontSize: 10, fontWeight: 600, padding: "1px 6px", borderRadius: 4, background: "var(--surface-rgba-239-68-68-0-2)", color: "var(--ink-fca5a5)", border: "1px solid var(--line-rgba-239-68-68-0-35)" }}>{activeTargetStanceInfo?.type === 'disagree' ? '你已反对 · 点赞同恢复' : '当前未生效'}</span>}
-                      {rejectedContainerIds.has(msg.id) && <span style={{ fontSize: 10, fontWeight: 600, padding: "1px 6px", borderRadius: 4, background: "var(--surface-rgba-251-191-36-0-15)", color: "var(--ink-fbbf24)", border: "1px solid var(--line-rgba-251-191-36-0-3)" }} title="社区反对多于赞同，该分类已暂时解散">社区已反对 · 双击预览</span>}
-                      {overriddenStanceRelIds.has(msg.id) && <span style={{ fontSize: 10, fontWeight: 600, padding: "1px 6px", borderRadius: 4, background: "var(--surface-rgba-255-255-255-0-04)", color: "var(--ink-6b7280-2)", border: "1px solid var(--line-rgba-255-255-255-0-1)" }}>已失效</span>}
+                      {suppressedRelIds.has(msg.id) && <span style={{ fontSize: 10, fontWeight: 600, padding: "1px 6px", borderRadius: 4, background: "var(--surface-rgba-239-68-68-0-2)", color: "var(--ink-fca5a5)", border: "1px solid var(--line-rgba-239-68-68-0-35)" }}>{activeTargetStanceInfo?.type === 'disagree' ? t('你已反对 · 点赞同恢复') : t('当前未生效')}</span>}
+                      {rejectedContainerIds.has(msg.id) && <span style={{ fontSize: 10, fontWeight: 600, padding: "1px 6px", borderRadius: 4, background: "var(--surface-rgba-251-191-36-0-15)", color: "var(--ink-fbbf24)", border: "1px solid var(--line-rgba-251-191-36-0-3)" }} title={t('社区反对多于赞同，该分类已暂时解散')}>{t('社区已反对 · 双击预览')}</span>}
+                      {overriddenStanceRelIds.has(msg.id) && <span style={{ fontSize: 10, fontWeight: 600, padding: "1px 6px", borderRadius: 4, background: "var(--surface-rgba-255-255-255-0-04)", color: "var(--ink-6b7280-2)", border: "1px solid var(--line-rgba-255-255-255-0-1)" }}>{t('已失效')}</span>}
                     </div>
                   )}
                   {summaryCoverages.length > 0 && (
                     <div style={{ marginBottom: ctx.isRelationRecord ? 0 : 6, order: 1, display: "flex", gap: 6, flexWrap: "wrap" }}>
-                      {summaryCoverages.map(item => <span key={item.summaryId} style={{ minWidth: 0, maxWidth: "100%", fontSize: 10, fontWeight: 600, padding: "1px 6px", borderRadius: 4, background: "var(--surface-rgba-245-158-11-0-14)", color: "var(--ink-fcd34d)", border: "1px solid var(--line-rgba-245-158-11-0-28)", overflowWrap: 'anywhere' }}>非线性视图由总结「{item.title}」覆盖</span>)}
+                      {summaryCoverages.map(item => <span key={item.summaryId} style={{ minWidth: 0, maxWidth: "100%", fontSize: 10, fontWeight: 600, padding: "1px 6px", borderRadius: 4, background: "var(--surface-rgba-245-158-11-0-14)", color: "var(--ink-fcd34d)", border: "1px solid var(--line-rgba-245-158-11-0-28)", overflowWrap: 'anywhere' }}>{t('非线性视图由总结「{0}」覆盖', item.title)}</span>)}
                     </div>
                   )}
                 </>
@@ -426,7 +423,7 @@ export default function WorkbenchMessageList(props: Props) {
             >
               {msg.kind === 'join' ? (
                 <div style={{ color: 'var(--ink-cbd5e1)', fontSize: 12, lineHeight: 1.7, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', order: 1, minWidth: 0 }}>
-                  <span>目标 ID：</span>
+                  <span>{t('目标 ID：')}</span>
                   {(msg.joinInfo?.targetIds ?? []).length > 0 ? msg.joinInfo!.targetIds.map(targetId => {
                     const target=joinEntry?.targets.find(target=>target.id===targetId);
                     return <span key={targetId} data-join-target={targetId} style={{display:'inline-flex',alignItems:'center',gap:4,maxWidth:'100%',flexWrap:'wrap',fontSize:12}}>
@@ -435,43 +432,41 @@ export default function WorkbenchMessageList(props: Props) {
                       type="button"
                       onClick={event => { event.stopPropagation(); handleNavigateToMessage(targetId); }}
                       style={{ fontSize: 11, padding: '1px 6px', borderRadius: 4, border: '1px solid var(--line-rgba-59-130-246-0-45)', background: 'var(--surface-rgba-59-130-246-0-16)', color: 'var(--ink-93c5fd)', cursor: 'pointer', fontFamily: 'monospace' }}
-                      title={`跳转到目标消息 ${targetId}`}
+                      title={t('跳转到目标消息 {0}', targetId)}
                     >{targetId}</button>
-                    {targetId===props.display.joinFilterTargetId&&<span data-join-target-self={targetId} style={{fontSize:10,color:'var(--ink-9ca3af)',whiteSpace:'nowrap'}}>（自身）</span>}
+                    {targetId===props.display.joinFilterTargetId&&<span data-join-target-self={targetId} style={{fontSize:10,color:'var(--ink-9ca3af)',whiteSpace:'nowrap'}}>{t('（自身）')}</span>}
                     {target&&<span data-join-target-location={target.location} data-join-target-adopted={target.adopted?'true':'false'}
                       style={{fontSize:10,padding:'0 5px',borderRadius:3,background:target.location==='outside'?'var(--surface-rgba-245-158-11-0-14)':target.location==='nested'?'var(--surface-rgba-59-130-246-0-14)':'var(--surface-rgba-148-163-184-0-12)',
                         color:target.location==='outside'?'var(--ink-fbbf24)':target.location==='nested'?'var(--ink-bfdbfe)':'var(--ink-94a3b8)',fontWeight:target.location==='outside'?600:undefined}}>
-                      {JOIN_TARGET_LOCATION_LABELS[target.location]}{joinEntry?.adopted&&!target.adopted?' · 此目标未采用':''}
+                      {JOIN_TARGET_LOCATION_LABELS[target.location]}{joinEntry?.adopted&&!target.adopted?t(' · 此目标未采用'):''}
                     </span>}
                     </span>;
-                  }) : <span>无</span>}
+                  }) : <span>{t('无')}</span>}
                   {msg.joinInfo?.containerId ? (
                     <><JoinEndpointType messageId={msg.joinInfo.containerId} messages={msgMap} containerType={msg.joinInfo.containerType} containerLabel/><button
                       type="button"
                       onClick={event => { event.stopPropagation(); handleNavigateToMessage(msg.joinInfo!.containerId); }}
                       style={{ fontSize: 11, padding: '1px 6px', borderRadius: 4, border: '1px solid var(--line-rgba-16-185-129-0-45)', background: 'var(--surface-rgba-16-185-129-0-16)', color: 'var(--ink-a7f3d0)', cursor: 'pointer', fontFamily: 'monospace' }}
-                      title={`跳转到容器消息 ${msg.joinInfo.containerId}`}
+                      title={t('跳转到容器消息 {0}', msg.joinInfo.containerId)}
                     >{msg.joinInfo.containerId}</button></>
-                  ) : <span>无</span>}
+                  ) : <span>{t('无')}</span>}
                 </div>
               ) : msg.relationType === 'correct' ? (
                 <div style={{ display: 'contents' }}>
-                  <div style={{ fontSize: 12, color: 'var(--ink-fbbf24)', order: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
-                    目标：
-                    {correctionTarget && (
+                  <div style={{ fontSize: 12, color: 'var(--ink-fbbf24)', order: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{t('目标：')}{correctionTarget && (
                       <button
                         type="button"
                         onClick={event => { event.stopPropagation(); handleNavigateFromCorrectionTemporaryCategory(correctionTarget.id, false); }}
                         style={{ marginLeft: 6, padding: '2px 7px', borderRadius: 999, border: '1px solid var(--line-rgba-96-165-250-0-5)', background: 'var(--surface-rgba-59-130-246-0-16)', color: 'var(--ink-93c5fd)', cursor: 'pointer', fontSize: 11, maxWidth: '100%', overflowWrap: 'anywhere' }}
-                        title={`跳转到目标消息 ${correctionTarget.id}`}
+                        title={t('跳转到目标消息 {0}', correctionTarget.id)}
                       >
                         {correctionTarget.id}
                       </button>
                     )}
                   </div>
                   <div style={{ borderLeft: '3px solid var(--line-0d9488)', background: 'var(--surface-rgba-13-148-136-0-12)', padding: '6px 8px', order: 3, flexBasis: '100%', minWidth: 0, fontSize: 12 }}>
-                    {msg.relationPayload?.correctionKind === 'WIDTH' ? <div style={{color:'var(--ink-5eead4)'}}>宽度调整 · {msg.relationPayload.correctionWidth} px</div> : <>
-                    <div style={{ fontSize: 11, color: 'var(--ink-5eead4)', marginBottom: 3 }}>{'修正文字'} · start={correctionRange.start} len={correctionRange.len}</div>
+                    {msg.relationPayload?.correctionKind === 'WIDTH' ? <div style={{color:'var(--ink-5eead4)'}}>{t('宽度调整 · {0} px', msg.relationPayload.correctionWidth)}</div> : <>
+                    <div style={{ fontSize: 11, color: 'var(--ink-5eead4)', marginBottom: 3 }}>{t('修正文字')} · start={correctionRange.start} len={correctionRange.len}</div>
                     <div style={{ whiteSpace: 'pre-wrap', color: 'var(--ink-fca5a5)' }}>
                       {formatCorrectionSummary(correctionTargetText, correctionReplacement)}
                     </div>
@@ -485,11 +480,11 @@ export default function WorkbenchMessageList(props: Props) {
           );
         };
   if(joinGroups)return <div data-container-join-records={props.joinRecordContext!.containerId} style={{display:'grid',gap:16}}>
-    {([{key:'adopted',label:'当前采用',entries:joinGroups.adopted},{key:'unadopted',label:'未采用',entries:joinGroups.unadopted}] as const).map(group=><section key={group.key}
-      aria-label={`${group.label}的被加入记录`} data-join-record-group={group.key}>
-      <h3 style={{fontSize:13,fontWeight:600,margin:'0 0 8px',padding:'5px 8px',borderLeft:`3px solid ${group.key==='adopted'?'var(--line-34d399)':'var(--line-94a3b8)'}`,color:group.key==='adopted'?'var(--ink-a7f3d0)':'var(--ink-cbd5e1)',background:'var(--surface-1b2430)'}}>{group.label}（{group.entries.length} 条）</h3>
+    {([{key:'adopted',label:t('当前采用'),entries:joinGroups.adopted},{key:'unadopted',label:t('未采用'),entries:joinGroups.unadopted}] as const).map(group=><section key={group.key}
+      aria-label={t('{0}的被加入记录', group.label)} data-join-record-group={group.key}>
+      <h3 style={{fontSize:13,fontWeight:600,margin:'0 0 8px',padding:'5px 8px',borderLeft:`3px solid ${group.key==='adopted'?'var(--line-34d399)':'var(--line-94a3b8)'}`,color:group.key==='adopted'?'var(--ink-a7f3d0)':'var(--ink-cbd5e1)',background:'var(--surface-1b2430)'}}>{t('{0}（{1} 条）', group.label, group.entries.length)}</h3>
       {group.entries.length?<VirtualMessageList ids={group.entries.map(entry=>entry.id)} pinned={pins}>{renderMessage}</VirtualMessageList>
-        :<div style={{padding:'4px 8px',fontSize:12,color:'var(--ink-94a3b8)'}}>暂无{group.label}的被加入记录。</div>}
+        :<div style={{padding:'4px 8px',fontSize:12,color:'var(--ink-94a3b8)'}}>{t('暂无{0}的被加入记录。', group.label)}</div>}
     </section>)}
   </div>;
   return <VirtualMessageList ids={rowIds} pinned={pins}>{renderMessage}</VirtualMessageList>;

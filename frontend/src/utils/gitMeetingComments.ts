@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { ExportData } from '../api/client';
 import { emptyMeetingIdentity, MAX_MEETING_BYTES } from './meetingIdentity';
 import { readDeviceBatch, signDeviceBatch } from './meetingDevice';
@@ -66,19 +67,19 @@ const editHistoryQuery = `query GonglunCommentEdits($ids: [ID!]!) {
 
 export function gitMeetingCommentSource(issueUrl: string): GitMeetingCommentSource {
   let url: URL;
-  try { url = new URL(issueUrl.trim()); } catch { throw new Error('请输入完整的 GitHub Issue 讨论链接。'); }
+  try { url = new URL(issueUrl.trim()); } catch { throw new Error(translate('请输入完整的 GitHub Issue 讨论链接。')); }
   const match = /^\/([\w-]+)\/([\w.-]+)\/issues\/([1-9]\d*)\/?$/.exec(url.pathname);
   if (url.origin !== 'https://github.com' || url.username || url.password || !match || !isNumber(Number(match[3]))) {
-    throw new Error('请使用形如 https://github.com/组织名/仓库名/issues/1 的讨论链接。');
+    throw new Error(translate('请使用形如 https://github.com/组织名/仓库名/issues/1 的讨论链接。'));
   }
   const expectedMeetingId = url.hash.startsWith('#gonglun-') ? url.hash.slice(9) : undefined;
-  if (expectedMeetingId !== undefined && !uuid.test(expectedMeetingId)) throw new Error('无法识别这场讨论，邀请中的讨论编号无效。');
+  if (expectedMeetingId !== undefined && !uuid.test(expectedMeetingId)) throw new Error(translate('无法识别这场讨论，邀请中的讨论编号无效。'));
   return { repository: githubRepositoryUrl(match[1] + '/' + match[2]), issue: Number(match[3]),
     ...(expectedMeetingId && { expectedMeetingId }) };
 }
 
 export function gitMeetingIssueUrl(source: GitMeetingCommentSource, invitationId?: string) {
-  if (!isNumber(source.issue)) throw new Error('GitHub 讨论编号无效。');
+  if (!isNumber(source.issue)) throw new Error(translate('GitHub 讨论编号无效。'));
   return githubRepositoryUrl(source.repository) + '/issues/' + source.issue + (invitationId ? '#gonglun-' + invitationId : '');
 }
 
@@ -95,12 +96,12 @@ function markedJson(body: unknown, marker: string): unknown {
 
 function roomMetadata(issue: Record<string, unknown>, number: number) {
   if (issue.number !== number || 'pull_request' in issue || !associations.has(String(issue.author_association))) {
-    throw new Error('请选择由仓库所有者、组织成员或协作者在公论中创建的 GitHub Issue。');
+    throw new Error(translate('请选择由仓库所有者、组织成员或协作者在公论中创建的 GitHub Issue。'));
   }
   const data = markedJson(issue.body, issueMarker);
   if (!isObject(data) || typeof data.meetingId !== 'string' || !uuid.test(data.meetingId) || typeof data.title !== 'string' ||
       !data.title.trim() || data.title.length > 200 || !validDate(data.createdAt) || new Date(data.createdAt).toISOString() !== data.createdAt) {
-    throw new Error('无法识别这场讨论，请检查 GitHub Issue 中的讨论信息。');
+    throw new Error(translate('无法识别这场讨论，请检查 GitHub Issue 中的讨论信息。'));
   }
   return { meetingId: data.meetingId, title: data.title, createdAt: data.createdAt };
 }
@@ -117,7 +118,7 @@ function nextPageLink(response: Response) {
 }
 
 function issueSummaries(data: unknown, searchedRepository?: string) {
-  if (!Array.isArray(data)) throw new Error('GitHub 返回的 Issue 列表无效。');
+  if (!Array.isArray(data)) throw new Error(translate('GitHub 返回的 Issue 列表无效。'));
   return data.flatMap(issue => {
     if (!isObject(issue) || 'pull_request' in issue || !isNumber(issue.number) || typeof issue.title !== 'string') return [];
     if (searchedRepository && (typeof issue.repository_url !== 'string' || issue.repository_url.toLowerCase() !== searchedRepository)) return [];
@@ -140,7 +141,7 @@ function nextGitHubPage(response: Response, current: GitIssuePagePosition): GitI
   const after = params.get('after'), before = params.get('before');
   const page = params.has('page') ? Number(params.get('page')) : current.page + 1;
   if (!isNumber(page) || (after && before) || (after && after === current.after) || (before && before === current.before)
-    || (!after && !before && page <= current.page)) throw new Error('GitHub 未返回有效的下一页位置，请重新读取列表。');
+    || (!after && !before && page <= current.page)) throw new Error(translate('GitHub 未返回有效的下一页位置，请重新读取列表。'));
   return { page, ...(after && { after }), ...(before && { before }) };
 }
 
@@ -160,7 +161,7 @@ export async function listGitRepositoryIssues(repository: string, token: string,
     if (!isNumber(number)) return { items: [], nextPage: null };
     try {
       const { data } = await gitHubRequest(repoApi + '/issues/' + number, token, signal);
-      if (!isObject(data) || data.number !== number) throw new Error('GitHub 返回的 Issue 编号与请求不符。');
+      if (!isObject(data) || data.number !== number) throw new Error(translate('GitHub 返回的 Issue 编号与请求不符。'));
       return { items: issueSummaries([data]), nextPage: null };
     } catch (error) {
       if (error instanceof GitHubRequestError && (error.status === 404 || error.status === 410)) return { items: [], nextPage: null };
@@ -172,28 +173,28 @@ export async function listGitRepositoryIssues(repository: string, token: string,
   params.set('q', 'repo:' + repo + ' is:issue in:title ' + keywords);
   try {
     const { response, data } = await gitHubRequest('https://api.github.com/search/issues?' + params, token, signal);
-    if (!isObject(data)) throw new Error('GitHub 返回的搜索结果无效。');
+    if (!isObject(data)) throw new Error(translate('GitHub 返回的搜索结果无效。'));
     const nextPage = current.page * issuesPerPage < issueSearchLimit ? nextGitHubPage(response, current) : null;
     return { items: issueSummaries(data.items, repoApi), nextPage,
       ...(data.incomplete_results === true && { partial: true }),
       ...(Number(data.total_count) > issueSearchLimit && { searchLimit: issueSearchLimit }) };
   } catch (error) {
-    if (error instanceof GitHubRequestError && error.status === 422) error.message = 'GitHub 未接受这次搜索，请检查仓库访问权限或调整关键词。';
+    if (error instanceof GitHubRequestError && error.status === 422) error.message = translate('GitHub 未接受这次搜索，请检查仓库访问权限或调整关键词。');
     throw error;
   }
 }
 
 export class GitIssueCreationUnconfirmed extends Error {
   constructor(readonly repository: string, createdNumber?: number) {
-    super(createdNumber ? 'GitHub 已创建 Issue #' + createdNumber + '。公论讨论需要由仓库所有者、组织成员或协作者创建。'
-      : 'GitHub 尚未确认新建结果。请先在仓库的 Issues 中查看，若讨论已创建，复制链接即可进入。');
+    super(createdNumber ? translate('GitHub 已创建 Issue #') + createdNumber + translate('。公论讨论需要由仓库所有者、组织成员或协作者创建。')
+      : translate('GitHub 尚未确认新建结果。请先在仓库的 Issues 中查看，若讨论已创建，复制链接即可进入。'));
   }
 }
 
 export async function createGitMeetingCommentRoom(repository: string, title: string, token: string, signal: AbortSignal) {
-  if (!token.trim()) throw new Error('新建讨论需要有 Issues 写权限的 GitHub 账号。');
+  if (!token.trim()) throw new Error(translate('新建讨论需要有 Issues 写权限的 GitHub 账号。'));
   title = title.trim();
-  if (!title || title.length > 200) throw new Error('讨论名称应为 1 至 200 个字符。');
+  if (!title || title.length > 200) throw new Error(translate('讨论名称应为 1 至 200 个字符。'));
   const data = { meetingId: crypto.randomUUID(), title, createdAt: new Date().toISOString() };
   const normalized = githubRepositoryUrl(repository);
   const body = issueMarker + JSON.stringify(data);
@@ -264,40 +265,40 @@ export class GitMeetingComments {
 
   async open(signal: AbortSignal) {
     const { data: issue } = await gitHubRequest(this.issueApi, this.token, signal);
-    if (!isObject(issue)) throw new Error('GitHub 返回的讨论无效。');
+    if (!isObject(issue)) throw new Error(translate('GitHub 返回的讨论无效。'));
     const room = await parseRoom(issue, this.source.issue);
     if (this.source.expectedMeetingId && this.source.expectedMeetingId !== room.id)
-      throw new Error('无法识别这场讨论，Issue 中的编号与邀请不一致。');
+      throw new Error(translate('无法识别这场讨论，Issue 中的编号与邀请不一致。'));
     const key = 'gonglun:git-room:' + gitMeetingIssueUrl(this.source);
     const pinned = localStorage.getItem(key);
     const identity = JSON.stringify([room.id, room.title, room.createdAt]);
-    if (pinned && pinned !== room.id && pinned !== identity) throw new Error('无法识别这场讨论，Issue 中的讨论信息已改变。');
+    if (pinned && pinned !== room.id && pinned !== identity) throw new Error(translate('无法识别这场讨论，Issue 中的讨论信息已改变。'));
     localStorage.setItem(key, identity);
     return room;
   }
 
   async prepare(delta: GitMeetingDelta) {
-    if (!isNumber(this.githubUserId)) throw new Error('请先连接 GitHub 账号后发言。');
+    if (!isNumber(this.githubUserId)) throw new Error(translate('请先连接 GitHub 账号后发言。'));
     return signDeviceBatch(delta, gitMeetingIssueUrl(this.source), this.githubUserId);
   }
 
   async append(delta: GitMeetingDelta, signal: AbortSignal) {
-    if (!this.token) throw new Error('请先连接有 Issues 写权限的 GitHub 账号。');
-    if (!delta.entries.length) throw new Error('本次没有需要发送的发言。');
+    if (!this.token) throw new Error(translate('请先连接有 Issues 写权限的 GitHub 账号。'));
+    if (!delta.entries.length) throw new Error(translate('本次没有需要发送的发言。'));
     const body = commentMarker + JSON.stringify(await this.prepare(delta));
-    if (Array.from(body).length > 65536) throw new Error('此条 GitHub 评论超过 65,536 个字符，请缩短正文或分开发送。');
+    if (Array.from(body).length > 65536) throw new Error(translate('此条 GitHub 评论超过 65,536 个字符，请缩短正文或分开发送。'));
     const { response, data: item } = await gitHubRequest(this.issueApi + '/comments', this.token, signal, { body }).catch(error => {
       signal.throwIfAborted();
       if (error instanceof RequestTimeoutError || error instanceof TypeError)
-        throw new Error('GitHub 尚未确认这条发言。可先同步讨论，重试时会核对原记录。', { cause: error });
+        throw new Error(translate('GitHub 尚未确认这条发言。可先同步讨论，重试时会核对原记录。'), { cause: error });
       throw error;
     });
     if (response.status !== 201 || !isObject(item) || !isNumber(item.id) || typeof item.body !== 'string' ||
       item.body.replace('\r\n', '\n') !== body || !isObject(item.user) || item.user.id !== this.githubUserId) {
-      throw new Error('GitHub 未确认这条发言，请同步后重试。');
+      throw new Error(translate('GitHub 未确认这条发言，请同步后重试。'));
     }
     if (!associations.has(String(item.author_association))) {
-      throw new Error('此账号需要成为仓库协作者或所属组织成员，发言才能进入公论讨论。');
+      throw new Error(translate('此账号需要成为仓库协作者或所属组织成员，发言才能进入公论讨论。'));
     }
   }
 
@@ -321,7 +322,7 @@ export class GitMeetingComments {
       const seen: GitCommentObservation = { origin, entries: [], modified: [] };
       if (raw) {
         bytes += utf8.encode(String(body)).length;
-        if (bytes > MAX_MEETING_BYTES) throw new Error('此次新增讨论超过 32 MiB。');
+        if (bytes > MAX_MEETING_BYTES) throw new Error(translate('此次新增讨论超过 32 MiB。'));
         const checked = await readDeviceBatch(raw, { meetingId: meeting.id, baseHash: meeting.baseHash }, scope.source, authorId);
         for (const e of checked.entries) {
           const entry = { ...e, speaker: login };
@@ -401,7 +402,7 @@ export class GitMeetingComments {
           canRecoverCursor = false;
           continue;
         }
-        throw new Error('GitHub 未能读取讨论评论，请检查 Issue 链接和仓库权限。');
+        throw new Error(translate('GitHub 未能读取讨论评论，请检查 Issue 链接和仓库权限。'));
       }
       const issue = result?.data?.repository?.issue;
       const anchor = issue?.tail;
@@ -426,10 +427,10 @@ export class GitMeetingComments {
         return page;
       }
       const comments = issue?.comments;
-      if (!Array.isArray(comments?.nodes) || typeof comments.pageInfo?.hasNextPage !== 'boolean') throw new Error('GitHub 返回的评论分页无效。');
+      if (!Array.isArray(comments?.nodes) || typeof comments.pageInfo?.hasNextPage !== 'boolean') throw new Error(translate('GitHub 返回的评论分页无效。'));
       const { endCursor, hasNextPage } = comments.pageInfo;
       if ((hasNextPage || comments.nodes.length > 0) && (typeof endCursor !== 'string' || !endCursor || endCursor === after)) {
-        throw new Error('GitHub 未返回新的评论游标。');
+        throw new Error(translate('GitHub 未返回新的评论游标。'));
       }
       for (const node of comments.nodes) {
         if (validDate(node?.createdAt)) markSeen(mark, new Date(node.createdAt).toISOString(), Number(node.fullDatabaseId));
@@ -459,7 +460,7 @@ export class GitMeetingComments {
     if (position.before) url.searchParams.set('before', position.before);
     const mark: Watermark = { time: previous?.time ?? null, ids: [...(previous?.ids ?? [])] };
     const { response, data: items } = await gitHubRequest(url.href, this.token, signal);
-    if (!Array.isArray(items)) throw new Error('GitHub 返回的评论列表无效。');
+    if (!Array.isArray(items)) throw new Error(translate('GitHub 返回的评论列表无效。'));
     for (const item of items) {
       if (!isObject(item) || !isNumber(item.id) || !validDate(item.created_at)) continue;
       const at = new Date(validDate(item.updated_at) ? item.updated_at : item.created_at).toISOString();

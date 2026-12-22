@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { ExportData } from '../api/client';
 import { getExportCacheReference } from '../utils/exportViewerCache';
@@ -12,7 +13,7 @@ type Save = (next: ExportData, expected: ExportData) => Promise<void>;
 type Writer = (delta: WpsMeetingDelta) => Promise<MeetingEditConfirmation>;
 type Progress = { checkpoint: WpsMeetingCheckpoint; ids: string[] };
 const activeWriters = new Map<string, Writer>();
-const connecting = { message: '正在连接 WPS 会议…', failed: false };
+const connecting = { get message() { return translate('正在连接 WPS 会议…'); }, failed: false };
 
 function bindingKey(meeting: NonNullable<ExportData['meeting']>, url: string) {
   return JSON.stringify([meeting.id, meeting.baseHash, url]);
@@ -23,9 +24,9 @@ export async function confirmWpsMeetingEdit(candidate: ExportData, expected: Exp
   const url = configuredWpsMeetingUrl(expected.meeting, getExportCacheReference(expected));
   if (url === undefined || !expected.meeting) return false;
   const write = activeWriters.get(bindingKey(expected.meeting, url));
-  if (!write) throw new Error('WPS 会议尚未连接，请稍后重新发送。');
+  if (!write) throw new Error(translate('WPS 会议尚未连接，请稍后重新发送。'));
   const delta = await exportMeetingDelta(candidate);
-  if (delta.meetingId !== expected.meeting.id || delta.baseHash !== expected.meeting.baseHash) throw new Error('已切换会议，请在当前会议重新发送。');
+  if (delta.meetingId !== expected.meeting.id || delta.baseHash !== expected.meeting.baseHash) throw new Error(translate('已切换会议，请在当前会议重新发送。'));
   const previous = new Set(expected.messages.map(message => message.id));
   const entries = delta.entries.filter(entry => !previous.has(entry.id));
   if (!entries.length) return false;
@@ -110,7 +111,7 @@ export function useWpsMeetingSync(data: ExportData, onSave: Save) {
             for (const { delta } of page.batches) { entries.push(...delta.entries); modified.push(...delta.modified ?? []); }
             if (!page.hasMore) {
               if (full && !recognized && (occupied || started.meetingIntegrity && started.messages.length))
-                throw new Error('无法识别这场讨论，请核对 WPS 表格中的讨论记录。');
+                throw new Error(translate('无法识别这场讨论，请核对 WPS 表格中的讨论记录。'));
               return { entries, modified, progress: page.checkpoint };
             }
             cursor = page.checkpoint;
@@ -131,10 +132,10 @@ export function useWpsMeetingSync(data: ExportData, onSave: Save) {
           try { sessionStorage.setItem(progressKey, JSON.stringify({ checkpoint, ids: [...ids] })); }
           catch { /* Storage quota only costs a replay on reopen. */ }
         }
-        status('WPS 会议已连接');
+        status(translate('WPS 会议已连接'));
       } catch (error) {
         delay = 5000;
-        status(error instanceof Error ? error.message : '无法读取 WPS 会议。', true);
+        status(error instanceof Error ? error.message : translate('无法读取 WPS 会议。'), true);
       } finally {
         reading = false;
         if (!signal.aborted) {
@@ -146,20 +147,20 @@ export function useWpsMeetingSync(data: ExportData, onSave: Save) {
     const write: Writer = async delta => {
       try {
         const receipt = await withTransport(async connection => {
-          if (!navigator.onLine) throw new Error('当前设备已离线，请联网后重新发送。');
+          if (!navigator.onLine) throw new Error(translate('当前设备已离线，请联网后重新发送。'));
           connection.assertWritable();
           const result = await publishCloudMeetingDelta(delta, {
             provider: 'WPS', archiveKey: key, signal, prepare: batch => connection.prepare(batch),
             readForRetry: prior => connection.readForRetry(prior, signal),
             append: batch => connection.append(batch, signal),
           });
-          if (!navigator.onLine) throw new Error('连接已中断，请恢复网络并核对会议记录。');
+          if (!navigator.onLine) throw new Error(translate('连接已中断，请恢复网络并核对会议记录。'));
           return result;
         });
         signal.throwIfAborted();
         return receipt;
       } catch (error) {
-        status(error instanceof Error ? error.message : 'WPS 未确认此次发言。', true);
+        status(error instanceof Error ? error.message : translate('WPS 未确认此次发言。'), true);
         throw error;
       }
     };

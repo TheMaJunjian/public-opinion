@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { PointerEvent, ReactNode } from 'react';
 import type { LeaderboardWindowSize } from '../utils/leaderboardPreferences';
@@ -40,6 +41,7 @@ interface Props {
 }
 
 export default function LeaderboardWindow({ size, contentWidth, onSizeChange, onClose, scrollResetKey, header, footer, children }: Props) {
+  const t = useTranslation();
   const dialogRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -120,13 +122,13 @@ export default function LeaderboardWindow({ size, contentWidth, onSizeChange, on
   return (
     <PopupOverlay contentRef={dialogRef} zIndex={1500} background={DIALOG_BACKDROP}
       onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-      <div ref={viewportRef} role="region" aria-label="排行榜窗口区域" tabIndex={0} data-gesture-disabled="true"
+      <div ref={viewportRef} role="region" aria-label={t('排行榜窗口区域')} tabIndex={0} data-gesture-disabled="true"
         style={{ width: '100%', height: '100%', overflow: 'auto', overscrollBehavior: 'contain' }}
         onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
         <div ref={stageRef}
           style={{ position: 'relative', display: 'flex', width: 'max-content', height: 'max-content', minWidth: '100%', minHeight: '100%', padding: 16, boxSizing: 'border-box' }}
           onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-          <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="排行榜" data-leaderboard-sizing={size ? 'manual' : 'auto'}
+          <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t('排行榜')} data-leaderboard-sizing={size ? 'manual' : 'auto'}
             style={{
               ...dialogStyles.panel,
               ...(size ? MANUAL_LAYOUT : {}),
@@ -142,8 +144,8 @@ export default function LeaderboardWindow({ size, contentWidth, onSizeChange, on
             <div style={{ position: 'sticky', bottom: 0, left: 0, zIndex: 5, flexShrink: 0, width: '100%', maxWidth: Math.max(280, viewportWidth - 32), background: dialogStyles.panel.background, borderRadius: '0 0 var(--dialog-radius) var(--dialog-radius)' }}>
               {footer}
             </div>
-            <span role="separator" aria-label="调整排行榜宽高" aria-orientation="horizontal" tabIndex={0}
-              title="拖动调整宽高，松开后居中；方向键也可调整，双击恢复自适应"
+            <span role="separator" aria-label={t('调整排行榜宽高')} aria-orientation="horizontal" tabIndex={0}
+              title={t('拖动调整宽高，松开后居中；方向键也可调整，双击恢复自适应')}
               style={{ position: 'absolute', right: 0, bottom: 0, width: 20, height: 20, zIndex: 6, cursor: 'nwse-resize', touchAction: 'none', userSelect: 'none', background: 'repeating-linear-gradient(135deg, transparent 0 3px, var(--surface-64748b) 3px 4px)', clipPath: 'polygon(100% 0, 100% 100%, 0 100%)' }}
               onPointerDown={startResize}
               onPointerMove={event => {

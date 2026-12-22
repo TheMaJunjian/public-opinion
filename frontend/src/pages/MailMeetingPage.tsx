@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { MailMeetingAccess, MailMeetingIdentity } from '@gonglun/core';
@@ -14,6 +15,7 @@ import { prepareMeetingViewer } from '../utils/prepareMeetingViewer';
 import '../components/ExportViewerModal.css';
 
 function Entry({ id }: { id?: string }) {
+  const t = useTranslation();
   const navigate = useNavigate();
   const [account, setAccount] = useState<MailAccountStatus>();
   const [access, setAccess] = useState<MailMeetingAccess>();
@@ -62,7 +64,7 @@ function Entry({ id }: { id?: string }) {
         }
       }
     })().catch((cause) => {
-      if (!signal.aborted) setError(cause instanceof Error ? cause.message : '无法打开邮箱讨论。');
+      if (!signal.aborted) setError(cause instanceof Error ? cause.message : t('无法打开邮箱讨论。'));
     });
     return () => operation.abort();
     // The route recreates Entry when the meeting ID changes.
@@ -111,7 +113,7 @@ function Entry({ id }: { id?: string }) {
         setSent(true);
       }
     } catch (cause) {
-      if (!signal.aborted) setError(cause instanceof Error ? cause.message : '操作失败，请重试。');
+      if (!signal.aborted) setError(cause instanceof Error ? cause.message : t('操作失败，请重试。'));
     } finally {
       if (!signal.aborted) setBusy(false);
     }
@@ -120,33 +122,26 @@ function Entry({ id }: { id?: string }) {
   return (
     <section className="viewer-source feishu-meeting-entry" aria-labelledby="mail-meeting-title">
       <h2 id="mail-meeting-title">
-        {id ? (access?.state === 'invited' ? access.title : '加入邮箱讨论') : '创建邮箱讨论'}
+        {id ? (access?.state === 'invited' ? access.title : t('加入邮箱讨论')) : t('创建邮箱讨论')}
       </h2>
       {connecting ? (
         error ? (
-          <button style={dialogStyles.button} onClick={() => setRetry((value) => value + 1)}>
-            重试
-          </button>
+          <button style={dialogStyles.button} onClick={() => setRetry((value) => value + 1)}>{t('重试')}</button>
         ) : (
-          <p role="status">正在打开讨论…</p>
+          <p role="status">{t('正在打开讨论…')}</p>
         )
       ) : account?.enabled === false ? (
-        <p role="status">本站尚未启用邮箱存储。站点管理员需设置 MAIL_MEETING_KEY 后重启服务。</p>
+        <p role="status">{t('本站尚未启用邮箱存储。站点管理员需设置 MAIL_MEETING_KEY 后重启服务。')}</p>
       ) : access?.state === 'waiting' ? (
-        <p role="status">
-          {access.status.error ??
+        <p role="status">{t('{0}收到回信后会自动进入讨论，可以稍后从「我的邮箱邀请」回来。', access.status.error ??
             (access.status.joinSent
-              ? '入会请求已发送，等待归档端确认。'
-              : '入会请求已排队，等待归档端确认。')}
-          收到回信后会自动进入讨论，可以稍后从「我的邮箱邀请」回来。
-        </p>
+              ? t('入会请求已发送，等待归档端确认。')
+              : t('入会请求已排队，等待归档端确认。')))}</p>
       ) : (
         <form className="cloud-source-form" onSubmit={(event) => void submit(event)}>
           {!id && (
             <>
-              <label className="cloud-source-label">
-                讨论名称
-                <input
+              <label className="cloud-source-label">{t('讨论名称')}<input
                   style={dialogStyles.input}
                   required
                   maxLength={160}
@@ -156,16 +151,14 @@ function Entry({ id }: { id?: string }) {
               </label>
               {account?.connected && (
                 <label>
-                  <input type="checkbox" checked={other} onChange={(e) => setOther(e.target.checked)} />{' '}
-                  使用其他归档邮箱（当前为 {account.email}）
-                </label>
+                  <input type="checkbox" checked={other} onChange={(e) => setOther(e.target.checked)} />{t(' 使用其他归档邮箱（当前为 {0}）', account.email)}</label>
               )}
             </>
           )}
           {((!id && (!account?.connected || other)) || (id && access?.state === 'verify')) && (
             <>
               <label className="cloud-source-label">
-                {id ? '受邀邮箱' : '归档邮箱'}
+                {id ? t('受邀邮箱') : t('归档邮箱')}
                 <input
                   style={dialogStyles.input}
                   type="email"
@@ -181,9 +174,7 @@ function Entry({ id }: { id?: string }) {
               </label>
               {!id && (
                 <>
-                  <label className="cloud-source-label">
-                    邮箱客户端授权码
-                    <input
+                  <label className="cloud-source-label">{t('邮箱客户端授权码')}<input
                       style={dialogStyles.input}
                       type="password"
                       required
@@ -192,19 +183,14 @@ function Entry({ id }: { id?: string }) {
                       onChange={(e) => setPassword(e.target.value)}
                     />
                   </label>
-                  <small>
-                    支持 {account?.domains.join('、')}。请在邮箱开启 IMAP 和
-                    SMTP，使用客户端授权码或应用专用密码连接。
-                  </small>
+                  <small>{t('支持 {0}。请在邮箱开启 IMAP 和 SMTP，使用客户端授权码或应用专用密码连接。', account?.domains.join('、'))}</small>
                 </>
               )}
             </>
           )}
           {id && access?.state === 'verify' && sent && (
             <>
-              <label className="cloud-source-label">
-                邮箱验证码
-                <input
+              <label className="cloud-source-label">{t('邮箱验证码')}<input
                   style={dialogStyles.input}
                   required
                   autoComplete="one-time-code"
@@ -215,7 +201,7 @@ function Entry({ id }: { id?: string }) {
                   onChange={(e) => setCode(e.target.value)}
                 />
               </label>
-              <small>请查收受邀邮箱中的六位验证码。验证码十分钟有效，一分钟后可重发。</small>
+              <small>{t('请查收受邀邮箱中的六位验证码。验证码十分钟有效，一分钟后可重发。')}</small>
               <button
                 style={dialogStyles.button}
                 type="button"
@@ -226,20 +212,16 @@ function Entry({ id }: { id?: string }) {
                   try {
                     await mailRequest('/' + id + '/code', { email });
                   } catch (cause) {
-                    setError(cause instanceof Error ? cause.message : '发送失败');
+                    setError(cause instanceof Error ? cause.message : t('发送失败'));
                   } finally {
                     setBusy(false);
                   }
                 }}
-              >
-                重新发送验证码
-              </button>
+              >{t('重新发送验证码')}</button>
             </>
           )}
           {(!id || access?.state === 'invited') && (
-            <label className="cloud-source-label">
-              显示名
-              <input
+            <label className="cloud-source-label">{t('显示名')}<input
                 style={dialogStyles.input}
                 required
                 maxLength={80}
@@ -248,17 +230,17 @@ function Entry({ id }: { id?: string }) {
               />
             </label>
           )}
-          {id && <small>加入后可查看本场讨论的全部历史发言。</small>}
+          {id && <small>{t('加入后可查看本场讨论的全部历史发言。')}</small>}
           <button type="submit" style={dialogStyles.primaryButton} disabled={busy}>
             {busy
-              ? '正在处理…'
+              ? t('正在处理…')
               : !id
-                ? '创建并进入讨论'
+                ? t('创建并进入讨论')
                 : access?.state === 'invited'
-                  ? '加入讨论'
+                  ? t('加入讨论')
                   : sent
-                    ? '验证邮箱'
-                    : '获取验证码'}
+                    ? t('验证邮箱')
+                    : t('获取验证码')}
           </button>
         </form>
       )}
@@ -267,8 +249,8 @@ function Entry({ id }: { id?: string }) {
           {error}
         </p>
       )}
-      <Link to="/mail/inbox">我的邮箱邀请</Link>
-      <Link to="/">返回首页</Link>
+      <Link to="/mail/inbox">{t('我的邮箱邀请')}</Link>
+      <Link to="/">{t('返回首页')}</Link>
     </section>
   );
 }

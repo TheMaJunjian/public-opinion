@@ -10,8 +10,6 @@ export const ALL_RELATION_TYPES: RelationType[] = [
 
 export const MAX_TAG_LABEL_DISPLAY_LENGTH = 20;
 
-export const CLASSIFY_TARGET_HINT = '文本消息、排列关系消息、分类消息或归并关系消息';
-
 export function secondaryRelationLabel(t: string): string {
   if (t === 'review') return '审核';
   if (t === 'none') return '无';

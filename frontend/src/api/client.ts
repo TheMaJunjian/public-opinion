@@ -1,3 +1,5 @@
+import { getLocale, systemLabel, translate } from '../i18n/messages';
+import { isFeishuSetupRequired } from '../utils/feishuSetup';
 import { signPayloadWithPrivateJwk } from '../utils/signature';
 import type { Session, Reference, ReadingMark,BodyVersion,Message as CoreMessage, DiscussionFilter, DiscussionPage, FeedMode, FeedPage } from '@gonglun/core';
 import type { DiscussionSearchField, DiscussionSearchPage } from '@gonglun/core';
@@ -109,7 +111,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
         readingRecoveryOwners.add(owner);
         operation.discard();
         window.dispatchEvent(new Event('gonglun:invalidate-cache'));
-        throw new Error('消息数据已过期，正在重新加载，请稍后重新确认已阅', { cause: error });
+        throw new Error(translate('消息数据已过期，正在重新加载，请稍后重新确认已阅'), { cause: error });
       }
       const cancelled = options.signal?.aborted || (typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError');
       // Leaving a scope cancels its reads intentionally. Release their progress
@@ -206,7 +208,7 @@ async function requestCore<T>(path: string, options: RequestInit, owner = reques
   const relationshipRead = (!options.method || options.method === 'GET') &&
     /^\/(?:discussion|discussion-people|contacts|invitations|invitation-tasks)(?:[/?]|$)/.test(path);
   let identityKey: string | undefined;
-  const checkOwner = () => { if (requestOwner() !== owner) throw new DOMException('账户已切换，请重新操作', 'AbortError'); };
+  const checkOwner = () => { if (requestOwner() !== owner) throw new DOMException(translate('账户已切换，请重新操作'), 'AbortError'); };
   if (path === '/auth/signing-key' || path === '/logout' || (privateReading||privateActivity||sessionAction)&&options.method==='POST') {
     if (privateActivity||sessionAction) checkOwner();
     if (!csrf) await getSession();
@@ -219,7 +221,7 @@ async function requestCore<T>(path: string, options: RequestInit, owner = reques
     try {
       checkOwner();
       const rawKey = getPrivateKeyForCurrentUser();
-      if (!rawKey) throw new Error('本设备缺少签名密钥，请重新登录以绑定当前设备');
+      if (!rawKey) throw new Error(translate('本设备缺少签名密钥，请重新登录以绑定当前设备'));
       const keyData = JSON.parse(rawKey) as JsonWebKey;
       const bodyHash = await bodyDigest(JSON.stringify(body));
       identityKey = rehearsal ? undefined : JSON.stringify([owner, url, options.method, bodyHash]);
@@ -229,7 +231,7 @@ async function requestCore<T>(path: string, options: RequestInit, owner = reques
       headers['X-Signed-Payload'] = btoa(String.fromCharCode(...new TextEncoder().encode(signed)));
       headers['X-Signature'] = await signPayloadWithPrivateJwk(signed, keyData);
     } catch (error) {
-      throw error instanceof Error ? error : new Error('签名失败，请重新登录以绑定当前设备');
+      throw error instanceof Error ? error : new Error(translate('签名失败，请重新登录以绑定当前设备'));
     }
   }
   // Both attempts consume the body within the deadline and reuse the exact signature.
@@ -249,7 +251,7 @@ async function requestCore<T>(path: string, options: RequestInit, owner = reques
   }
   const { response: res, data } = received;
   if (rehearsal||privateActivity||sessionAction||relationshipRead) checkOwner();
-  if (relationshipRead && requestSessionVersion !== sessionVersion) throw new DOMException('会话已变更，请重新操作', 'AbortError');
+  if (relationshipRead && requestSessionVersion !== sessionVersion) throw new DOMException(translate('会话已变更，请重新操作'), 'AbortError');
   if (!res.ok) {
     const err = (data ?? {}) as { error?: string; message?: string; code?: string; details?: unknown };
     if ((err.code === 'SESSION_REQUIRED' || err.code === 'ACCOUNT_DISABLED') && requestOwner() === owner && requestSessionVersion === sessionVersion && !['/login','/register'].includes(path)) {
@@ -258,15 +260,23 @@ async function requestCore<T>(path: string, options: RequestInit, owner = reques
     }
     const details = Array.isArray(err.details)
       ? err.details
-          .map((d: { field?: string; message?: string }) => (d.field ? `${d.field}: ${d.message}` : d.message))
+          .map((d: { field?: string; message?: string }) => {
+            const reason = d.message && systemLabel(d.message);
+            return d.field && reason ? `${d.field}: ${reason}` : reason;
+          })
           .filter(Boolean)
-          .join('；')
+          .join(getLocale() === 'zh-CN' ? '；' : ', ')
       : '';
-    const message = err.error && details ? `${err.error}（${details}）` : err.error || details || err.message || res.statusText;
+    // Preserve the meaning of a legacy Feishu 503 across language changes.
+    const legacySetup = feishu && !err.code && !details &&
+      isFeishuSetupRequired({ status: res.status, message: err.error || err.message });
+    const reason = err.error && systemLabel(err.error);
+    const message = reason && details ? translate('{0}（{1}）', reason, details)
+      : reason || details || systemLabel(err.message || res.statusText);
     const displayCode = err.code && !['SESSION_REQUIRED','ACCOUNT_DISABLED'].includes(err.code);
     const error = new ApiError(displayCode ? `${message} [${err.code}]` : message, {
       status: res.status,
-      code: err.code,
+      code: legacySetup ? 'FEISHU_NOT_CONFIGURED' : err.code,
       path,
     });
     if (identityKey && res.status >= 500) throw new UncertainRequestError(error, headers['X-Request-Id']);
@@ -281,7 +291,7 @@ type UiSession = Session & { user: Session['user'] & import('../types').User & {
 export async function getSession(): Promise<UiSession | null> {
   const version = sessionVersion, owner = requestOwner();
   const session = await request<UiSession | null>('/session');
-  if (version !== sessionVersion || owner !== requestOwner()) throw new DOMException('会话已变更，请重新操作', 'AbortError');
+  if (version !== sessionVersion || owner !== requestOwner()) throw new DOMException(translate('会话已变更，请重新操作'), 'AbortError');
   csrf = session?.csrf ?? '';
   return session;
 }
@@ -404,7 +414,7 @@ export async function withDiscussionBatch<T>(expectedOwner: string, work: () => 
           dismissOperationByKey(operationKeyFor(expectedOwner, '/commands', options));
           const outcome = await publicationOutcome(expectedOwner, body).catch(() => 'missing');
           if (outcome === 'confirmed') return {};
-          if (outcome === 'stopped') throw new ApiError('这次发送已停止，没有发布或扣点。', {
+          if (outcome === 'stopped') throw new ApiError(translate('这次发送已停止，没有发布或扣点。'), {
             status: 409, path: '/commands', code: 'PUBLICATION_STOPPED',
           });
           if (requestOwner() === expectedOwner) window.dispatchEvent(new Event('points-refresh'));
@@ -840,7 +850,7 @@ async function feishuRequest<T>(action: 'open' | 'read' | 'append', source: Feis
   const result = await requestCore<T & { integrity?: number }>(`/feishu/meeting/${action}`, {
     method: 'POST', signal, body: JSON.stringify({ baseToken: source.baseToken, tableId: source.tableId, invite, ...args }),
   });
-  if (action !== 'open' && result.integrity !== 1) throw new Error('请更新飞书讨论服务以验证发言。');
+  if (action !== 'open' && result.integrity !== 1) throw new Error(translate('请更新飞书讨论服务以验证发言。'));
   return result as T;
 }
 

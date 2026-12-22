@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 /** Source observations only. Unknown Zhihu verbs/types stay literal strings. */
 export type ActivityPerson = { id?: string | null; name?: string | null; url?: string | null; token?: string | null };
 export interface ZhihuSourceEvent {
@@ -19,7 +20,7 @@ export interface ZhihuActivitySource {
   unparsedRecords: unknown[];
 }
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
-function invalid(label: string): never { throw new Error(`知乎来源记录${label}无效`); }
+function invalid(label: string): never { throw new Error(translate('知乎来源记录{0}无效', label)); }
 // eslint-disable-next-line no-control-regex -- Imported identifiers must reject ASCII control characters.
 const id = (value: unknown, label: string) => typeof value === 'string' && value.length > 0 && value.length <= 2048 && !/[\u0000-\u001f]/.test(value) ? value : invalid(`${label}编号`);
 function optionalText(value: unknown, label: string) { if (value != null && typeof value !== 'string') invalid(label); }

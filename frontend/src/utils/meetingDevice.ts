@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import {
   deviceIds,
   deviceSignatureAlgorithm,
@@ -61,7 +62,7 @@ export async function signDeviceBatch(delta: MeetingDelta, carrier: string, gith
       checked.modified?.length ||
       JSON.stringify(checked.entries) !== JSON.stringify(delta.entries.map(e => entryValue(e, githubUserId !== undefined)))
     )
-      throw new Error('待发送发言的签名无效。');
+      throw new Error(translate('待发送发言的签名无效。'));
     return delta;
   }
   const pair = await loadDevice();
@@ -81,7 +82,7 @@ export async function signDeviceBatch(delta: MeetingDelta, carrier: string, gith
         targets: raw.targets.map(reference),
       }),
     }, githubUserId !== undefined);
-    if (!entry || signed.has(raw.id)) throw new Error('待发送的发言格式无效。');
+    if (!entry || signed.has(raw.id)) throw new Error(translate('待发送的发言格式无效。'));
     const digest = await entryDigest(entry);
     Object.assign(entry, await deviceIds(carrier, delta, publicKey, entry.speaker, raw.id, digest, githubUserId));
     ids.set(raw.id, entry.id);

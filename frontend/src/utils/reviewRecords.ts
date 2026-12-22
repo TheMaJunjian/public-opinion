@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type {ModerationSummary,NativeMessageView,Part,Reference,ReviewStakeItem,ReviewVerdict,TargetRef,WorkbenchSnapshot} from '@gonglun/core';
 import {isRelationView,isReviewProcessRecord,RESTRICTED_CONTENT_PLACEHOLDER,reviewContextOf,reviewDecisionFacts,selectReviewDiscussion} from '@gonglun/core';
 import {convertMessagesToDemoModel,isReviewBallot,type DemoEdge,type DemoMessage} from './modelBridge';
@@ -132,9 +133,9 @@ export interface ReviewVoteDecorationProps {
   onOpenReviewVotes?: (group: ReviewVoteGroup) => void;
   onExpandDecorations?: (targetId:string) => void;
 }
-export const reviewVoteLoadLabels={idle:'查看审核投票',loading:'加载审核投票中',error:'重试加载审核投票'} as const;
+export const reviewVoteLoadLabels={get idle() { return translate('查看审核投票'); },get loading() { return translate('加载审核投票中'); },get error() { return translate('重试加载审核投票'); }} as const;
 export function reviewVoteLabel(verdict:ReviewVerdict){
-  return verdict==='pass'?'审核通过':'审核不通过';
+  return verdict==='pass'?translate('审核通过'):translate('审核不通过');
 }
 export function reviewVoteBadgeWidth(count:number){
   return 74+8*(String(count).length-1);
@@ -197,14 +198,14 @@ export function projectReviewDiscussionEdges(edges:DemoEdge[],records:(ReviewRec
   const projected=edges.map((edge):DemoEdge=>{
     const verdict=verdicts.get(edge.relationMessageId);
     return edge.relationType==='review'&&verdict
-      ?{...edge,relationType:verdict==='pass'?'review-pass':'review-reject',relationLabel:verdict==='pass'?'审核通过':'审核不通过',
+      ?{...edge,relationType:verdict==='pass'?'review-pass':'review-reject',relationLabel:verdict==='pass'?translate('审核通过'):translate('审核不通过'),
         from:edge.from.messageId.startsWith('anon:')?{messageId:edge.relationMessageId,selection:{kind:'whole'}}:edge.from}
       :edge;
   });
   for(const message of discussion){
     const link=message.parts?.find(part=>part.type==='relation'&&part.relation==='review-reason');
     const voteId=link?.type==='relation'?link.roles.target?.[0]?.reference.messageId:undefined;
-    if(voteId&&visibleIds.has(voteId)&&verdicts.has(voteId))projected.push({id:`review-reason:${message.id}`,relationType:'reply',relationLabel:'审核理由',
+    if(voteId&&visibleIds.has(voteId)&&verdicts.has(voteId))projected.push({id:`review-reason:${message.id}`,relationType:'reply',relationLabel:translate('审核理由'),
       relationMessageId:message.id,from:{messageId:message.id,selection:{kind:'whole'}},to:{messageId:voteId,selection:{kind:'whole'}}});
   }
   return projected;

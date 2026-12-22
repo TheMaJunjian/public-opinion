@@ -1,7 +1,8 @@
+import { translate } from '../../../i18n/messages';
 import { sendErrorMessage } from './sendErrors';
 import { clearBrowserSelection, relationTypeName } from "../../../utils/graphTextSelection";
 import type { TargetRef } from "../../../types";
-import { getPresentationSpec } from "../../../types";
+import { relationDisplayName } from '../../../i18n/relations';
 import type {
   RelationType,
   UnitSelection
@@ -32,11 +33,11 @@ export async function sendMergeDraft(dependencies: Pick<DraftSendDependencies, "
     if (!rel) continue;
     const relTargets = (rel.targetRefs ?? []) as TargetRef[];
     if (!relTargets.some(t => (t.kind === 'message' || t.kind === 'text-fragment') && t.messageId && mergeTargetTextIds.includes(t.messageId))) {
-      orphanMergeLabels.push(`「${getPresentationSpec(rt).label}」`);
+      orphanMergeLabels.push(translate('「{0}」', relationDisplayName(rt)));
     }
   }
   if (orphanMergeLabels.length > 0) {
-    showAlert(`选中的${orphanMergeLabels.join('、')}标签对应的消息不在归并目标中，请先选择目标消息再选择其标签，或取消选择无关标签`);
+    showAlert(translate('选中的{0}标签对应的消息不在归并目标中，请先选择目标消息再选择其标签，或取消选择无关标签', orphanMergeLabels.join(translate('、'))));
     return;
   }
   const crossLinkError = hasCrossNonReferenceTextLinkForClassifyTargets(mergeTargetTextIds, effectiveTargets);
@@ -51,7 +52,7 @@ export async function sendMergeDraft(dependencies: Pick<DraftSendDependencies, "
     })
   ).values());
   if (mergeTargetRefs.length === 0) {
-    showAlert("归并关系至少需要一个文本消息或关系消息作为目标");
+    showAlert(translate('归并关系至少需要一个文本消息或关系消息作为目标'));
     return;
   }
   try {
@@ -76,7 +77,7 @@ export async function sendMergeDraft(dependencies: Pick<DraftSendDependencies, "
     }));
     setEdges(prev => [...prev, ...newEdges]);
   } catch (e) {
-    showAlert(`建立归并关系失败: ${sendErrorMessage(e)}`);
+    showAlert(translate('建立归并关系失败: {0}', sendErrorMessage(e)));
     return;
   }
   setDraftUnits([]); setSourceUnits([]); setTargetUnits([]); setActiveTextSelectId(null); clearBrowserSelection();

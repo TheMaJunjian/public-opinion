@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/messages';
 import type { Json } from "@gonglun/core";
 import React from "react";
 import { api } from "../../../api";
@@ -66,7 +67,7 @@ export async function confirmReverseCorrection(dependencies: ConfirmReverseCorre
     setComparisonPopup(null);
     dependencies.onCreated?.(backendRel.id);
   } catch (e: any) {
-    showAlert(`建立反向更正失败: ${e?.message ?? e}`);
+    showAlert(translate('建立反向更正失败: {0}', e?.message ?? e));
   } finally {
     sendInFlightRef.current = false;
     setSendInFlight(false);
@@ -96,7 +97,7 @@ export async function handleDecorationIconClick(dependencies: HandleDecorationIc
       targetRefs: [unitSelectionToTargetRef({ messageId, selection: { kind: "whole" } }, msgMap)],
     });
     await registerCreatedRelationInCurrentClassify(backendRel);
-  } catch (e: any) { showAlert(`建立关系失败: ${e?.message ?? e}`); }
+  } catch (e: any) { showAlert(translate('建立关系失败: {0}', e?.message ?? e)); }
 }
 
 interface HandleComparisonVoteDependencies {
@@ -127,17 +128,17 @@ export async function handleComparisonVote(dependencies: HandleComparisonVoteDep
   const amount = typeof relStakeAmount === 'number' ? relStakeAmount : 0;
   const recommendation = 0;
   if (amount === 0 && recommendation === 0) {
-    setSendError('真假和价值至少一项须大于 0');
+    setSendError(translate('真假和价值至少一项须大于 0'));
     return;
   }
   const minimum = effectiveMinStake;
   if (amount < minimum) {
-    setSendError(`关系消息最低押注 ${minimum} 点（当前 ${amount}）`);
+    setSendError(translate('关系消息最低押注 {0} 点（当前 {1}）', minimum, amount));
     return;
   }
   const total = amount + recommendation + dependencies.protocolFee;
   if (total > availablePoints) {
-    setSendError(`贡献点余额不足：需要 ${total} 点，可用 ${availablePoints} 点`);
+    setSendError(translate('贡献点余额不足：需要 {0} 点，可用 {1} 点', total, availablePoints));
     return;
   }
   setSendError(null);
@@ -151,7 +152,7 @@ export async function handleComparisonVote(dependencies: HandleComparisonVoteDep
     });
     await registerCreatedRelationInCurrentClassify(relation);
   } catch (e: any) {
-    showAlert(`建立对比表态失败: ${e?.message ?? e}`);
+    showAlert(translate('建立对比表态失败: {0}', e?.message ?? e));
   }
 }
 
@@ -264,7 +265,7 @@ export function handleTagBodyClick(dependencies: HandleTagBodyClickDependencies,
 }
 
 interface HandleTagDoubleClickDependencies {
-  setTagPopup: React.Dispatch<React.SetStateAction<{ messageId: string; tagLabel: string; relMsgIds: string[]; x: number; y: number; subDetails?: Array<{ subType: string; customLabel?: string; count: number; }>; } | null>>;
+  setTagPopup: React.Dispatch<React.SetStateAction<{ messageId: string; tagLabel: string; relationType?: string; relMsgIds: string[]; x: number; y: number; subDetails?: Array<{ subType: string; customLabel?: string; count: number; }>; } | null>>;
 }
 
 export function handleTagDoubleClick(dependencies: HandleTagDoubleClickDependencies, e: React.MouseEvent, messageId: string, tagLabel: string, relMsgIds: string[]): void {
@@ -359,7 +360,7 @@ export function handleCrossRefTagClick(dependencies: HandleCrossRefTagClickDepen
 
 interface HandleInlineBadgeDoubleClickDependencies {
   edges: DemoEdge[];
-  setTagPopup: React.Dispatch<React.SetStateAction<{ messageId: string; tagLabel: string; relMsgIds: string[]; x: number; y: number; subDetails?: Array<{ subType: string; customLabel?: string; count: number; }>; } | null>>;
+  setTagPopup: React.Dispatch<React.SetStateAction<{ messageId: string; tagLabel: string; relationType?: string; relMsgIds: string[]; x: number; y: number; subDetails?: Array<{ subType: string; customLabel?: string; count: number; }>; } | null>>;
   enterTemporaryCategory: (force?: boolean, originMessageId?: string) => void;
   setJoinFilterTargetId: React.Dispatch<React.SetStateAction<string | null>>;
   setCorrectionFilterTargetId: React.Dispatch<React.SetStateAction<string | null>>;
@@ -381,7 +382,7 @@ export function handleInlineBadgeDoubleClick(dependencies: HandleInlineBadgeDoub
       edges.filter(ed => ed.relationType === relType && isWholeMessageSelection(ed.to, targetMid))
         .map(ed => ed.relationMessageId)
     )));
-    setTagPopup({ messageId: targetMid, tagLabel: typeName, relMsgIds: allRelMsgIds, x: e.clientX, y: e.clientY, subDetails: detail?.subDetails });
+    setTagPopup({ messageId: targetMid, tagLabel: typeName, relationType: relType, relMsgIds: allRelMsgIds, x: e.clientX, y: e.clientY, subDetails: detail?.subDetails });
   } else if (relType === 'correct') {
     const targetId = relEdges[0]?.to.messageId;
     if (!targetId) return;

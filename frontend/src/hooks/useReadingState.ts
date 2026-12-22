@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {ReadingMark} from '@gonglun/core';
 import {api} from '../api';
@@ -23,12 +24,12 @@ export function useReadingState(userId:string|undefined,enabled:boolean) {
         }
         return {owner,marks:[...merged.values()]};
       });
-    }).catch(reason=>{if(current)setError(reason instanceof Error?reason.message:'阅读状态加载失败');});};
+    }).catch(reason=>{if(current)setError(reason instanceof Error?reason.message:translate('阅读状态加载失败'));});};
     refresh();window.addEventListener('focus',refresh);
     return()=>{current=false;window.removeEventListener('focus',refresh);};
   },[owner]);
   const markRead=useCallback(async(marks:ReadingMark[])=>{
-    if(!owner)throw new Error('请登录后标记已阅');
+    if(!owner)throw new Error(translate('请登录后标记已阅'));
     setError(null);
     const saved=await api.markReading(marks);
     if(ownerRef.current!==owner)return;

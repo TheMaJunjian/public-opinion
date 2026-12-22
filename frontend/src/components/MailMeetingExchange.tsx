@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { useRef, useState, type FormEvent } from 'react';
 import type { MailMeetingIdentity } from '@gonglun/core';
 import { mailRequest } from '../utils/mailMeeting';
@@ -6,6 +7,7 @@ import PromptModal from './PromptModal';
 
 type Publish = () => Promise<string>;
 function InvitationForm({ identity, publish }: { identity: MailMeetingIdentity; publish?: Publish }) {
+  const t = useTranslation();
   const [recipients, setRecipients] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(''),
@@ -28,7 +30,7 @@ function InvitationForm({ identity, publish }: { identity: MailMeetingIdentity; 
       emails.length > 50 ||
       emails.some((email) => !/^\S+@[^\s@]+\.[^\s@]+$/.test(email))
     ) {
-      setError('请填写有效的收件邮箱，每次最多邀请 50 人。');
+      setError(t('请填写有效的收件邮箱，每次最多邀请 50 人。'));
       return;
     }
     inFlight.current = true;
@@ -50,15 +52,15 @@ function InvitationForm({ identity, publish }: { identity: MailMeetingIdentity; 
       );
       if (result.remaining?.length) {
         setRecipients(result.remaining.join(', '));
-        setError('已发给 ' + result.count + ' 位成员。请重试输入框中剩余的地址。');
+        setError(t('已发给 ') + result.count + t(' 位成员。请重试输入框中剩余的地址。'));
         return;
       }
-      setNotice('邀请已发给 ' + result.count + ' 位成员。');
+      setNotice(t('邀请已发给 ') + result.count + t(' 位成员。'));
       setRecipients('');
     } catch (cause) {
       setError(
-        (savedId ? '发言已归档，可单独重试邀请。' : '') +
-          (cause instanceof Error ? cause.message : '请稍后重试。'),
+        (savedId ? t('发言已归档，可单独重试邀请。') : '') +
+          (cause instanceof Error ? cause.message : t('请稍后重试。')),
       );
     } finally {
       inFlight.current = false;
@@ -67,28 +69,26 @@ function InvitationForm({ identity, publish }: { identity: MailMeetingIdentity; 
   }
   return (
     <form onSubmit={(event) => void invite(event)} className="cloud-source-form">
-      <label className="cloud-source-label">
-        受邀邮箱
-        <input
+      <label className="cloud-source-label">{t('受邀邮箱')}<input
           required
           value={recipients}
           disabled={busy}
-          placeholder="多个邮箱用逗号分隔"
+          placeholder={t('多个邮箱用逗号分隔')}
           style={dialogStyles.input}
           onChange={(event) => setRecipients(event.target.value)}
         />
       </label>
-      <small>受邀人验证邮箱后可查看本场讨论的全部历史发言。</small>
+      <small>{t('受邀人验证邮箱后可查看本场讨论的全部历史发言。')}</small>
       <button type="submit" disabled={busy || !!(publish && notice)} style={dialogStyles.primaryButton}>
         {busy
-          ? '正在处理…'
+          ? t('正在处理…')
           : notice && publish
-            ? '邀请已发送'
+            ? t('邀请已发送')
             : entryId
-              ? '重试邀请'
+              ? t('重试邀请')
               : publish
-                ? '确认发表并邀请'
-                : '邀请成员'}
+                ? t('确认发表并邀请')
+                : t('邀请成员')}
       </button>
       {notice && <small role="status">{notice}</small>}
       {error && <small role="alert">{error}</small>}
@@ -105,6 +105,7 @@ export function MailComposerInvite({
   enabled: boolean;
   publish: Publish;
 }) {
+  const t = useTranslation();
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -114,14 +115,12 @@ export function MailComposerInvite({
         style={dialogStyles.button}
         disabled={!enabled}
         onClick={() => setOpen(true)}
-      >
-        发表并邀请
-      </button>
+      >{t('发表并邀请')}</button>
       {open && (
         <PromptModal
           open
           closeOnly
-          title="发表并邀请"
+          title={t('发表并邀请')}
           onConfirm={() => setOpen(false)}
           message={<InvitationForm identity={identity} publish={publish} />}
         />
@@ -137,12 +136,11 @@ export default function MailMeetingExchange({
   identity: MailMeetingIdentity;
   syncNow: () => Promise<void> | undefined;
 }) {
+  const t = useTranslation();
   return (
     <>
-      {identity.owner && <small>受邀人在自己的公论打开「我的邮箱邀请」，连接收件邮箱后即可加入。</small>}
-      <button type="button" style={dialogStyles.button} onClick={() => void syncNow()}>
-        立即同步
-      </button>
+      {identity.owner && <small>{t('受邀人在自己的公论打开「我的邮箱邀请」，连接收件邮箱后即可加入。')}</small>}
+      <button type="button" style={dialogStyles.button} onClick={() => void syncNow()}>{t('立即同步')}</button>
       {identity.owner && <InvitationForm identity={identity} />}
     </>
   );

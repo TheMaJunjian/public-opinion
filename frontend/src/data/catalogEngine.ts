@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { decodeWorkbenchSnapshot, structureSnapshot, type CompactSnapshot, type WorkbenchSnapshot, type ReadingMark } from '@gonglun/core';
 import { syncGlobalCatalog, type CatalogProgress, type CatalogUpdate } from './globalCatalog';
 import { createGlobalCatalogCache } from './globalCatalogCache';
@@ -39,7 +40,7 @@ export function createCatalogEngine(options: CatalogOptions, callbacks: {
   let fullEngine: ReturnType<typeof createCatalogEngine> | undefined;
   let rejectFull: ((error: Error) => void) | undefined;
   const complete = async () => {
-    if (stopped) throw new Error('讨论同步已停止');
+    if (stopped) throw new Error(translate('讨论同步已停止'));
     if (!full) full = new Promise((resolve, reject) => {
       rejectFull = reject;
       const engine = createCatalogEngine({ ...options, structural: false, key: `${options.key}:bodies` }, {
@@ -50,7 +51,7 @@ export function createCatalogEngine(options: CatalogOptions, callbacks: {
       fullEngine = engine;
     });
     const engine = await full;
-    if (stopped) throw new Error('讨论同步已停止');
+    if (stopped) throw new Error(translate('讨论同步已停止'));
     await engine.refresh();
     return engine;
   };
@@ -68,7 +69,7 @@ export function createCatalogEngine(options: CatalogOptions, callbacks: {
         throw Object.assign(new Error(body.error || '全局消息同步失败'), { status: response.status });
       }
       const snapshot = decodeWorkbenchSnapshot<WorkbenchSnapshot>(data);
-      if (options.structural && !snapshot.structureOnly) throw new Error('服务器尚未支持结构加载，请更新服务端后重试');
+      if (options.structural && !snapshot.structureOnly) throw new Error(translate('服务器尚未支持结构加载，请更新服务端后重试'));
       return snapshot;
     },
     onProgress: callbacks.onProgress,
@@ -85,16 +86,16 @@ export function createCatalogEngine(options: CatalogOptions, callbacks: {
   return {
     ...sync,
     applyCommitted(page: WorkbenchSnapshot) { sync.applyCommitted(options.structural ? structureSnapshot(page) : page); },
-    stop() { stopped = true; leaderboard = undefined; rejectFull?.(new Error('讨论同步已停止')); rejectFull = undefined; fullEngine?.stop(); sync.stop(); },
+    stop() { stopped = true; leaderboard = undefined; rejectFull?.(new Error(translate('讨论同步已停止'))); rejectFull = undefined; fullEngine?.stop(); sync.stop(); },
     leaderboard(): Promise<ReturnType<typeof buildLeaderboardRows>> {
       if (options.structural) return complete().then(engine => engine.leaderboard());
-      if (stopped) return Promise.reject(new Error('讨论同步已停止'));
-      if (!published) return Promise.reject(new Error('正在准备全局消息'));
+      if (stopped) return Promise.reject(new Error(translate('讨论同步已停止')));
+      if (!published) return Promise.reject(new Error(translate('正在准备全局消息')));
       const data = published;
       if (leaderboard?.data === data) return leaderboard.result;
       const result = Promise.all([import('../utils/leaderboardMetrics'), import('../utils/leaderboardRows')])
         .then(([{ buildLeaderboardMetrics }, { buildLeaderboardRows }]) => {
-          if (stopped) throw new Error('讨论同步已停止');
+          if (stopped) throw new Error(translate('讨论同步已停止'));
           const { projected, snapshot } = data;
           return buildLeaderboardRows(buildLeaderboardMetrics(projected.messages, projected.edges, projected.relations, snapshot.users),
             snapshot.users, projected.counts, projected.bettors);
@@ -104,7 +105,7 @@ export function createCatalogEngine(options: CatalogOptions, callbacks: {
     },
     async filters(query: CatalogFilterQuery): Promise<CatalogFilterResult> {
       if (options.structural) return (await complete()).filters(query);
-      if (!published) throw new Error('正在准备全局消息');
+      if (!published) throw new Error(translate('正在准备全局消息'));
       const { projected, snapshot } = published;
       const { messages, edges, relations, counts } = projected;
       const effect = query.home ? deriveContainerEffect({ messages, edges, relations, username: query.user?.username ?? null, stakeCounts:counts }) : undefined;

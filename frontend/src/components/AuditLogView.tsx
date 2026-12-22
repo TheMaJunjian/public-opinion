@@ -1,3 +1,5 @@
+import { getLocale, translate } from '../i18n/messages';
+import { useTranslation } from '../i18n/useTranslation';
 import { messageScopePath } from '../utils/messageRoutes';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -5,18 +7,18 @@ import { api } from '../api';
 import type { AuditLogEntry } from '../types';
 
 const ACTION_LABELS: Record<string, string> = {
-  USER_REGISTERED: '与会者注册',
-  MESSAGE_CREATED: '发布消息',
-  RELATION_CREATED: '建立关系',
-  RELATION_SUPERSEDED: '替换关系',
-  RELATION_TARGETS_UPDATED: '更新关系目标',
-  STAKE_PLACED: '押注',
-  ROUND_CREATED: '发起结算',
-  VOTE_CAST: '投票',
-  ROUND_SETTLED: '结算完成',
-  SETTLEMENT_CLAWBACK: '结算回滚',
-  POINT_MINTED: '贡献点铸造',
-  POINT_TRANSFERRED: '贡献点转移',
+  get USER_REGISTERED() { return translate('与会者注册'); },
+  get MESSAGE_CREATED() { return translate('发布消息'); },
+  get RELATION_CREATED() { return translate('建立关系'); },
+  get RELATION_SUPERSEDED() { return translate('替换关系'); },
+  get RELATION_TARGETS_UPDATED() { return translate('更新关系目标'); },
+  get STAKE_PLACED() { return translate('押注'); },
+  get ROUND_CREATED() { return translate('发起结算'); },
+  get VOTE_CAST() { return translate('投票'); },
+  get ROUND_SETTLED() { return translate('结算完成'); },
+  get SETTLEMENT_CLAWBACK() { return translate('结算回滚'); },
+  get POINT_MINTED() { return translate('贡献点铸造'); },
+  get POINT_TRANSFERRED() { return translate('贡献点转移'); },
 };
 
 const ACTION_COLORS: Record<string, string> = {
@@ -40,13 +42,13 @@ function entityLinkLabel(entityType: string, entityId: string | null): string | 
   if (!entityId) return null;
   const short = entityId.slice(-6);
   switch (entityType) {
-    case 'Message': return `消息 #${short}`;
-    case 'User': return `与会者 #${short}`;
-    case 'Stake': return `押注 #${short}`;
-    case 'VoteStake': return `投票 #${short}`;
-    case 'SettlementRound': return `轮次 #${short}`;
-    case 'Relation': return `关系 #${short}`;
-    case 'PointTransaction': return `积分 #${short}`;
+    case 'Message': return translate('消息 #{0}', short);
+    case 'User': return translate('与会者 #{0}', short);
+    case 'Stake': return translate('押注 #{0}', short);
+    case 'VoteStake': return translate('投票 #{0}', short);
+    case 'SettlementRound': return translate('轮次 #{0}', short);
+    case 'Relation': return translate('关系 #{0}', short);
+    case 'PointTransaction': return translate('积分 #{0}', short);
     default: return `${entityType} #${short}`;
   }
 }
@@ -84,6 +86,7 @@ function resolveNavUrl(e: AuditLogEntry): string | null {
 }
 
 export default function AuditLogView({ scopeMessageId }: { scopeMessageId?: string }) {
+  const t = useTranslation();
   const [entries, setEntries] = useState<AuditLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -102,24 +105,24 @@ export default function AuditLogView({ scopeMessageId }: { scopeMessageId?: stri
   return (
     <div className="record-panel border border-[color:var(--line-e5e7eb)] rounded-lg p-4 bg-[color:var(--surface-fff)]">
       <div className="flex items-center justify-between mb-3">
-        <h3 className="font-semibold text-[color:var(--ink-1f2937)] text-sm">📋 审计日志</h3>
+        <h3 className="font-semibold text-[color:var(--ink-1f2937)] text-sm">{t('📋 审计日志')}</h3>
         <select
           value={filterAction}
           onChange={e => { setFilterAction(e.target.value); setPage(1); }}
           className="text-xs border border-[color:var(--line-d1d5db)] rounded px-2 py-0.5 bg-[color:var(--surface-fff)]"
         >
-          <option value="">全部操作</option>
+          <option value="">{t('全部操作')}</option>
           {Object.entries(ACTION_LABELS).map(([key, label]) => (
             <option key={key} value={key}>{label}</option>
           ))}
         </select>
       </div>
       {loading ? (
-        <div className="text-sm text-[color:var(--ink-6b7280)]">加载中...</div>
+        <div className="text-sm text-[color:var(--ink-6b7280)]">{t('加载中...')}</div>
       ) : entries.length === 0 ? (
         <div>
-          <div className="text-sm text-[color:var(--ink-9ca3af)]">暂无记录</div>
-          <div className="text-xs text-[color:var(--ink-6b7280)] mt-1">系统尚无操作记录。当你或他人进行发消息、押注、发起结算、投票等操作后，所有记录会在此透明展示，任何人都可查阅。</div>
+          <div className="text-sm text-[color:var(--ink-9ca3af)]">{t('暂无记录')}</div>
+          <div className="text-xs text-[color:var(--ink-6b7280)] mt-1">{t('系统尚无操作记录。当你或他人进行发消息、押注、发起结算、投票等操作后，所有记录会在此透明展示，任何人都可查阅。')}</div>
         </div>
       ) : (
         <div className="space-y-1 max-h-96 overflow-y-auto text-xs">
@@ -130,13 +133,13 @@ export default function AuditLogView({ scopeMessageId }: { scopeMessageId?: stri
                 onClick={() => setExpandedId(expandedId === e.id ? null : e.id)}
               >
                 <span className="text-[color:var(--ink-9ca3af)] w-20 flex-shrink-0">
-                  {new Date(e.createdAt).toLocaleTimeString('zh-CN')}
+                  {new Date(e.createdAt).toLocaleTimeString(getLocale())}
                 </span>
                 <span className={`px-1.5 py-0.5 rounded text-xs font-medium flex-shrink-0 ${actionColor(e.action)}`}>
                   {ACTION_LABELS[e.action] ?? e.action}
                 </span>
                 <span className="text-[color:var(--ink-4b5563)] truncate flex-1">
-                  {e.data?.summary ?? e.actor?.username ?? '系统'}
+                  {e.data?.summary ?? e.actor?.username ?? t('系统')}
                 </span>
                 {e.entityId && (
                   <button
@@ -146,14 +149,14 @@ export default function AuditLogView({ scopeMessageId }: { scopeMessageId?: stri
                       if (url) navigate(url);
                     }}
                     className="text-[color:var(--ink-3b82f6)] hover:text-[color:var(--ink-1d4ed8)] flex-shrink-0 text-xs font-medium"
-                    title="查看对应消息"
-                  >查看 →</button>
+                    title={t('查看对应消息')}
+                  >{t('查看 →')}</button>
                 )}
               </div>
               {expandedId === e.id && (
                 <div className="ml-24 mb-1 p-2 bg-[color:var(--surface-f9fafb)] rounded text-xs text-[color:var(--ink-4b5563)]">
                   <div className="flex items-center gap-3 mb-1">
-                    <span className="text-[color:var(--ink-9ca3af)]">{e.actor?.username ?? '系统'}</span>
+                    <span className="text-[color:var(--ink-9ca3af)]">{e.actor?.username ?? t('系统')}</span>
                     {e.entityType && e.entityId && (
                       <span className="text-[color:var(--ink-6b7280)]">
                         {entityLinkLabel(e.entityType, e.entityId)}
@@ -166,9 +169,7 @@ export default function AuditLogView({ scopeMessageId }: { scopeMessageId?: stri
                           if (url) navigate(url);
                         }}
                         className="text-[color:var(--ink-3b82f6)] hover:text-[color:var(--ink-1d4ed8)]"
-                      >
-                        查看 →
-                      </button>
+                      >{t('查看 →')}</button>
                     )}
                   </div>
                   {e.data?.details && Object.keys(e.data.details).length > 0 && (
@@ -187,11 +188,11 @@ export default function AuditLogView({ scopeMessageId }: { scopeMessageId?: stri
           onClick={() => setPage(p => Math.max(1, p - 1))}
           disabled={page <= 1}
           className="px-2 py-1 text-xs border rounded disabled:opacity-50"
-        >上一页</button>
+        >{t('上一页')}</button>
         <button
           onClick={() => setPage(p => p + 1)}
           className="px-2 py-1 text-xs border rounded"
-        >下一页</button>
+        >{t('下一页')}</button>
       </div>
     </div>
   );

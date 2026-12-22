@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { Message, Relation } from '../types';
 import { convertMessagesToDemoModel, isCardMessage, type DemoMessage, type DemoEdge } from './modelBridge';
 
@@ -35,7 +36,7 @@ export async function loadRelatedTraceContext(messageId: string, messages: DemoM
       const page = await load(ids);
       const converted = convertMessagesToDemoModel(page.messages, page.relations);
       for (const message of converted.messages) catalog.set(message.id, message);
-      if (ids.some(id => !catalog.has(id))) throw new Error('关联消息未能完整加载，请重试');
+      if (ids.some(id => !catalog.has(id))) throw new Error(translate('关联消息未能完整加载，请重试'));
       result.messages.push(...converted.messages); result.edges.push(...converted.edges); result.relations.push(...page.relations);
       addEdges(converted.edges);
     }

@@ -1,8 +1,18 @@
+import { locales } from '../i18n/locales';
+import { useLocale } from '../i18n/useTranslation';
 import type { AnchorHTMLAttributes } from 'react';
 import { aboutDocumentUrl } from '../utils/aboutNavigation';
 
 /** Keep a normal public URL for new tabs and copying, and open in place on a plain click. */
 export default function AboutLink({ children, href, onClick, onPointerEnter, onFocus, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>) {
+  const locale = useLocale();
+  // The English overview includes an interactive demo. Open it on its own
+  // page so the embedded document viewer can keep its script-free sandbox.
+  const help = locales[locale].help;
+  if (help !== '/about.html' && (!href || href === '/about.html')) {
+    return <a target="_blank" rel="noopener noreferrer" {...props} href={help}
+      hrefLang={locale} onClick={onClick} onPointerEnter={onPointerEnter} onFocus={onFocus}>{children}</a>;
+  }
   const destination = href ?? '/about.html';
   const documentUrl = () => {
     try { return aboutDocumentUrl(new URL(destination, window.location.href)); }

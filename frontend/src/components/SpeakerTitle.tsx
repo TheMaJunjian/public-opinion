@@ -1,3 +1,5 @@
+import { systemLabel } from '../i18n/messages';
+import { useTranslation } from '../i18n/useTranslation';
 import { useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 import { isSpeakerTitle } from '@gonglun/core';
 import { SpeakerSignatureMode } from '../hooks/useSpeakerTitle';
@@ -35,9 +37,10 @@ function Crest({ title, size }: { title: string; size: number }) {
 }
 
 function Badge({ title }: { title: string }) {
+  const t = useTranslation();
   const preset = honors.find(item => item.name === title);
   return <span className="speaker-title-badge" data-speaker-title={title}
-    title={preset ? '自选爵位 · ' + preset.emblem : '自定义称号'}>
+    title={preset ? t('自选爵位 · ') + systemLabel(preset.emblem) : t('自定义称号')}>
     <Crest title={title} size={16} /><bdi>{title}</bdi>
   </span>;
 }
@@ -63,21 +66,23 @@ interface PickerProps {
 }
 
 export function SpeakerTitlePicker(props: PickerProps) {
+  const t = useTranslation();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const close = () => { setOpen(false); trigger.current?.focus({ preventScroll: true }); };
   return <>
     <button type="button" ref={trigger} className="speaker-title-trigger" aria-haspopup="dialog"
       aria-expanded={open} onClick={() => setOpen(true)}>
-      <span>发言爵位</span>
-      {props.title ? <Badge title={props.title}/> : <span>不佩戴</span>}
-      <span className="speaker-title-edit">{props.hidden ? '已隐藏 · 设置' : '设置'} ›</span>
+      <span>{t('发言爵位')}</span>
+      {props.title ? <Badge title={props.title}/> : <span>{t('不佩戴')}</span>}
+      <span className="speaker-title-edit">{props.hidden ? t('已隐藏 · 设置') : t('设置')} ›</span>
     </button>
     {open && <TitleDialog {...props} close={close}/>}
   </>;
 }
 
 function TitleDialog({ speaker, title, hidden, apply, close }: PickerProps & { close(): void }) {
+  const t = useTranslation();
   const customTitle = title && !honors.some(item => item.name === title) ? title : '';
   const [choice, setChoice] = useState(customTitle ? 'custom' : title);
   const [text, setText] = useState(customTitle);
@@ -89,7 +94,7 @@ function TitleDialog({ speaker, title, hidden, apply, close }: PickerProps & { c
   useLayoutEffect(() => {
     panel.current?.querySelector<HTMLElement>('button[aria-pressed="true"]:enabled, input:enabled')?.focus({ preventScroll: true });
   }, []);
-  return <PromptModal open title="发言爵位" confirmText="保存设置" confirmDisabled={!valid}
+  return <PromptModal open title={t('发言爵位')} confirmText={t('保存设置')} confirmDisabled={!valid}
     onConfirm={() => { if (valid) { apply(next, hide); close(); } }} onCancel={close} onClose={close}
     dialogProps={{ onKeyDown: event => {
       event.stopPropagation();
@@ -107,31 +112,29 @@ function TitleDialog({ speaker, title, hidden, apply, close }: PickerProps & { c
         <div className="speaker-title-preview" aria-live="polite">
           <bdi>{speaker}</bdi>{valid && next && <Badge title={next}/>}
         </div>
-        <p>爵位仅作装饰，随本场讨论的新发言展示。已发消息保留原署名。</p>
-        <div role="group" aria-label="选择爵位" className="speaker-title-grid">
+        <p>{t('爵位仅作装饰，随本场讨论的新发言展示。已发消息保留原署名。')}</p>
+        <div role="group" aria-label={t('选择爵位')} className="speaker-title-grid">
           {honors.map(item => <button type="button" key={item.name} aria-pressed={choice === item.name}
             onClick={() => setChoice(item.name)}>
             <Crest title={item.name} size={31}/>
-            <strong>{item.name}</strong><small>{item.emblem}</small>
+            <strong>{systemLabel(item.name)}</strong><small>{systemLabel(item.emblem)}</small>
           </button>)}
           <button type="button" aria-pressed={!choice} onClick={() => setChoice('')}>
             <svg aria-hidden="true" viewBox="0 0 28 30" width="31" height="33" fill="none" stroke="currentColor">
               <path d="M14 2Q21 5 26 5v8q0 10-12 15Q2 23 2 13V5q5 0 12-3Z" strokeDasharray="3 2"/><path d="M8 14h12"/>
             </svg>
-            <strong>不佩戴</strong><small>仅署名</small>
+            <strong>{t('不佩戴')}</strong><small>{t('仅署名')}</small>
           </button>
         </div>
-        <label className="speaker-title-custom" data-active={choice === 'custom'}>
-          自定义称号
-          <input value={text} placeholder="例如 松风居士" aria-describedby={help}
+        <label className="speaker-title-custom" data-active={choice === 'custom'}>{t('自定义称号')}<input value={text} placeholder={t('例如 松风居士')} aria-describedby={help}
             aria-invalid={!valid} onClick={() => setChoice('custom')}
             onChange={event => { setChoice('custom'); setText(event.target.value); }} />
         </label>
         <p id={help} className={!valid ? 'speaker-title-error' : undefined}>
-          {valid ? '可填 1 至 8 个字，支持汉字、字母、数字和间隔号。' : '请填 1 至 8 个字，以汉字、字母或数字开头，可含「·」。'}
+          {valid ? t('可填 1 至 8 个字，支持汉字、字母、数字和间隔号。') : t('请填 1 至 8 个字，以汉字、字母或数字开头，可含「·」。')}
         </p>
-      </> : <p>设置发言人后即可选择爵位或自定义称号。</p>}
+      </> : <p>{t('设置发言人后即可选择爵位或自定义称号。')}</p>}
       <label className="speaker-title-hide"><input type="checkbox" checked={hide}
-        onChange={event => setHide(event.target.checked)}/> 在本机隐藏所有发言爵位</label>
+        onChange={event => setHide(event.target.checked)}/>{t(' 在本机隐藏所有发言爵位')}</label>
     </div>} />;
 }

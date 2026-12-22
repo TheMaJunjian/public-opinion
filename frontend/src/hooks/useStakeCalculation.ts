@@ -1,3 +1,5 @@
+import { delegationFields } from '../pages/workbench/model/delegationFields';
+import { translate } from '../i18n/messages';
 import {useRef,useState} from 'react';
 import {DEFAULT_MODERATION_POLICY,reviewEconomy,type ModerationPolicy} from '@gonglun/core';
 import {contributionFor,contributionLabel,primaryContributionType,type ContributionDrafts} from '../pages/workbench/model/contributions';
@@ -52,18 +54,19 @@ export function calculateSendCost(deps:CostInput,protocolFee:number,reviewPolicy
   const groups=[...counts].map(([type,count])=>{
     const fallback={truth:type==='REVIEW'?reviewEconomy(reviewPolicy??DEFAULT_MODERATION_POLICY).minWager:type==='TEXT'?deps.stakeAmount:type===primary?deps.relStakeAmount:1,value:type===primary?deps.recommendationAmount??0:0};
     const investment=type==='REVIEW_REASON'?{truth:0,value:1}:contributionFor(type,deps.contributions,fallback),truth=amount(investment.truth),value=amount(investment.value);
-    const error=investment.truth===''||investment.value===''?`请输入${contributionLabel(type)}消息的真假和价值投入`
-      :!Number.isSafeInteger(investment.truth)||!Number.isSafeInteger(investment.value)||investment.truth<0||investment.value<0?`${contributionLabel(type)}消息的投入须为非负整数`
-      :type==='REVIEW'&&truth<reviewEconomy(reviewPolicy??DEFAULT_MODERATION_POLICY).minWager?`审核押注至少 ${reviewEconomy(reviewPolicy??DEFAULT_MODERATION_POLICY).minWager} 点`:truth===0&&value===0?'真假和价值至少一项须大于 0':null;
+    const error=investment.truth===''||investment.value===''?translate('请输入{0}消息的真假和价值投入', contributionLabel(type))
+      :!Number.isSafeInteger(investment.truth)||!Number.isSafeInteger(investment.value)||investment.truth<0||investment.value<0?translate('{0}消息的投入须为非负整数', contributionLabel(type))
+      :type==='REVIEW'&&truth<reviewEconomy(reviewPolicy??DEFAULT_MODERATION_POLICY).minWager?translate('审核押注至少 {0} 点', reviewEconomy(reviewPolicy??DEFAULT_MODERATION_POLICY).minWager):truth===0&&value===0?translate('真假和价值至少一项须大于 0'):null;
     const reviewed=!!reviewPolicy?.enabled&&(type==='TEXT'||type==='TAG'||type==='REVIEW_REASON'||content&&['CLASSIFY','SUMMARY','PROPOSAL','DELEGATION','CODE_CHANGE','OPERATIONS','CORRECT'].includes(type)&&deps.secondaryRelationType!=='width');
     const reviewFeeTotal=reviewed?reviewPolicy!.fee*count:0,reviewDepositTotal=reviewed?reviewPolicy!.deposit*count:0;
-    return {type,label:type==='REVIEW_REASON'?'审核理由':contributionLabel(type),count,truth:investment.truth,value:investment.value,reviewFeeTotal,reviewDepositTotal,
+    return {type,label:type==='REVIEW_REASON'?translate('审核理由'):contributionLabel(type),count,truth:investment.truth,value:investment.value,reviewFeeTotal,reviewDepositTotal,
       stakeTotal:type==='REVIEW'?0:truth*count,reviewWagerTotal:type==='REVIEW'?truth*count:0,recommendationTotal:value*count,protocolFeeTotal:protocolFee*count,total:(truth+value+protocolFee)*count+reviewFeeTotal+reviewDepositTotal,error};
   });
   const stakeTotal=groups.reduce((sum,group)=>sum+group.stakeTotal,0),recommendationTotal=groups.reduce((sum,group)=>sum+group.recommendationTotal,0);
   const messageCount=groups.reduce((sum,group)=>sum+group.count,0),protocolFeeTotal=messageCount*protocolFee;
-  const reward=relation==='delegation'&&deps.secondaryRelationType==='create'?deps.newMessageContent.match(/(?:报酬数量|数量)\s*[=:：]\s*(\d+)/):null;
-  const delegationRewardStake=reward?Number(reward[1]):0;
+  const reward = relation === 'delegation' && deps.secondaryRelationType === 'create'
+    ? delegationFields(deps.newMessageContent, false) : undefined;
+  const delegationRewardStake = reward?.validReward ? reward.amount ?? 0 : 0;
   const reviewFeeTotal=groups.reduce((sum,group)=>sum+group.reviewFeeTotal,0),reviewDepositTotal=groups.reduce((sum,group)=>sum+group.reviewDepositTotal,0);
   const reviewWagerTotal=groups.reduce((sum,group)=>sum+group.reviewWagerTotal,0);
   const group=(type:string)=>groups.find(group=>group.type===type);

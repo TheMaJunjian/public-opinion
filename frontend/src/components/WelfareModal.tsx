@@ -1,3 +1,5 @@
+import { systemLabel } from '../i18n/messages';
+import { useTranslation } from '../i18n/useTranslation';
 import { useRef, useState } from 'react';
 import PopupOverlay from './PopupOverlay';
 import { DIALOG_BACKDROP, dialogStyles } from './dialogStyles';
@@ -13,6 +15,7 @@ const welfareLinks = [
 ];
 
 export default function WelfareModal({ open, onClose }: Props) {
+  const t = useTranslation();
   const contentRef = useRef<HTMLDivElement>(null);
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
 
@@ -38,19 +41,19 @@ export default function WelfareModal({ open, onClose }: Props) {
       }}
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
     >
-      <div ref={contentRef} role="dialog" aria-modal="true" aria-label="福利" data-dialog-layout="scroll" style={{
+      <div ref={contentRef} role="dialog" aria-modal="true" aria-label={t('福利')} data-dialog-layout="scroll" style={{
         ...dialogStyles.panel, width: 'min(100%, 470px)', maxHeight: '100%', overflow: 'auto',
       }}>
         <div data-dialog-header="true" style={{
           ...dialogStyles.header, display: 'flex', justifyContent: 'space-between', alignItems: 'center',
         }}>
-          <div>福利</div>
-          <button data-shortcut-cancel="true" data-dialog-close="true" aria-label="关闭福利" type="button" onClick={onClose} style={dialogStyles.button}>✕</button>
+          <div>{t('福利')}</div>
+          <button data-shortcut-cancel="true" data-dialog-close="true" aria-label={t('关闭福利')} type="button" onClick={onClose} style={dialogStyles.button}>✕</button>
         </div>
         <div data-dialog-body="true" style={{ padding: '16px 20px', fontSize: 13, lineHeight: 1.7 }}>
           {welfareLinks.map(({ name, url }) => (
             <div key={url} style={{ marginBottom: 10 }}>
-              <span style={{ fontSize: 14 }}>{name}：</span>
+              <span style={{ fontSize: 14 }}>{systemLabel(name)}</span>
               <a
                 href={url}
                 target="_blank"
@@ -62,7 +65,7 @@ export default function WelfareModal({ open, onClose }: Props) {
               >
                 {url}
               </a>
-              {copiedUrl === url && <span style={{ marginLeft: 8, color: 'var(--ink-86efac)', whiteSpace: 'nowrap' }}>已复制</span>}
+              {copiedUrl === url && <span style={{ marginLeft: 8, color: 'var(--ink-86efac)', whiteSpace: 'nowrap' }}>{t('已复制')}</span>}
             </div>
           ))}
         </div>

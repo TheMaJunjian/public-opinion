@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { textOf, type Message, type Part } from '@gonglun/core';
 import type { ExportData } from '../api/client';
 import { isNativeLocalMessage, isNativeZhihuView, type NativeZhihuView } from './nativeZhihuView';
@@ -101,9 +102,9 @@ export async function indexNativeZhihuBlob(blob: Blob, options: Parameters<typeo
   const messageIds = new Set<string>(), relationIds = new Set<string>();
   let invalidMessage = false;
   const metadata = await scanJsonArchive(blob, (field, value, [start, end]) => {
-    if (!value || typeof value !== 'object' || typeof (value as Row).id !== 'string') throw new Error('消息编号格式无效');
+    if (!value || typeof value !== 'object' || typeof (value as Row).id !== 'string') throw new Error(translate('消息编号格式无效'));
     const row = value as Row, ids = field === 'messages' ? messageIds : relationIds;
-    if (ids.has(row.id)) throw new Error('阅览文件含重复消息编号');
+    if (ids.has(row.id)) throw new Error(translate('阅览文件含重复消息编号'));
     ids.add(row.id);
     if (field === 'messages' && (!Array.isArray(row.parts) || !Number.isSafeInteger(row.revision))) invalidMessage = true;
     descriptor[field].push([row.id, start, end]);
@@ -112,7 +113,7 @@ export async function indexNativeZhihuBlob(blob: Blob, options: Parameters<typeo
   }, options);
   const data = { ...metadata, messages, relations } as NativeZhihuView;
   if (!isNativeZhihuView(data) || invalidMessage) return null;
-  if (!Array.isArray(metadata.messages) || !Array.isArray(metadata.relations)) throw new Error('缺少消息或关系列表');
+  if (!Array.isArray(metadata.messages) || !Array.isArray(metadata.relations)) throw new Error(translate('缺少消息或关系列表'));
   compactIndex(messages, relations);
   return { data: attachPagedArchive(data, descriptor, async () => blob), descriptor };
 }
@@ -168,7 +169,7 @@ export async function hydratePagedArchive<T extends ExportData>(source: ExportDa
       for (let j = first; j < i; j++) {
         const { index, range, id } = requests[j];
         const row = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(range[0] - start, range[1] - start))) as R;
-        if (row.id !== id) throw new Error('阅览索引与原文件不一致，请重新打开原文件');
+        if (row.id !== id) throw new Error(translate('阅览索引与原文件不一致，请重新打开原文件'));
         result[index] = restoreContent ? restoredRow(row) : row;
       }
     }
@@ -183,7 +184,7 @@ export async function hydratePagedArchive<T extends ExportData>(source: ExportDa
  * Neither JSON.stringify nor the export worker ever receives placeholder rows. */
 export async function exportPagedArchive(data: NativeZhihuView, signal?: AbortSignal): Promise<Blob> {
   const paging = pagedArchiveSource(data);
-  if (!paging) throw new Error('阅览文件没有分段索引');
+  if (!paging) throw new Error(translate('阅览文件没有分段索引'));
   const blob = await paging.blob();
   const { messages, relations, ...header } = data;
   const parts: BlobPart[] = [JSON.stringify({ ...header, exportedAt: new Date().toISOString() }).slice(0, -1)];

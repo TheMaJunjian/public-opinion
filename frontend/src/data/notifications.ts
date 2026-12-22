@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type {NotificationItem} from '@gonglun/core';
 
 /** Transient router state, never part of a permalink or shared invitation. */
@@ -39,17 +40,17 @@ export function groupNotifications(items: NotificationItem[]) {
 
 export function notificationTypeLabel(kind: string): string {
   const labels: Record<string, string> = {
-    'invite-response': '请回应', 'invite-support': '共同出资', 'invite-accept': '回应承诺',
-    'invite-decline': '婉拒邀请', 'invite-dispute': '履约异议', 'invite-close': '邀请结算',
-    reply: '回复', reference: '引用', annotation: '注释', evidence: '证据', correct: '更正', amend: '修改',
-    notify: '明确通知', agree: '赞同', disagree: '反对', recommend: '推荐', tag: '标注',
-    'member-of': '成员加入', updated: '正文更新', message: '新消息',
-    fulfill: '委托完成', terminate: '结算截止', wager: '结算结果', reversal: '结果调整',
-    delegation: '委托报酬', penalty: '评价处罚', operations: '运营分配', grant: '贡献点发放', distribution: '贡献点分配',
-    classify: '分类', summary: '总结', merge: '归并', arrange: '排列', proposal: '提案',
-    'review-result':'审核结果','review-reopened':'重新审核','review-financial':'审核资金','review-vote':'审核判断',
+    'invite-response': translate('请回应'), 'invite-support': translate('共同出资'), 'invite-accept': translate('回应承诺'),
+    'invite-decline': translate('婉拒邀请'), 'invite-dispute': translate('履约异议'), 'invite-close': translate('邀请结算'),
+    reply: translate('回复'), reference: translate('引用'), annotation: translate('注释'), evidence: translate('证据'), correct: translate('更正'), amend: translate('修改'),
+    notify: translate('明确通知'), agree: translate('赞同'), disagree: translate('反对'), recommend: translate('推荐'), tag: translate('标注'),
+    'member-of': translate('成员加入'), updated: translate('正文更新'), message: translate('新消息'),
+    fulfill: translate('委托完成'), terminate: translate('结算截止'), wager: translate('结算结果'), reversal: translate('结果调整'),
+    delegation: translate('委托报酬'), penalty: translate('评价处罚'), operations: translate('运营分配'), grant: translate('贡献点发放'), distribution: translate('贡献点分配'),
+    classify: translate('分类'), summary: translate('总结'), merge: translate('归并'), arrange: translate('排列'), proposal: translate('提案'),
+    'review-result':translate('审核结果'),'review-reopened':translate('重新审核'),'review-financial':translate('审核资金'),'review-vote':translate('审核判断'),
   };
-  return labels[kind] ?? '其他消息';
+  return labels[kind] ?? translate('其他消息');
 }
 
 /** Navigation leaves the current workbench mounted and never changes its composer selections. */

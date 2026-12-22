@@ -5,6 +5,7 @@ import type { ViteDevServer } from 'vite'
 import { offlineViewerPlugin } from './offlineViewerPlugin'
 import { publicDocsPlugin } from './publicDocsPlugin'
 import { gitPointsWorkflowPlugin } from './gitPointsWorkflow'
+import { localeIds, locales, LOCALE_STORAGE_KEY } from './src/i18n/locales'
 
 const buildId = randomUUID()
 
@@ -33,6 +34,8 @@ export default defineConfig({
           if (['frameLayoutCore', 'graphColumnRules', 'discussionLayout'].some(name => path.endsWith(`/src/utils/${name}.ts`))) return 'graph-layout';
           if (path.endsWith('/src/pages/workbench/model/readingProgress.ts')) return 'reading-progress';
           if (path.endsWith('/src/pages/workbench/useSendPreview.ts')) return 'send-preview';
+          // Keep the draft submission handlers independent of workbench rendering.
+          if (path.includes('/src/pages/workbench/actions/send')) return 'workbench-send';
           // Keep synchronization and scoped source loading independent of the route UI.
           if (path.endsWith('/src/pages/workbench/useWorkbenchData.ts')
             || ['zhihuStructuralViewer', 'onlineStructuralSource', 'scopedProjectionCache'].some(name => path.endsWith(`/src/utils/${name}.ts`))) return 'workbench-data';
@@ -41,6 +44,19 @@ export default defineConfig({
     },
   },
   plugins: [react(), publicDocsPlugin(), gitPointsWorkflowPlugin(), offlineViewerPlugin(buildId), {
+    name: 'startup-locales',
+    transformIndexHtml(html) {
+      // Only the splash screen is inline. Full language packs stay lazy.
+      const startup = localeIds.map(id => {
+        const { title, direction, loading, starting } = locales[id]
+        return { id, title, direction, loading, starting }
+      })
+      return html
+        .replace('/*startup-locales*/[]', () => JSON.stringify(startup).replaceAll('<', '\\u003c'))
+        .replace('/*locale-key*/null', JSON.stringify(LOCALE_STORAGE_KEY))
+        .replace('"inLanguage":["zh-CN","en"]', '"inLanguage":' + JSON.stringify(localeIds))
+    },
+  }, {
     name: 'public-text-encoding',
     configureServer: addPublicTextEncoding,
     configurePreviewServer: addPublicTextEncoding,

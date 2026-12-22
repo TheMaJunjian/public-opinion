@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { forwardRef, lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import PromptModal from './PromptModal';
 import type { LeaderboardModalProps } from './LeaderboardModal';
@@ -21,6 +22,7 @@ function Opened({ open, onReady }: { open: boolean; onReady: () => void }) {
 export default forwardRef<LeaderboardHandle, Omit<LeaderboardModalProps, 'open' | 'onClose'> & {
   catalog?: CatalogClient | null; globalReady?: boolean; catalogVersion?: number; useCatalogRows?: boolean;
 }>(function LeaderboardController({ catalog, globalReady = true, catalogVersion = 0, useCatalogRows = true, ...props }, ref) {
+  const t = useTranslation();
   const [initialized, setInitialized] = useState(false);
   const [open, setOpen] = useState(false);
   const [opening, setOpening] = useState(false);
@@ -91,13 +93,13 @@ export default forwardRef<LeaderboardHandle, Omit<LeaderboardModalProps, 'open' 
         <Opened open={open} onReady={onReady} />
       </Suspense>
     </ErrorBoundary>}
-    <PromptModal open={opening || failed || (open && !globalReady)} title={failed ? '排行榜打开失败' : '正在打开排行榜'}
-      confirmText={failed ? '关闭' : '取消'} onConfirm={close} zIndex={1600} lockScroll={false}
+    <PromptModal open={opening || failed || (open && !globalReady)} title={failed ? t('排行榜打开失败') : t('正在打开排行榜')}
+      confirmText={failed ? t('关闭') : t('取消')} onConfirm={close} zIndex={1600} lockScroll={false}
       dialogProps={{ 'aria-busy': opening }} message={<>
         <div role={failed ? 'alert' : 'status'} aria-live="polite" style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 14 }}>
           {!failed && <span aria-hidden="true" style={{ display: 'inline-block', width: 22, height: 22, border: '2px solid var(--line-334155)',
             borderTopColor: 'var(--line-38bdf8)', borderRadius: '50%', animation: 'leaderboard-opening-spin 0.8s linear infinite', willChange: 'transform' }} />}
-          {failed ? '排行榜暂时无法打开，请刷新页面后重试。' : globalReady ? '正在打开排行榜…' : '正在准备全局排行榜…'}
+          {failed ? t('排行榜暂时无法打开，请刷新页面后重试。') : globalReady ? t('正在打开排行榜…') : t('正在准备全局排行榜…')}
         </div>
         {!globalReady && catalog && <Suspense fallback={null}><CatalogStatus client={catalog} /></Suspense>}
       <style>{'@keyframes leaderboard-opening-spin { to { transform: rotate(360deg); } }'}</style>

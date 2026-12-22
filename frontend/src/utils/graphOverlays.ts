@@ -1,3 +1,5 @@
+import { relationDisplayName } from '../i18n/relations';
+import { translate } from '../i18n/messages';
 import { routeGraphEdges } from './graphEdgeRouting';
 import type { MutableRefObject } from 'react';
 import type { DemoMessage, DemoEdge } from './modelBridge';
@@ -296,7 +298,7 @@ export function measureGraphOverlays(input: GraphOverlayInput): GraphOverlays | 
           width: maxX - minX + FRAME_PAD * 2, height: maxY - minY + FRAME_PAD * 2,
         };
         const targetId = frameEdges[0].to.messageId;
-        appendFn({ targetId, sourceId, relMsgId, relType, isBlankCorrected, relKind: spec.kind, relLabel: spec.label, relColor: spec.color, rect, relAgreeCount:0, relDisagreeCount:0, relAgreeMsgIds:[], relDisagreeMsgIds:[] });
+        appendFn({ targetId, sourceId, relMsgId, relType, isBlankCorrected, relKind: spec.kind, relLabel: relationDisplayName(relType), relColor: spec.color, rect, relAgreeCount:0, relDisagreeCount:0, relAgreeMsgIds:[], relDisagreeMsgIds:[] });
       }
     }
 
@@ -312,7 +314,7 @@ export function measureGraphOverlays(input: GraphOverlayInput): GraphOverlays | 
       if (relType === 'arrange' && !renderedArrangeIds.has(relMsgId)) newArrangeFrames.push(base);
       if (relType && ['merge', 'classify', 'summary'].includes(relType) && !renderedGroupIds.has(relMsgId)) {
         const spec = getPresentationSpec(relType);
-        newGroupFrames.push({ ...base, relType, relKind: spec.kind, relLabel: spec.label, relColor: spec.color });
+        newGroupFrames.push({ ...base, relType, relKind: spec.kind, relLabel: relationDisplayName(relType), relColor: spec.color });
       }
     }
     for (const frame of newGroupFrames) {
@@ -383,7 +385,7 @@ export function measureGraphOverlays(input: GraphOverlayInput): GraphOverlays | 
       if (msgMap.get(toId)?.kind !== "relation") continue;
       const label=isValidTagLabel(e.relationLabel)
         ? e.relationLabel.slice(0,TAG_MAX_LABEL_CHARS)
-        : "标注";
+        : translate('标注');
       const arr=newTagsByRelMsg.get(toId)??[];
       arr.push({label,relMsgId:e.relationMessageId});
       newTagsByRelMsg.set(toId,arr);
@@ -420,7 +422,7 @@ export function measureGraphOverlays(input: GraphOverlayInput): GraphOverlays | 
       const box=frameDecorationBox(mid)??endpointBoxForNormal(mid)?.box??layout[mid];
       if(!box)continue;
       const placement=annotationPlacement(mid,box);
-      const label=isValidTagLabel(edge.relationLabel)?edge.relationLabel.slice(0,TAG_MAX_LABEL_CHARS):'标注';
+      const label=isValidTagLabel(edge.relationLabel)?edge.relationLabel.slice(0,TAG_MAX_LABEL_CHARS):translate('标注');
       const groups=newTagDecorationsByMsg[mid]??(newTagDecorationsByMsg[mid]=[]);
       let group=groups.find(item=>item.label===label);
       if(!group){
@@ -511,7 +513,7 @@ export function measureGraphOverlays(input: GraphOverlayInput): GraphOverlays | 
         }
       }
       if (totalCount <= 0) continue;
-      let badgeLabel = spec.label + (group.reason === 'YES' ? '－是' : group.reason === 'NO' ? '－否' : '');
+      let badgeLabel = relationDisplayName(rt) + (group.reason === 'YES' ? translate('－是') : group.reason === 'NO' ? translate('－否') : '');
       if (totalCount >= 2) badgeLabel = `${badgeLabel} ×${totalCount}`;
       const ep = endpointBoxForNormal(mid), frameRect = frameDecorationBox(mid);
       const box = frameRect ?? ep?.box ?? layout[mid];
@@ -563,7 +565,7 @@ export function measureGraphOverlays(input: GraphOverlayInput): GraphOverlays | 
       if(!input.visibleDecorationIds||input.visibleDecorationIds.has(mid))globalForbiddenRects.push(rect);
     };
     for(const [mid,groups] of input.reviewVoteGroups??[])for(const group of groups)
-      addReviewBadge(mid,`${reviewVoteLabel(group.verdict)} ${group.votes.length} 票`,group);
+      addReviewBadge(mid,translate('{0} {1} 票', reviewVoteLabel(group.verdict), group.votes.length),group);
     for(const [mid,hint] of input.reviewVoteHints??[])addReviewBadge(mid,hint);
     const inlineBadgesByMsg = (newInlineBadgesByMsg);
 

@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { lazy, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -41,6 +42,7 @@ function useExistingDialog(active: boolean) {
 
 /** Ask once on entry, preserving the visited address until the visitor signs in or dismisses the dialog. */
 export default function AuthEntryGate({ children }: { children: ReactNode }) {
+  const t = useTranslation();
   const { user, loading } = useAuth();
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
@@ -57,12 +59,12 @@ export default function AuthEntryGate({ children }: { children: ReactNode }) {
   if (authRoute || handlesOwnEntry || user || dismissed) return children;
   const close = () => setDismissed(true);
   return <AutoAuthEntryContext.Provider value={{ suspended }}><Suspense fallback={<PageLoadingPrompt />}>
-    {loading ? <PromptModal open title="正在加载" message="正在确认登录状态。打开讨论或文件无需登录公论。"
-      confirmText="打开讨论或文件" onConfirm={() => {
+    {loading ? <PromptModal open title={t('正在加载')} message={t('正在确认登录状态。打开讨论或文件无需登录公论。')}
+      confirmText={t('打开讨论或文件')} onConfirm={() => {
         close(); navigate('/', { state: { [ABOUT_HOME_STATE_KEY]: true } });
         window.dispatchEvent(new Event('open-export-viewer'));
       }} /> : mode === 'login'
-      ? <LoginPage onClose={close} onSuccess={close} onRegister={() => setMode('register')} closeText="关闭并浏览" />
-      : <RegisterPage onClose={close} onSuccess={close} onLogin={() => setMode('login')} closeText="关闭并浏览" />}
+      ? <LoginPage onClose={close} onSuccess={close} onRegister={() => setMode('register')} closeText={t('关闭并浏览')} />
+      : <RegisterPage onClose={close} onSuccess={close} onLogin={() => setMode('login')} closeText={t('关闭并浏览')} />}
   </Suspense></AutoAuthEntryContext.Provider>;
 }

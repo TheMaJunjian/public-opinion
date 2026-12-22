@@ -1,12 +1,14 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { getStakeAppearance, type StakeAmounts } from '../utils/stakeAppearance';
 
 export default function StakeTierBadge({ counts }: { counts?: StakeAmounts }) {
+  const t = useTranslation();
   const appearance = getStakeAppearance(counts);
-  const description = `${appearance.description}；推荐投入和协议费不计入档位。`;
+  const description = t('{0}；推荐投入和协议费不计入档位。', appearance.description);
   return <>
-    <span className="skin-selection-mark" aria-hidden="true" title="已选中整条消息">✓</span>
+    <span className="skin-selection-mark" aria-hidden="true" title={t('已选中整条消息')}>✓</span>
     {appearance.level !== undefined && <span className="stake-tier-badge" data-stake-level={appearance.level} title={description}
-      aria-label={description}>投入 {appearance.total}</span>}
+      aria-label={description}>{t('投入 {0}', appearance.total)}</span>}
   </>;
 }
 

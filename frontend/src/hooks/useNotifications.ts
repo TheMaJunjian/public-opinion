@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { useEffect, useState } from 'react';
 import type { NotificationSummary } from '@gonglun/core';
 import { getNotificationSummary, subscribeChanges } from '../api/client';
@@ -36,7 +37,7 @@ export function useNotifications(userId: string, live = true) {
           stream.onerror = () => schedule();
         }
       } catch (error) {
-        if (!abort.signal.aborted) setState(previous => ({...previous,error:error instanceof Error ? error.message : '通知同步失败'}));
+        if (!abort.signal.aborted) setState(previous => ({...previous,error:error instanceof Error ? error.message : translate('通知同步失败')}));
       } finally {
         running = false; lastFetch = Date.now();
         if (queued) schedule();

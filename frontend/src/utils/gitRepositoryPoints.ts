@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { clockMarker, emptyPointsAccount, findPointJournal, GitPointAudit, historyPageSize, PointHistoryConflict, pointsLabel,
   pointsMarker, pointMember, positiveId, publicationId, type GitPointsPolicy, type MeetingDelta, type PointCheckpoint,
   type PointReceipt, type PointsAccount, type RecoveredPointProof } from '@gonglun/core';
@@ -68,18 +69,18 @@ export class GitRepositoryPoints {
       catch (error) { if (error instanceof GitHubRequestError && error.status === 404) return null; throw error; }
     }
     const {data: repo} = await gitHubRequest<RepositoryAccess>(this.api, this.token, signal);
-    if (!positiveId(repo?.id) || pin && pin.repositoryId !== repo.id) throw new Error('GitHub 仓库编号已变化，贡献点核对已暂停。');
+    if (!positiveId(repo?.id) || pin && pin.repositoryId !== repo.id) throw new Error(translate('GitHub 仓库编号已变化，贡献点核对已暂停。'));
     const policy = await findPointJournal(this.request, repo.id, signal, pin);
-    if (!policy) throw new Error('请在默认分支更新并运行贡献点工作流，完成计时 Issue 初始化后重新同步。');
+    if (!policy) throw new Error(translate('请在默认分支更新并运行贡献点工作流，完成计时 Issue 初始化后重新同步。'));
     const known = this.live?.binding ?? pin?.service;
     if (known && (known.origin !== policy.service?.origin || known.since !== policy.service?.since))
-      throw new Error('仓库登记的公论服务已改变，请检查仓库设置。');
+      throw new Error(translate('仓库登记的公论服务已改变，请检查仓库设置。'));
     if(policy.service){
       this.live??=new GitLiveClient(this.source,policy.service,this.token);
       if (!pin?.service) savePin(this.source.repository, policy);
       return policy;
     }
-    if (this.audit && this.audit.policy.journalId !== policy.journalId) throw new Error('计时 Issue 已变化，贡献点核对已暂停。');
+    if (this.audit && this.audit.policy.journalId !== policy.journalId) throw new Error(translate('计时 Issue 已变化，贡献点核对已暂停。'));
     this.audit ??= new GitPointAudit(policy, new URL(this.source.repository).pathname.slice(1), this.request, this.source.issue);
     this.access = repo;
     signal.throwIfAborted();
@@ -93,7 +94,7 @@ export class GitRepositoryPoints {
     signal = AbortSignal.any([signal, this.session]);
     signal.throwIfAborted();
     const audit = this.audit;
-    if (!audit) throw new Error('仓库计时 Issue 尚未核对。');
+    if (!audit) throw new Error(translate('仓库计时 Issue 尚未核对。'));
     const previous = this.reviewing;
     if (previous) {
       await previous.done;
@@ -167,7 +168,7 @@ export class GitRepositoryPoints {
     this.verified = true;
   }
   private get book() {
-    if (!this.audit || !this.verified) throw new Error('仓库贡献点尚未完成核对。');
+    if (!this.audit || !this.verified) throw new Error(translate('仓库贡献点尚未完成核对。'));
     return this.audit.book;
   }
   async account(id: number, signal: AbortSignal) {
@@ -215,23 +216,23 @@ export class GitRepositoryPoints {
     return { ...common, user, balance, latest, pending: this.pending(policy, user.id).length };
   }
   private async post(body: string, id: string, policy: GitPointsPolicy, actor: number, signal: AbortSignal) {
-    if (Array.from(body).length > 65536) throw new Error('这次发言连同签名超过 65,536 个字符，请分开发送。');
+    if (Array.from(body).length > 65536) throw new Error(translate('这次发言连同签名超过 65,536 个字符，请分开发送。'));
     const { response, data } = await gitHubRequest<{ id: number; user: { id: number }; author_association: string; body: string }>(
       this.api + '/issues/' + this.source.issue + '/comments', this.token, signal, { body });
     if (response.status !== 201 || !positiveId(data?.id) || data.user?.id !== actor || data.body?.replace('\r\n', '\n') !== body)
-      throw new Error('GitHub 尚未确认收到请求，请用同一份内容重试。');
-    if (!pointMember(data.author_association)) throw new Error('此账号需要成为仓库成员才能提交记账请求。');
+      throw new Error(translate('GitHub 尚未确认收到请求，请用同一份内容重试。'));
+    if (!pointMember(data.author_association)) throw new Error(translate('此账号需要成为仓库成员才能提交记账请求。'));
     this.pending(policy, actor, ids => [...new Set([...ids, id])]);
   }
   async publish(delta: MeetingDelta, policy: GitPointsPolicy, actor: number, signal: AbortSignal) {
     const fee = delta.entries.length * policy.fee;
-    if (this.live && !(await this.live.balance(signal)).member) throw new Error('此账号只读，仓库成员可参与发言。');
+    if (this.live && !(await this.live.balance(signal)).member) throw new Error(translate('此账号只读，仓库成员可参与发言。'));
     const balance = await this.account(actor, signal);
-    if (balance.available < fee) throw new Error('可用贡献点不足。本次需要 ' + fee + ' 点，仓库余额为 ' + balance.available + ' 点，正在等待计时入账。');
+    if (balance.available < fee) throw new Error(translate('可用贡献点不足。本次需要 ') + fee + translate(' 点，仓库余额为 ') + balance.available + translate(' 点，正在等待计时入账。'));
     if (this.live) {
       const receipt = await this.live.publish(delta, fee, signal);
       this.pending(policy, actor, ids => [...new Set([...ids, receipt.id])]);
-      if (!receipt.accepted) throw new Error('仓库未接受发言：' + receipt.reason);
+      if (!receipt.accepted) throw new Error(translate('仓库未接受发言：') + receipt.reason);
       return;
     }
     await this.post(pointsMarker + JSON.stringify({ repositoryId: policy.repositoryId, fee, delta }), publicationId(delta), policy, actor, signal);
@@ -243,7 +244,7 @@ export class GitRepositoryPoints {
     // This list includes explicit read-only collaborators. Reading a public repository on its own does not qualify.
     for (let page = 1; !member; page++) {
       const {data, response} = await gitHubRequest<{id:number}[]>('https://api.github.com/user/repos?per_page=100&page=' + page, this.token, signal);
-      if (!Array.isArray(data)) throw new Error('GitHub 未返回账号的仓库列表。');
+      if (!Array.isArray(data)) throw new Error(translate('GitHub 未返回账号的仓库列表。'));
       member = data.some(entry => entry?.id === repositoryId);
       if (!/rel="next"/.test(response.headers.get('link') ?? '')) break;
     }
@@ -252,7 +253,7 @@ export class GitRepositoryPoints {
         {query:'query ClockMembership($org:String!){organization(login:$org){viewerIsAMember}}',variables:{org:repo.owner.login}});
       member = data?.data?.organization?.viewerIsAMember === true;
     }
-    if (!member) throw new GitClockAccessError('只读阅览。仓库成员或受邀协作者连接有 Issues 写权限的账号后可计时。');
+    if (!member) throw new GitClockAccessError(translate('只读阅览。仓库成员或受邀协作者连接有 Issues 写权限的账号后可计时。'));
     this.confirmedMember = actor;
   }
   hasSeenBeat(comment: number) { return this.audit?.hasSeen(comment) ?? false; }
@@ -263,13 +264,13 @@ export class GitRepositoryPoints {
       updated_at: string; body: string; author_association: string}>(this.api + '/issues/' + policy.journal + '/comments', this.token, signal, {body});
     if (response.status !== 201 || !positiveId(data?.id) || data.user?.id !== actor || data.user.type !== 'User' ||
         data.body?.replace('\r\n','\n') !== body || data.created_at !== data.updated_at)
-      throw new Error('GitHub 尚未确认成员计时记录。');
+      throw new Error(translate('GitHub 尚未确认成员计时记录。'));
     if (!pointMember(data.author_association)) {
       this.confirmedMember = undefined;
-      throw new GitClockAccessError('GitHub 未确认该账号是仓库成员。请检查协作者权限后刷新余额。');
+      throw new GitClockAccessError(translate('GitHub 未确认该账号是仓库成员。请检查协作者权限后刷新余额。'));
     }
     const at = Date.parse(data.created_at);
-    if (!positiveId(at)) throw new Error('GitHub 未返回计时时间。');
+    if (!positiveId(at)) throw new Error(translate('GitHub 未返回计时时间。'));
     this.timeAnchor = {server: at, local: performance.now()};
     return {at, comment: data.id};
   }
@@ -280,7 +281,7 @@ export class GitRepositoryPoints {
       const delta:MeetingDelta={format:'gonglun-meeting-delta',version:1,meetingId:meeting.id,baseHash:meeting.baseHash,entries:[]};
       const gitComments:GitCommentObservation[]=[];
       for(const row of rows){
-        if(row.delta.meetingId!==meeting.id||row.delta.baseHash!==meeting.baseHash)throw new Error('结算记录与当前讨论不匹配。');
+        if(row.delta.meetingId!==meeting.id||row.delta.baseHash!==meeting.baseHash)throw new Error(translate('结算记录与当前讨论不匹配。'));
         const entries=row.delta.entries.map(entry=>({...entry,speaker:row.login}));
         delta.entries.push(...entries);
         if(row.comment)gitComments.push({origin:{url:cursor.source+'#issuecomment-'+row.comment},entries,modified:[]});
@@ -290,11 +291,11 @@ export class GitRepositoryPoints {
     }
     const batches = this.book.paid.get(this.source.issue) ?? [];
     const start = (cursor.page - 1) * 25 + cursor.offset, end = Math.min(cursor.page * 25, batches.length);
-    if (start > end) throw new Error('已核对的发言数量发生变化，请重新同步。');
+    if (start > end) throw new Error(translate('已核对的发言数量发生变化，请重新同步。'));
     const delta: MeetingDelta = {format: 'gonglun-meeting-delta', version: 1, meetingId: meeting.id, baseHash: meeting.baseHash, entries: []};
     const gitComments: GitCommentObservation[] = [];
     for (const batch of batches.slice(start, end)) {
-      if (batch.delta.meetingId !== meeting.id || batch.delta.baseHash !== meeting.baseHash) throw new Error('仓库发言与讨论编号不匹配。');
+      if (batch.delta.meetingId !== meeting.id || batch.delta.baseHash !== meeting.baseHash) throw new Error(translate('仓库发言与讨论编号不匹配。'));
       const entries = batch.delta.entries.map(row => ({...row, speaker: batch.login}));
       delta.entries.push(...entries);
       const restored = this.recoveredProofs?.get(batch.comment);

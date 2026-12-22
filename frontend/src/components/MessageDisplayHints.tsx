@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {dialogStyles} from './dialogStyles';
@@ -8,7 +9,7 @@ import {api} from '../api';
 import {influenceAcknowledgementId,influenceReadingMarks,planReadingMarks,type ReadingInput,type ReadingInfluence} from '../pages/workbench/model/readingProgress';
 import {readingTasks,type ReadingTask} from '../pages/workbench/model/readingTasks';
 import {groupReadingInfluences,readingInfluenceLabel,type ReadingInfluenceGroup} from '../pages/workbench/model/readingInfluenceGroups';
-import {relationTypeName} from '../utils/graphTextSelection';
+import {relationDisplayName} from '../i18n/relations';
 import {getMessageTypeLabel} from '../utils/messageDisplay';
 import {createDisplayHintWindow,type DisplayHintWindow} from '../pages/workbench/model/displayHintWindow';
 import {createCurrentContainerLookup} from '../pages/workbench/model/displayHintContainers';
@@ -49,6 +50,7 @@ export const useReadingDisplayContext=()=>useContext(DisplayHintsContext);
 
 /** Distinguish an explicit stance from a public fallback or a manual preview. */
 export function PerspectiveNote({ message }: { message: DemoMessage }) {
+  const t = useTranslation();
   const context = useReadingDisplayContext();
   const name = context?.input.perspective?.username;
   if (!context || !name || message.restricted || message.readerPreview) return null;
@@ -68,11 +70,11 @@ export function PerspectiveNote({ message }: { message: DemoMessage }) {
   if (!explicit && !basis) return null;
   return <>
     {explicit && <span className="perspective-note" data-basis="explicit" title={stance.relMsgId}>
-      <bdi>{name}</bdi> · {stance.type === 'agree' ? '赞同' : '反对'}{correction && '原文'}
+      <bdi>{name}</bdi> · {stance.type === 'agree' ? t('赞同') : t('反对')}{correction && t('原文')}
     </span>}
     {basis && <span className="perspective-note" data-basis={basis}>
-      {basis === 'preview' ? '临时查看版本' : basis === 'personal' ? <><bdi>{name}</bdi> · 更正选择</> :
-        correction ? '正文按公共推荐' : '公共推荐'}
+      {basis === 'preview' ? t('临时查看版本') : basis === 'personal' ? <><bdi>{name}</bdi>{t(' · 更正选择')}</> :
+        correction ? t('正文按公共推荐') : t('公共推荐')}
     </span>}
   </>;
 }
@@ -117,6 +119,7 @@ export function useViewedBodyReference(messageId:string){
 
 /** One compact marker opens status details; the View tag keeps the existing viewer entry. */
 export function MessageDisplayMarker({messageId,viewTag=false,scope='message',compact=false,inline=false,disabled=false}:{messageId:string;viewTag?:boolean;scope?:'message'|'corrections';compact?:boolean;inline?:boolean;disabled?:boolean}) {
+  const t = useTranslation();
   const portalTarget=useWorkbenchPortalTarget();
   const context=useContext(DisplayHintsContext),comparisonContext=useContext(ComparisonReadingContext),hint=(scope==='corrections'?context?.data.correctionHints:context?.data.hints)?.get(messageId);
   const inlineWindow=useMemo(()=>inline?createDisplayHintWindow():undefined,[inline]);
@@ -174,30 +177,30 @@ export function MessageDisplayMarker({messageId,viewTag=false,scope='message',co
   const frozen=Object.values(context.versionHistory.getSnapshot().get(messageId)?.frozen??{}).flatMap(version=>version.bodyVersion?[version.bodyVersion]:[]);
   for(const version of [...context.knownBodyVersions.get(messageId)??[],...frozen]){
     const identity=bodyVersionKey(version);
-    if(!choices.some(choice=>choice.identity===identity)&&!(version.corrections.length===0&&version.revision===(context.input.personalEffect.msgMap.get(messageId)?.revision??1)))choices.push({value:identity,identity,label:`历史正文 ${choices.length}（基础 ${version.revision}，${version.corrections.length} 个更正）`,content:context.versionContent(messageId,identity)??'' ,sameAs:[]});
+    if(!choices.some(choice=>choice.identity===identity)&&!(version.corrections.length===0&&version.revision===(context.input.personalEffect.msgMap.get(messageId)?.revision??1)))choices.push({value:identity,identity,label:t('历史正文 {0}（基础 {1}，{2} 个更正）', choices.length, version.revision, version.corrections.length),content:context.versionContent(messageId,identity)??'' ,sameAs:[]});
   }
   const showVersions=scope==='message'&&(!!versions.length||choices.some(choice=>choice.value.startsWith('body:2:')));
-  const reading=hint.unread?'消息待阅':'消息已阅';
+  const reading=hint.unread?t('消息待阅'):t('消息已阅');
   const influenceGroups=groupReadingInfluences(hint.pendingInfluences,context.input.personalEffect.msgMap);
   const relatedCount=hint.pendingInfluences.length;
-  const relatedReading=relatedCount?`${relatedCount} 条影响待阅`:'';
-  const otherVersionReading=[hint.otherVersionUnreadCount?`其他版本有 ${hint.otherVersionUnreadCount} 个正文待阅`:'',hint.otherVersionInfluenceCount?`其他版本有 ${hint.otherVersionInfluenceCount} 条影响待确认`:''].filter(Boolean).join('；');
+  const relatedReading=relatedCount?t('{0} 条影响待阅', relatedCount):'';
+  const otherVersionReading=[hint.otherVersionUnreadCount?t('其他版本有 {0} 个正文待阅', hint.otherVersionUnreadCount):'',hint.otherVersionInfluenceCount?t('其他版本有 {0} 条影响待确认', hint.otherVersionInfluenceCount):''].filter(Boolean).join('；');
   const memberContainerType=context.input.personalEffect.msgMap.get(messageId)?.relationType;
   const hasMembers=scope==='message'&&isContainerType(memberContainerType);
   const memberCount=hint.displayed.memberIds.length;
-  const memberReading=hasMembers?(context.input.unloadedContainers?.has(messageId)?'进入后查看成员阅览状态'
-    :hint.unreadMemberCount?`${hint.unreadMemberCount} 条成员消息待阅`:memberCount?'成员消息暂无待阅':'当前无有效成员消息'):'';
-  const memberContainerLabel=memberContainerType?relationTypeName(memberContainerType):'容器';
+  const memberReading=hasMembers?(context.input.unloadedContainers?.has(messageId)?t('进入后查看成员阅览状态')
+    :hint.unreadMemberCount?t('{0} 条成员消息待阅', hint.unreadMemberCount):memberCount?t('成员消息暂无待阅'):t('当前无有效成员消息')):'';
+  const memberContainerLabel=memberContainerType?relationDisplayName(memberContainerType):t('容器');
   const match=viewTag?correctionRecordHint(context.input,context.data,messageId)??hint:hint;
   const personallyActive=hint.personalActive;
   const statisticallyActive=hint.recommendedActive;
   const selectionDiffers=personallyActive!==statisticallyActive;
-  const effectiveStatus=(perspective ? perspective+' · ' : '')+(hint.hasPersonalChoice?(personallyActive?'选择显示':'选择不显示'):'无选择，与推荐相同');
-  const recommendedStatus=statisticallyActive?'推荐显示':'推荐不显示';
-  const readComparison=match.readChanged===undefined?'暂无上次已阅记录':match.readChanged?'与上次已阅不同':'与上次已阅一致';
-  const comparisonStatus=hint.hasPersonalChoice?(selectionDiffers?'本消息在选择与推荐下的显示不同':'本消息在选择与推荐下的显示相同'):'无选择，与推荐相同';
+  const effectiveStatus=(perspective ? perspective+' · ' : '')+(hint.hasPersonalChoice?(personallyActive?t('选择显示'):t('选择不显示')):t('无选择，与推荐相同'));
+  const recommendedStatus=statisticallyActive?t('推荐显示'):t('推荐不显示');
+  const readComparison=match.readChanged===undefined?t('暂无上次已阅记录'):match.readChanged?t('与上次已阅不同'):t('与上次已阅一致');
+  const comparisonStatus=hint.hasPersonalChoice?(selectionDiffers?t('本消息在选择与推荐下的显示不同'):t('本消息在选择与推荐下的显示相同')):t('无选择，与推荐相同');
   const choiceBasis=expanded&&(selectionDiffers||hint.different)?displayChoiceBasis(context.input,context.data,messageId):undefined;
-  const lines=[reading,hint.selectionChanged?'本次正文或显示选择变化待确认':'',readComparison,effectiveStatus,recommendedStatus,hint.hasPersonalChoice?comparisonStatus:'',relatedReading,memberReading,otherVersionReading]
+  const lines=[reading,hint.selectionChanged?t('本次正文或显示选择变化待确认'):'',readComparison,effectiveStatus,recommendedStatus,hint.hasPersonalChoice?comparisonStatus:'',relatedReading,memberReading,otherVersionReading]
     .filter((line):line is string=>!!line),title=lines.join('；');
   const markerColor=statisticallyActive?'var(--ink-86efac)':'var(--ink-fca5a5)';
   const readingState=hint.unread?'unread':relatedCount||hint.unreadMemberCount||hint.otherVersionUnreadCount?'related-unread':match.readChanged?'changed':'read';
@@ -205,14 +208,14 @@ export function MessageDisplayMarker({messageId,viewTag=false,scope='message',co
     if(!context.onMarkRead)return;
     openPinned();setBusy(messageId);setError(null);
     try {await context.onMarkRead(marks);setComparison(null);}
-    catch(reason){setError(reason instanceof Error?reason.message:'标记已阅失败，请重试');}
+    catch(reason){setError(reason instanceof Error?reason.message:t('标记已阅失败，请重试'));}
     finally{setBusy(null);}
   };
   const markUnread=async()=>{
     const version=hint.displayed.version;if(!context.onMarkRead||!version)return;
     setBusy(messageId);setError(null);
     try{const key=messageReadingKey(messageId);await context.onMarkRead([{format:3,version,messageId,scope:'message',key,bodySignature:key,signature:displaySignature(hint.displayed),state:'UNREAD'}]);}
-    catch(reason){setError(reason instanceof Error?reason.message:'标记未阅失败');}finally{setBusy(null);}
+    catch(reason){setError(reason instanceof Error?reason.message:t('标记未阅失败'));}finally{setBusy(null);}
   };
   const versionLabel=readingVersionLabel(choices,hint.displayed.content);
   const originatingVisits=context.influenceVisits.filter(visit=>visit.recordId===messageId);
@@ -229,7 +232,7 @@ export function MessageDisplayMarker({messageId,viewTag=false,scope='message',co
   const pendingImpactCount=new Set(plan.filter(mark=>mark.scope==='influence').map(mark=>JSON.stringify([mark.messageId,mark.key,mark.eventId,mark.resultKey]))).size;
   const confirmationPending=confirmation.pending;
   const confirmationBlocked=disabled||!!busy||!confirmationPending;
-  const confirmationLabel=hint.unread?'标记当前消息已阅':!confirmationPending?'当前消息已阅':originatingVisits.length?'确认本次影响':automaticGroups.length?'确认新影响':'确认当前显示';
+  const confirmationLabel=hint.unread?t('标记当前消息已阅'):!confirmationPending?t('当前消息已阅'):originatingVisits.length?t('确认本次影响'):automaticGroups.length?t('确认新影响'):t('确认当前显示');
   const actionStyle={border:'1px solid var(--line-475569)',borderRadius:3,background:'var(--surface-243448)',color:'var(--ink-bae6fd)',fontSize:11,padding:'2px 6px',cursor:'pointer'};
   const disabledActionStyle={...actionStyle,border:'1px solid var(--line-374151)',background:'var(--surface-26303d)',color:'var(--ink-64748b)',cursor:'default'};
   const comparisonVersion=hint.displayed.version??bodyVersion(messageId,message?.revision??1);
@@ -255,7 +258,7 @@ export function MessageDisplayMarker({messageId,viewTag=false,scope='message',co
   };
   const sectionHeading=(section:string,label:string,color:string,initiallyOpen=false)=>{
     const open=sectionOpen(section,initiallyOpen);
-    return <button type="button" aria-label={`${open?'收起':'展开'}${label}`} aria-expanded={open}
+    return <button type="button" aria-label={`${open?t('收起'):t('展开')}${label}`} aria-expanded={open}
       onClick={()=>{rememberScroll();windowState?.toggleSection(key,section,open);}}
       style={{border:0,padding:0,background:'transparent',color,fontSize:11,fontWeight:600,textAlign:'left',cursor:'pointer'}}>
       <span aria-hidden="true">{open?'▾':'▸'} </span>{label}
@@ -263,28 +266,28 @@ export function MessageDisplayMarker({messageId,viewTag=false,scope='message',co
   };
   const renderInfluence=(group:ReadingInfluenceGroup,unread:boolean)=>{
     const id=group.items[0].messageId,message=context.input.personalEffect.msgMap.get(id),label=readingInfluenceLabel(message,group.items[0].type);
-    const influenceStatus=unread?'影响待阅':'影响已阅';
+    const influenceStatus=unread?t('影响待阅'):t('影响已阅');
     const category=`influence-category:${unread?'unread':'read'}:${group.key}`;
     // Keep previously visible detailed records open when adding their category heading.
     const initiallyOpen=!group.grouped,open=sectionOpen(category,initiallyOpen);
     const ids=[...new Set(group.items.map(item=>item.messageId))],causes=[...new Set(group.items.flatMap(item=>item.causes??[]))];
-    return <section key={group.key} aria-label={`${group.label}影响`} data-influence-category={group.items[0].type} style={{padding:'6px 0',borderBottom:'1px solid var(--line-334155)'}}>
+    return <section key={group.key} aria-label={t('{0}影响', group.label)} data-influence-category={group.items[0].type} style={{padding:'6px 0',borderBottom:'1px solid var(--line-334155)'}}>
         <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:6}}>
-          {sectionHeading(category,`${group.label}（${group.items.length} 条）`,unread?'var(--ink-7dd3fc-2)':'var(--ink-94a3b8-2)',initiallyOpen)}
-          {unread&&!open&&<span style={{color:'var(--ink-7dd3fc)',fontSize:10,flexShrink:0}}>影响待阅</span>}
+          {sectionHeading(category,t('{0}（{1} 条）', group.label, group.items.length),unread?'var(--ink-7dd3fc-2)':'var(--ink-94a3b8-2)',initiallyOpen)}
+          {unread&&!open&&<span style={{color:'var(--ink-7dd3fc)',fontSize:10,flexShrink:0}}>{t('影响待阅')}</span>}
         </div>
         <div hidden={!open} style={{paddingLeft:8}}>
           {group.grouped?<>
           {ids.filter(id=>id!==messageId).map(id=><div key={id} data-influence-message-id={id} style={influenceRowStyle}>
             <div style={{display:'flex',alignItems:'center',gap:6,flex:1,minWidth:0}}>
-              <button type="button" title={`查看${label} ${id}`} style={{...influenceLinkStyle,flex:'0 1 auto'}}
+              <button type="button" title={t('查看{0} {1}', label, id)} style={{...influenceLinkStyle,flex:'0 1 auto'}}
                 onClick={event=>{openPinned();rememberScroll();context.onView(id,event,true,messageId);}}>{id}</button>
-              {influenceHasText(id)&&<span style={{color:'var(--ink-94a3b8)',fontSize:10,flexShrink:0}}>有文本</span>}
+              {influenceHasText(id)&&<span style={{color:'var(--ink-94a3b8)',fontSize:10,flexShrink:0}}>{t('有文本')}</span>}
             </div>
             <span style={{color:unread?'var(--ink-7dd3fc)':'var(--ink-86efac)',fontSize:10,flexShrink:0}}>{influenceStatus}</span>
           </div>)}
           {causes.map(id=><div key={`cause:${id}`} data-influence-message-id={id} style={influenceRowStyle}>
-            <button type="button" style={influenceLinkStyle} onClick={event=>{openPinned();rememberScroll();context.onView(id,event,true,messageId);}}>原因 · {id}</button>
+            <button type="button" style={influenceLinkStyle} onClick={event=>{openPinned();rememberScroll();context.onView(id,event,true,messageId);}}>{t('原因 · {0}', id)}</button>
           </div>)}
           </>:group.items.map(item=>{
             const id=item.messageId,message=context.input.personalEffect.msgMap.get(id),label=readingInfluenceLabel(message,item.type);
@@ -292,12 +295,12 @@ export function MessageDisplayMarker({messageId,viewTag=false,scope='message',co
             const currentContainers=context.currentContainers(messageId),currentMessageContainer=currentContainers.has(id);
             const currentContainer=currentMessageContainer||!!containerId&&currentContainers.has(containerId);
             const containerType=containerId?context.input.personalEffect.msgMap.get(containerId)?.relationType:undefined;
-            const containerLabel=containerType?relationTypeName(containerType):'容器';
-            const description=<>{label} · {id}{currentMessageContainer&&'（当前）'}
-              {containerId&&<span style={{display:'block',color:'var(--ink-94a3b8)'}}>{containerLabel}：{containerId}{currentContainer&&'（当前）'}</span>}</>;
+            const containerLabel=containerType?relationDisplayName(containerType):t('容器');
+            const description=<>{label} · {id}{currentMessageContainer&&t('（当前）')}
+              {containerId&&<span style={{display:'block',color:'var(--ink-94a3b8)'}}>{containerLabel}：{containerId}{currentContainer&&t('（当前）')}</span>}</>;
             return <div key={influenceIdentity(item)} data-influence-message-id={id} style={influenceRowStyle}>
               {currentContainer?<span style={{flex:1,minWidth:0,color:'var(--ink-cbd5e1)',overflowWrap:'anywhere'}}>{description}</span>
-                :<button type="button" title={`查看${label} ${id}`} onClick={event=>{openPinned();rememberScroll();context.onView(id,event,true,messageId);}}
+                :<button type="button" title={t('查看{0} {1}', label, id)} onClick={event=>{openPinned();rememberScroll();context.onView(id,event,true,messageId);}}
                   style={influenceLinkStyle}>{description}</button>}
               <span style={{color:unread?'var(--ink-7dd3fc)':'var(--ink-86efac)',fontSize:10,flexShrink:0}}>{influenceStatus}</span>
             </div>;
@@ -310,21 +313,21 @@ export function MessageDisplayMarker({messageId,viewTag=false,scope='message',co
       const targetHint=context.data.hints.get(target.id),pendingCount=targetHint?.pendingInfluences.length??0;
       return <div key={target.id} data-reading-join-target={target.id} style={{display:'grid',gap:2,paddingLeft:8}}>
         <div style={{display:'flex',alignItems:'baseline',gap:6}}>
-          <button type="button" aria-label={`查看被加入目标 ${target.id}`} onClick={event=>{openPinned();rememberScroll();context.onView(target.id,event,false);}}
+          <button type="button" aria-label={t('查看被加入目标 {0}', target.id)} onClick={event=>{openPinned();rememberScroll();context.onView(target.id,event,false);}}
             style={{flex:1,minWidth:0,border:0,padding:0,background:'transparent',color:'var(--ink-bae6fd)',textAlign:'left',cursor:'pointer',fontSize:11,overflowWrap:'anywhere'}}><JoinEndpointType messageId={target.id} messages={effect.msgMap}/> ID：{target.id}</button>
           <span data-join-target-location={target.location} data-join-target-adopted={target.adopted?'true':'false'} style={{color:target.location==='outside'?'var(--ink-fbbf24)':target.location==='nested'?'var(--ink-bfdbfe)':'var(--ink-94a3b8)',fontSize:10,fontWeight:target.location==='outside'?600:undefined,flexShrink:0}}>
-            {JOIN_TARGET_LOCATION_LABELS[target.location]}{entry.adopted&&!target.adopted?' · 此目标未采用':''}
+            {JOIN_TARGET_LOCATION_LABELS[target.location]}{entry.adopted&&!target.adopted?t(' · 此目标未采用'):''}
           </span>
         </div>
-        <div style={{color:'var(--ink-94a3b8)',fontSize:10}}>{targetHint?(targetHint.unread?'消息待阅':'消息已阅'):'阅读状态待加载'} · {pendingCount?`${pendingCount} 条新影响待确认`:'暂无新影响'}{targetHint?.unreadMemberCount?` · ${targetHint.unreadMemberCount} 条成员消息待阅`:''}</div>
+        <div style={{color:'var(--ink-94a3b8)',fontSize:10}}>{targetHint?(targetHint.unread?t('消息待阅'):t('消息已阅')):t('阅读状态待加载')} · {pendingCount?t('{0} 条新影响待确认', pendingCount):t('暂无新影响')}{targetHint?.unreadMemberCount?t(' · {0} 条成员消息待阅', targetHint.unreadMemberCount):''}</div>
       </div>;
     })}
   </div>;
   const renderMember=(id:string)=>{
     const memberHint=context.data.hints.get(id);
     return <div key={id} style={{display:'flex',gap:6,alignItems:'baseline'}}>
-    <button type="button" style={actionStyle} onClick={event=>{openPinned();rememberScroll();context.onView(id,event,false);}}>查看成员消息 {id}</button>
-    <span style={{fontSize:10,color:'var(--ink-94a3b8)'}}>{memberHint?(memberHint.unread?'消息待阅':'消息已阅'):'阅读状态待加载'}{memberHint?.pendingInfluences.length?' · 有新影响':''}</span>
+    <button type="button" style={actionStyle} onClick={event=>{openPinned();rememberScroll();context.onView(id,event,false);}}>{t('查看成员消息 {0}', id)}</button>
+    <span style={{fontSize:10,color:'var(--ink-94a3b8)'}}>{memberHint?(memberHint.unread?t('消息待阅'):t('消息已阅')):t('阅读状态待加载')}{memberHint?.pendingInfluences.length?t(' · 有新影响'):''}</span>
     </div>;
   };
   const renderReceivedGroups=()=>{
@@ -333,14 +336,14 @@ export function MessageDisplayMarker({messageId,viewTag=false,scope='message',co
     const memberIds=new Set(hint.displayed.memberIds);
     const placements=new Map<string,JoinRecordEntry>();
     for(const entry of receivedGroups.adopted)for(const target of entry.targets)if(target.adopted&&memberIds.has(target.id))placements.set(target.id,{...entry,targets:[target]});
-    const groups=[{key:'adopted',label:'当前采用',entries:receivedGroups.adopted},{key:'unadopted',label:'未采用',entries:receivedGroups.unadopted}].map(group=>{
+    const groups=[{key:'adopted',label:t('当前采用'),entries:receivedGroups.adopted},{key:'unadopted',label:t('未采用'),entries:receivedGroups.unadopted}].map(group=>{
       const rows:TargetRow[]=group.key==='adopted'?[...memberIds].map(id=>({key:`member:${id}`,id,entry:placements.get(id)})):[];
       for(const entry of group.entries)for(const target of entry.targets){
         if(group.key==='adopted'&&target.adopted&&memberIds.has(target.id))continue;
         rows.push({key:JSON.stringify([entry.id,target.id]),id:target.id,entry:{...entry,targets:[target]}});
       }
-      const readGroups=[{key:'read',label:'已阅无新影响',color:'var(--ink-94a3b8)',rows:[] as TargetRow[]},
-        {key:'new',label:'已阅有新影响',color:'var(--ink-7dd3fc)',rows:[] as TargetRow[]},{key:'unread',label:'未阅',color:'var(--ink-7dd3fc)',rows:[] as TargetRow[]}];
+      const readGroups=[{key:'read',label:t('已阅无新影响'),color:'var(--ink-94a3b8)',rows:[] as TargetRow[]},
+        {key:'new',label:t('已阅有新影响'),color:'var(--ink-7dd3fc)',rows:[] as TargetRow[]},{key:'unread',label:t('未阅'),color:'var(--ink-7dd3fc)',rows:[] as TargetRow[]}];
       for(const row of rows){
         const targetHint=context.data.hints.get(row.id),index=!targetHint||targetHint.unread?2:targetHint.pendingInfluences.length||targetHint.selectionChanged?1:0;
         readGroups[index].rows.push(row);
@@ -349,68 +352,68 @@ export function MessageDisplayMarker({messageId,viewTag=false,scope='message',co
     });
     const count=groups.reduce((sum,group)=>sum+group.entries.length,0);
     return <div data-reading-received-joins style={{borderTop:'1px solid var(--line-334155)',paddingTop:5,display:'grid',gap:5}}>
-      {count>0&&<><div style={{color:'var(--ink-7dd3fc)'}}>被加入的目标消息</div>
-      <div style={{fontSize:10,color:'var(--ink-94a3b8)'}}>前往目标消息查看加入的影响，并分别确认阅读进度。</div></>}
-      {groups.filter(group=>count>0||group.key==='adopted').map(group=><section key={group.key} aria-label={`${group.label}的被加入目标`} data-reading-join-group={group.key}>
-        {sectionHeading(group.key,`${group.label}（${group.rows.length} 条目标${count>0?` · ${group.entries.length} 条加入记录`:''}）`,group.key==='adopted'?'var(--ink-a7f3d0-2)':'var(--ink-cbd5e1-2)')}
+      {count>0&&<><div style={{color:'var(--ink-7dd3fc)'}}>{t('被加入的目标消息')}</div>
+      <div style={{fontSize:10,color:'var(--ink-94a3b8)'}}>{t('前往目标消息查看加入的影响，并分别确认阅读进度。')}</div></>}
+      {groups.filter(group=>count>0||group.key==='adopted').map(group=><section key={group.key} aria-label={t('{0}的被加入目标', group.label)} data-reading-join-group={group.key}>
+        {sectionHeading(group.key,t('{0}（{1} 条目标{2}）', group.label, group.rows.length, count>0?t(' · {0} 条加入记录', group.entries.length):''),group.key==='adopted'?'var(--ink-a7f3d0-2)':'var(--ink-cbd5e1-2)')}
         <div hidden={!sectionOpen(group.key)}>
         <div data-display-hint-members={group.key==='adopted'?true:undefined} style={{color:'var(--ink-7dd3fc)',margin:'3px 0'}}>
           {group.key==='adopted'&&<>
-          <div>成员消息：共 {memberCount} 条 · {memberReading}</div>
-          {hint.unreadMemberCount>0&&<div style={{color:'var(--ink-94a3b8)',fontSize:10}}>成员消息需逐个已阅。{memberContainerType?.toLowerCase()==='classify'?`双击进入${memberContainerLabel}查看。`:''}</div>}
+          <div>{t('成员消息：共 {0} 条 · {1}', memberCount, memberReading)}</div>
+          {hint.unreadMemberCount>0&&<div style={{color:'var(--ink-94a3b8)',fontSize:10}}>{t('成员消息需逐个已阅。{0}', memberContainerType?.toLowerCase()==='classify'?t('双击进入{0}查看。', memberContainerLabel):'')}</div>}
           </>}
           {group.readGroups.filter(readGroup=>readGroup.rows.length>0).map(readGroup=>{
             const section=`${group.key==='adopted'?'':'unadopted-'}members-${readGroup.key}`,open=sectionOpen(section);
-            return <section key={readGroup.key} aria-label={`${readGroup.label}的${group.key==='adopted'?'成员消息':'未采用目标'}`} data-member-reading-group={readGroup.key}
+            return <section key={readGroup.key} aria-label={group.key==='adopted'?t('{0}的成员消息',readGroup.label):t('{0}的未采用目标',readGroup.label)} data-member-reading-group={readGroup.key}
               style={{borderTop:'1px solid var(--line-334155)',paddingTop:5,marginTop:5,display:'grid',gap:3}}>
-              {sectionHeading(section,`${readGroup.label}（${readGroup.rows.length} 条）`,readGroup.color)}
+              {sectionHeading(section,t('{0}（{1} 条）', readGroup.label, readGroup.rows.length),readGroup.color)}
               <div hidden={!open} style={{display:open?'grid':undefined,gap:3}}>
                 {readGroup.rows.map(row=><div key={row.key} data-member-reading-id={row.id}>{row.entry?renderJoinEntry(row.entry):renderMember(row.id)}</div>)}
               </div>
             </section>;
           })}
-          {!group.rows.length&&count>0&&<div style={{fontSize:10,color:'var(--ink-94a3b8)'}}>暂无记录。</div>}
+          {!group.rows.length&&count>0&&<div style={{fontSize:10,color:'var(--ink-94a3b8)'}}>{t('暂无记录。')}</div>}
         </div>
         </div>
       </section>)}
     </div>;
   };
-  const readingDetails=expanded?(<section aria-label="消息与影响" style={{border:'1px solid var(--line-36516b)',borderRadius:4,padding:6,marginTop:8}}>
-    <section aria-label="消息阅读确认" data-reading-confirmation="message">
+  const readingDetails=expanded?(<section aria-label={t('消息与影响')} style={{border:'1px solid var(--line-36516b)',borderRadius:4,padding:6,marginTop:8}}>
+    <section aria-label={t('消息阅读确认')} data-reading-confirmation="message">
       <div style={{display:'flex',alignItems:'center',gap:6}}>
-        <span style={{flex:1}}>消息 · 【{getMessageTypeLabel(message)}】 {messageId}{hint.unread?'（待阅）':''}</span>
-        {!!versions.length&&<button type="button" data-comparison-reading={comparisonRead?'read':'unread'} title={comparisonRead?'本版本对比已阅，可再次查看':'查看原文与当前版本正文对比'}
-          style={{...(comparisonRead?disabledActionStyle:actionStyle),cursor:'pointer'}} onClick={()=>setComparison({before:message?.content??'',after:hint.displayed.content,version:comparisonVersion,basis:comparisonBasis})}>对比</button>}
+        <span style={{flex:1}}>{t('消息 · 【{0}】 {1}{2}', getMessageTypeLabel(message), messageId, hint.unread?t('（待阅）'):'')}</span>
+        {!!versions.length&&<button type="button" data-comparison-reading={comparisonRead?'read':'unread'} title={comparisonRead?t('本版本对比已阅，可再次查看'):t('查看原文与当前版本正文对比')}
+          style={{...(comparisonRead?disabledActionStyle:actionStyle),cursor:'pointer'}} onClick={()=>setComparison({before:message?.content??'',after:hint.displayed.content,version:comparisonVersion,basis:comparisonBasis})}>{t('对比')}</button>}
         {context.onMarkRead&&<button type="button" aria-label={confirmationLabel} title={confirmationLabel} data-reading-confirm-action={confirmationPending?'pending':'read'}
           style={{...(confirmationBlocked?disabledActionStyle:actionStyle),flexShrink:0}} disabled={confirmationBlocked} onClick={()=>void markRead(plan)}>
-          {busy===messageId?'保存中…':'已阅'}
+          {busy===messageId?t('保存中…'):t('已阅')}
         </button>}
       </div>
     </section>
     <div ref={influencesRef} data-display-hint-influences="true" onScroll={rememberScroll} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr)',gap:8,maxHeight:230,overflowY:'auto',overflowX:'hidden',scrollbarGutter:'stable',paddingRight:6,marginTop:6}}>
-      {(unreadGroups.length>0||readGroups.length>0||originatingVisits.length>0)&&<section aria-label="相关影响" data-reading-confirmation="automatic" style={{display:'grid',gap:5}}>
-        <div style={{color:'var(--ink-94a3b8)',fontSize:10}}>确认影响不代替阅读对应消息本身。</div>
-        {(unreadGroups.length>0||originatingVisits.length>0)&&<section aria-label="未阅影响" data-influence-reading-group="unread">
-          {sectionHeading('automatic',`未阅影响（${pendingImpactCount} 条）`,'var(--ink-7dd3fc-2)')}
+      {(unreadGroups.length>0||readGroups.length>0||originatingVisits.length>0)&&<section aria-label={t('相关影响')} data-reading-confirmation="automatic" style={{display:'grid',gap:5}}>
+        <div style={{color:'var(--ink-94a3b8)',fontSize:10}}>{t('确认影响不代替阅读对应消息本身。')}</div>
+        {(unreadGroups.length>0||originatingVisits.length>0)&&<section aria-label={t('未阅影响')} data-influence-reading-group="unread">
+          {sectionHeading('automatic',t('未阅影响（{0} 条）', pendingImpactCount),'var(--ink-7dd3fc-2)')}
           <div hidden={!sectionOpen('automatic')}>
             {unreadGroups.map(group=>renderInfluence(group,true))}
             {originatingVisits.map(visit=>{
               const current=visit.targetId===context.currentContainerId||context.currentContainers(messageId).has(visit.targetId);
               return <div key={visit.targetId} style={influenceRowStyle}>
-                {current?<span style={{flex:1,color:'var(--ink-cbd5e1)'}}>影响目标 · {visit.targetId}（当前）</span>
-                  :<button type="button" style={influenceLinkStyle} onClick={event=>context.onView(visit.targetId,event,false)}>影响目标 · {visit.targetId}</button>}
-                <span style={{color:'var(--ink-7dd3fc)',fontSize:10}}>影响待阅</span>
+                {current?<span style={{flex:1,color:'var(--ink-cbd5e1)'}}>{t('影响目标 · {0}（当前）', visit.targetId)}</span>
+                  :<button type="button" style={influenceLinkStyle} onClick={event=>context.onView(visit.targetId,event,false)}>{t('影响目标 · {0}', visit.targetId)}</button>}
+                <span style={{color:'var(--ink-7dd3fc)',fontSize:10}}>{t('影响待阅')}</span>
               </div>;
             })}
           </div>
         </section>}
-        {readGroups.length>0&&<section aria-label="已阅影响" data-influence-reading-group="read">
-          {sectionHeading('read-influences',`已阅影响（${readInfluences.length} 条）`,'var(--ink-94a3b8-2)')}
+        {readGroups.length>0&&<section aria-label={t('已阅影响')} data-influence-reading-group="read">
+          {sectionHeading('read-influences',t('已阅影响（{0} 条）', readInfluences.length),'var(--ink-94a3b8-2)')}
           <div hidden={!sectionOpen('read-influences')}>{readGroups.map(group=>renderInfluence(group,false))}</div>
         </section>}
       </section>}
-      {hasMemberContent&&<section aria-label="成员消息" data-reading-confirmation="individual" style={{borderTop:'1px solid var(--line-475569)',paddingTop:6,display:'grid',gap:5}}>
-        {sectionHeading('individual','成员消息','var(--ink-fbbf24-2)')}
+      {hasMemberContent&&<section aria-label={t('成员消息')} data-reading-confirmation="individual" style={{borderTop:'1px solid var(--line-475569)',paddingTop:6,display:'grid',gap:5}}>
+        {sectionHeading('individual',t('成员消息'),'var(--ink-fbbf24-2)')}
         <div hidden={!sectionOpen('individual')} style={{display:sectionOpen('individual')?'grid':undefined,gap:5}}>
         {renderReceivedGroups()}
         </div>
@@ -421,11 +424,11 @@ export function MessageDisplayMarker({messageId,viewTag=false,scope='message',co
     {(error||context.readingError)&&<div role="alert">{error??context.readingError}</div>}
     {comparison&&<CurrentBodyComparison before={comparison.before} after={comparison.after} version={comparison.version} basis={comparison.basis} onClose={()=>setComparison(null)}/>}
   </div>;
-  return <>{viewTag&&<button type="button" data-message-view={messageId} aria-label={`查看消息 ${messageId}：${title}`}
+  return <>{viewTag&&<button type="button" data-message-view={messageId} aria-label={t('查看消息 {0}：{1}', messageId, title)}
     onMouseDown={event=>event.stopPropagation()} onMouseUp={event=>event.stopPropagation()}
     onKeyDown={event=>event.stopPropagation()} onDoubleClick={event=>event.stopPropagation()}
     onClick={event=>{event.stopPropagation();context.onView(messageId,event,true);}}
-    style={{padding:'0 2px',border:0,borderRadius:3,background:'transparent',color:'var(--ink-94a3b8)',fontSize:9,lineHeight:'16px',cursor:'pointer',userSelect:'none',pointerEvents:'auto'}}>查看</button>}
+    style={{padding:'0 2px',border:0,borderRadius:3,background:'transparent',color:'var(--ink-94a3b8)',fontSize:9,lineHeight:'16px',cursor:'pointer',userSelect:'none',pointerEvents:'auto'}}>{t('查看')}</button>}
   {showVersions&&!compact&&<MessageReadingVersions messageId={messageId} perspective={perspective} choices={choices} displayedContent={hint.displayed.content} defaultContent={hint.personal.content} recommendedContent={hint.recommended.content}
     displayedIdentity={correctionVersionIdentity((context.input.displayCorrections??context.input.corrections).get(messageId)?.current,originalVersion)} defaultIdentity={correctionVersionIdentity(context.input.corrections.get(messageId)?.current,originalVersion)} recommendedIdentity={correctionVersionIdentity(context.data.recommendedCorrections.get(messageId)?.current,originalVersion)}
     history={context.versionHistory} windowState={context.windowState} windowScope={context.windowScope}
@@ -435,8 +438,8 @@ export function MessageDisplayMarker({messageId,viewTag=false,scope='message',co
     data-reading-body={hint.unread?'unread':'read'} data-reading-impact-count={relatedCount}
     data-display-personal={personallyActive?'active':'inactive'} data-display-statistical={statisticallyActive?'active':'inactive'} data-display-reading={readingState}
     data-display-comparison={selectionDiffers?'different':'same'}
-    aria-label={`${compact?'消息状态与影响':scope==='corrections'?'更正显示提示':'显示提示'} ${messageId}：${title}`} aria-describedby={anchor?tooltipId:undefined} aria-expanded={expanded}
-    aria-description="点击查看作者、发送时间、消息状态与影响"
+    aria-label={`${compact?t('消息状态与影响'):scope==='corrections'?t('更正显示提示'):t('显示提示')} ${messageId}：${title}`} aria-describedby={anchor?tooltipId:undefined} aria-expanded={expanded}
+    aria-description={t('点击查看作者、发送时间、消息状态与影响')}
     onMouseEnter={()=>{if(!windowState?.getSnapshot())showHint();}} onMouseLeave={()=>{if(!pinned.current)setAnchor(null);}}
     onFocus={()=>{if(!windowState?.getSnapshot())showHint();}} onBlur={event=>{if(!pinned.current&&!tooltipRef.current?.contains(event.relatedTarget as Node))closeHint();}}
     onMouseDown={event=>event.stopPropagation()} onMouseUp={event=>event.stopPropagation()}
@@ -465,69 +468,69 @@ export function MessageDisplayMarker({messageId,viewTag=false,scope='message',co
       fontSize:11,lineHeight:1.6,pointerEvents:expanded?'auto':'none'}}>
     {expanded?<>
     <div data-display-hint-header="true" style={{position:'sticky',top:0,zIndex:5,background:'var(--dialog-surface)',display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,margin:'-8px -10px 6px',padding:'8px 10px 6px',borderBottom:'1px solid var(--dialog-border)'}}>
-      <span>消息状态与影响</span>
-      <button type="button" className="workbench-popover-close" aria-label="关闭消息提示" onClick={closeHint} style={{...actionStyle,fontSize:10}}>关闭</button>
+      <span>{t('消息状态与影响')}</span>
+      <button type="button" className="workbench-popover-close" aria-label={t('关闭消息提示')} onClick={closeHint} style={{...actionStyle,fontSize:10}}>{t('关闭')}</button>
     </div>
-    <section aria-label="消息信息" style={{display:'grid',gap:5,marginBottom:8,paddingTop:4,paddingBottom:6,borderBottom:'1px solid var(--line-334155)'}}>
+    <section aria-label={t('消息信息')} style={{display:'grid',gap:5,marginBottom:8,paddingTop:4,paddingBottom:6,borderBottom:'1px solid var(--line-334155)'}}>
       {message&&<>
-        <MessageAuthors message={message} prefix="作者：" showSelfStake stakePlacement="inline"/>
-        <div style={{display:'flex',gap:6,alignItems:'baseline'}}>发送时间：<MessageTime value={message.createdAt}/></div>
+        <MessageAuthors message={message} prefix={t('作者：')} showSelfStake stakePlacement="inline"/>
+        <div style={{display:'flex',gap:6,alignItems:'baseline'}}>{t('发送时间：')}<MessageTime value={message.createdAt}/></div>
       </>}
     </section>
-    <section aria-label="消息状态" style={{display:'grid',gap:5}}>
-    {sectionHeading('status','消息状态','var(--ink-cbd5e1-2)')}
+    <section aria-label={t('消息状态')} style={{display:'grid',gap:5}}>
+    {sectionHeading('status',t('消息状态'),'var(--ink-cbd5e1-2)')}
     <div hidden={!sectionOpen('status')}>
-    {!!versions.length&&<div style={{color:'var(--ink-94a3b8)',fontSize:10,marginBottom:5}}>正在查看：{versionLabel}</div>}
+    {!!versions.length&&<div style={{color:'var(--ink-94a3b8)',fontSize:10,marginBottom:5}}>{t('正在查看：{0}', versionLabel)}</div>}
     <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto minmax(0,1fr)',alignItems:'center',columnGap:10,rowGap:4}}>
       <span data-reading-status={hint.unread?'unread':'read'} style={{textAlign:'left'}}>{reading}</span>
-      <span role="img" aria-label={match.readChanged===undefined?'暂无上次已阅记录可比较':match.readChanged?'当前显示与上次已阅不同':'当前显示与上次已阅一致'}
+      <span role="img" aria-label={match.readChanged===undefined?t('暂无上次已阅记录可比较'):match.readChanged?t('当前显示与上次已阅不同'):t('当前显示与上次已阅一致')}
         style={{color:match.readChanged===undefined?'var(--ink-94a3b8)':match.readChanged?'var(--ink-fbbf24)':'var(--ink-86efac)',fontSize:16,fontWeight:600}}>
         {match.readChanged===undefined?'—':match.readChanged?'≠':'='}
       </span>
       <span>{readComparison}</span>
     </div>
-    <div role="group" aria-label={hint.hasPersonalChoice?(selectionDiffers?'选择与推荐不一致':'选择与推荐一致'):'无选择，与推荐相同'}
+    <div role="group" aria-label={hint.hasPersonalChoice?(selectionDiffers?t('选择与推荐不一致'):t('选择与推荐一致')):t('无选择，与推荐相同')}
       style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto minmax(0,1fr)',alignItems:'center',columnGap:10,marginTop:4}}>
       <span style={{textAlign:'left'}}>{effectiveStatus}</span>
       <span role="img" aria-label={comparisonStatus} style={{color:selectionDiffers?'var(--ink-7dd3fc)':'var(--ink-94a3b8)',fontSize:16,fontWeight:600}}>{selectionDiffers?'≠':'='}</span>
       <span>{recommendedStatus}</span>
     </div>
-    {context.onReadNavigate&&<button type="button" style={{marginTop:6,fontSize:11}} onClick={()=>context.onReadNavigate?.(messageId)}>追溯并阅读此消息</button>}
+    {context.onReadNavigate&&<button type="button" style={{marginTop:6,fontSize:11}} onClick={()=>context.onReadNavigate?.(messageId)}>{t('追溯并阅读此消息')}</button>}
     </div>
     </section>
-    {choiceBasis&&(selectionDiffers||choiceBasis.personal.length>0)&&<section aria-label="选择与推荐的差异依据" data-display-choice-basis
+    {choiceBasis&&(selectionDiffers||choiceBasis.personal.length>0)&&<section aria-label={t('选择与推荐的差异依据')} data-display-choice-basis
       style={{marginTop:8,padding:6,border:'1px solid var(--line-36516b)',borderRadius:4,display:'grid',gap:5}}>
-      {sectionHeading('choice-basis','选择与推荐的差异依据','var(--ink-7dd3fc-2)')}
+      {sectionHeading('choice-basis',t('选择与推荐的差异依据'),'var(--ink-7dd3fc-2)')}
       <div hidden={!sectionOpen('choice-basis')}>
-      {([{label:'当前选择依据',entries:choiceBasis.personal},{label:'推荐依据',entries:choiceBasis.recommended}] as const).map((group,index)=><div key={group.label}
+      {([{label:t('当前选择依据'),entries:choiceBasis.personal},{label:t('推荐依据'),entries:choiceBasis.recommended}] as const).map((group,index)=><div key={group.label}
         style={{marginTop:index?6:0,paddingTop:index?6:0,borderTop:index?'1px solid var(--line-334155)':undefined}}>
         <div style={{color:'var(--ink-94a3b8)',fontSize:10}}>{group.label}</div>
         {group.entries.length?group.entries.map(entry=><div key={entry.id} style={{display:'grid',gap:1,marginTop:3}}>
           <span style={{color:'var(--ink-94a3b8)',fontSize:10}}>{entry.label}</span>
-          {entry.id===messageId?<span style={{overflowWrap:'anywhere'}}>【{getMessageTypeLabel(message)}】{entry.id}（本消息）</span>
-            :<button type="button" aria-label={`查看${group.label} ${entry.id}`} style={influenceLinkStyle}
+          {entry.id===messageId?<span style={{overflowWrap:'anywhere'}}>{t('【{0}】{1}（本消息）', getMessageTypeLabel(message), entry.id)}</span>
+            :<button type="button" aria-label={t('查看{0} {1}', group.label, entry.id)} style={influenceLinkStyle}
               onClick={event=>{openPinned();rememberScroll();context.onView(entry.id,event,true);}}>【{getMessageTypeLabel(context.input.personalEffect.msgMap.get(entry.id))}】{entry.id}</button>}
-        </div>):<div style={{color:'var(--ink-94a3b8)',fontSize:10}}>暂无可定位的依据消息。</div>}
+        </div>):<div style={{color:'var(--ink-94a3b8)',fontSize:10}}>{t('暂无可定位的依据消息。')}</div>}
       </div>)}
       </div>
     </section>}
     {readingDetails}
-    {!hint.unread&&context.onMarkRead&&<button type="button" style={{...actionStyle,marginTop:6}} disabled={!!busy} onClick={()=>void markUnread()}>将此消息标为未阅</button>}
-    {context.input.readingMarks?.some(mark=>mark.messageId===messageId&&mark.unknownContext)&&<div style={{marginTop:6,color:'var(--ink-94a3b8)'}}>保留有历史确认记录，原版本或确认范围未明确。</div>}
+    {!hint.unread&&context.onMarkRead&&<button type="button" style={{...actionStyle,marginTop:6}} disabled={!!busy} onClick={()=>void markUnread()}>{t('将此消息标为未阅')}</button>}
+    {context.input.readingMarks?.some(mark=>mark.messageId===messageId&&mark.unknownContext)&&<div style={{marginTop:6,color:'var(--ink-94a3b8)'}}>{t('保留有历史确认记录，原版本或确认范围未明确。')}</div>}
     {(error||context.readingError)&&<div role="alert" style={{marginTop:6,color:'var(--ink-fca5a5)'}}>{error??context.readingError}</div>}
     <div style={{marginTop:4,paddingTop:4,borderTop:'1px solid var(--line-334155)',color:'var(--ink-94a3b8)',fontSize:10}}>
-      {sectionHeading('legend','状态标志说明','var(--ink-94a3b8-2)')}
+      {sectionHeading('legend',t('状态标志说明'),'var(--ink-94a3b8-2)')}
       <div hidden={!sectionOpen('legend')}>
-      <div>内部 = / ≠：本消息在选择与推荐下显示相同／不同</div>
-      <div>外框圆形实线／方形虚线：推荐有效／无效</div>
-      <div>蓝点：消息待阅 · 蓝空心点：影响或成员待阅 · 橙角：显示变化</div>
-      <div>阅读状态仅自己可见，不消耗贡献点。</div>
+      <div>{t('内部 = / ≠：本消息在选择与推荐下显示相同／不同')}</div>
+      <div>{t('外框圆形实线／方形虚线：推荐有效／无效')}</div>
+      <div>{t('蓝点：消息待阅 · 蓝空心点：影响或成员待阅 · 橙角：显示变化')}</div>
+      <div>{t('阅读状态仅自己可见，不消耗贡献点。')}</div>
       </div>
     </div>
     </>:<>
-      <div>{[hint.unread?reading:'消息',relatedReading,memberReading,otherVersionReading].filter(Boolean).join(' · ')}</div>
+      <div>{[hint.unread?reading:t('消息'),relatedReading,memberReading,otherVersionReading].filter(Boolean).join(' · ')}</div>
       <div>{effectiveStatus} · {recommendedStatus}</div>
-      <div style={{marginTop:4,color:'var(--ink-94a3b8)',fontSize:10}}>点击展开详情</div>
+      <div style={{marginTop:4,color:'var(--ink-94a3b8)',fontSize:10}}>{t('点击展开详情')}</div>
     </>}
   </div>,portalTarget)}
   {comparison&&<CurrentBodyComparison before={comparison.before} after={comparison.after} version={comparison.version} basis={comparison.basis} onClose={()=>setComparison(null)}/>}
@@ -535,6 +538,7 @@ export function MessageDisplayMarker({messageId,viewTag=false,scope='message',co
 }
 
 export function MessageDisplayHintsProvider({input:sourceInput,onView,onMarkRead,onReadNavigate,readingError,windowState:providedWindow,windowScope='',currentContainerId,versionHistory:providedVersions,children}:{input:DisplayHintsInput;onView:ViewMessage;onMarkRead?:MarkRead;onReadNavigate?:(id:string,tasks:ReadingTask[])=>void;readingError?:string|null;windowState?:DisplayHintWindow;windowScope?:string;currentContainerId?:string|null;versionHistory?:ReadingVersionHistory;children:ReactNode}) {
+  const t = useTranslation();
   const parent=useContext(DisplayHintsContext);
   const ownWindow=useMemo(createDisplayHintWindow,[]),windowState=providedWindow??ownWindow;
   const ownVersions=useMemo(createReadingVersionHistory,[]),versionHistory=providedVersions??ownVersions;
@@ -594,7 +598,7 @@ export function MessageDisplayHintsProvider({input:sourceInput,onView,onMarkRead
         const version=current?.bodyVersion??bodyVersion(messageId,source.revision??1);
         const freeze=(snapshot:CoreMessage)=>{updateVersion(()=>versionHistory.freeze(messageId,{...current,snapshot,bodyVersion:version,correctionId:current?.correctionId??bodyVersionKey(version),targetId:messageId,baseContent:current?.baseContent??source.content,content:textOf(snapshot),valid:current?.valid??false,appliedCorrectionIds:version.corrections.map(c=>c.messageId),createdAt:source.createdAt}));setVersionError(null);};
         try{freeze(materializeBodyVersion(version,(id,revision)=>{const item=input.personalEffect.msgMap.get(id);return item?.parts&&item.revision===revision?item as unknown as CoreMessage:undefined;}));}
-        catch{void api.resolveBodyVersion(version).then(({message})=>freeze(message)).catch(reason=>setVersionError(reason instanceof Error?reason.message:'上下文待补齐'));}
+        catch{void api.resolveBodyVersion(version).then(({message})=>freeze(message)).catch(reason=>setVersionError(reason instanceof Error?reason.message:t('上下文待补齐')));}
         return;
       }
       if(action.select.startsWith('body:2:')&&content===undefined){
@@ -602,7 +606,7 @@ export function MessageDisplayHintsProvider({input:sourceInput,onView,onMarkRead
         if(!version)return;
         const freeze=(snapshot:CoreMessage)=>updateVersion(()=>versionHistory.freeze(messageId,{snapshot,bodyVersion:version,correctionId:action.select,targetId:messageId,baseContent:textOf(snapshot),content:textOf(snapshot),valid:false,appliedCorrectionIds:version.corrections.map(c=>c.messageId),createdAt:snapshot.createdAt}));
         try{freeze(materializeBodyVersion(version,(id,revision)=>{const item=input.personalEffect.msgMap.get(id);return item?.parts&&item.revision===revision?item as unknown as CoreMessage:undefined;}));}
-        catch{void api.resolveBodyVersion(version).then(({message})=>{freeze(message);setVersionError(null);}).catch(reason=>setVersionError(reason instanceof Error?reason.message:'上下文待补齐'));}
+        catch{void api.resolveBodyVersion(version).then(({message})=>{freeze(message);setVersionError(null);}).catch(reason=>setVersionError(reason instanceof Error?reason.message:t('上下文待补齐')));}
         return;
       }
       if(content===undefined)return;
@@ -638,7 +642,7 @@ export function MessageDisplayHintsProvider({input:sourceInput,onView,onMarkRead
       data.reading.pendingInfluences.get(version.messageId)??[],input.personalEffect.msgMap,input.edges)),
   }),[input.readingMarks,input.personalEffect.msgMap,input.edges,context.onMarkRead,comparisonBasis,data.reading]);
   return <DisplayHintsContext.Provider value={context}><ComparisonReadingContext.Provider value={comparisonReading}>
-    {versionError&&<div role="alert">上下文待补齐：{versionError}</div>}{children}
+    {versionError&&<div role="alert">{t('上下文待补齐：{0}', versionError)}</div>}{children}
   </ComparisonReadingContext.Provider></DisplayHintsContext.Provider>;
 }
 

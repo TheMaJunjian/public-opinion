@@ -121,3 +121,15 @@
 .feed-reduced-list p { margin: 4px 0 12px; }
 .feed-reduced-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; border-top: var(--rule); padding: 6px 0; }
 .feed-reduced-item a { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--text-primary); font-size: 14px; }
+
+:root:lang(en) .feed-header h1 { display: flex; flex-wrap: wrap; column-gap: .25em; }
+@media (max-width: 640px) {
+  :root:lang(en) .feed-navigation { flex-wrap: wrap; gap: 4px 16px; }
+  :root:lang(en) .feed-tabs { gap: 14px; flex-wrap: wrap; }
+  :root:lang(en) .feed-tools { margin-left: auto; gap: 16px; }
+  :root:lang(en) .feed-actions { flex-wrap: wrap; }
+}
+@media (max-width: 420px) {
+  :root:lang(en) .feed-tabs { gap: 10px; }
+  :root:lang(en) .feed-tabs a { font-size: 13px; }
+}

@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/messages';
 import type { TextRange } from '../../utils/partSelection';
 
 export type Mark = { number: number; range: TextRange };
@@ -48,7 +49,7 @@ export function editDraft(draft: Draft, text: string, renumber = false): Draft {
     if (start >= old.length - suffix) return [{ ...mark, range: { start: start + delta, end: end + delta } }];
     return [];
   });
-  const notice = kept.length < draft.marks.length ? '已取消改动处的片段标注，请重新核对。' : draft.notice;
+  const notice = kept.length < draft.marks.length ? translate('已取消改动处的片段标注，请重新核对。') : draft.notice;
   return { text, marks: renumber ? inReadingOrder(kept.map(m => m.range)) : kept, notice };
 }
 

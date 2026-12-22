@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { ExportData, ExportUpdateData } from '../api/client';
 import { mergeExportUpdate, prepareExportUpdate, validateExportForViewing } from './exportArchive';
 import { fetchJsonWithDeadline } from './requestLifecycle';
@@ -31,19 +32,19 @@ export async function prepareArchiveExport({ task, apiUrl }: ExportWorkerRequest
   let data: ExportData;
   let added = 0;
   if (task.kind === 'update') {
-    progress('正在读取旧文件并校验完整性…');
+    progress(translate('正在读取旧文件并校验完整性…'));
     const original = await prepareExportUpdate(JSON.parse(await task.file.text()));
-    progress('正在核对数据来源并获取新增记录…');
+    progress(translate('正在核对数据来源并获取新增记录…'));
     const update = await fetchExport(original.data.scope.messageId ?? 'root', original.checkpoint) as ExportUpdateData;
-    progress('正在合并记录并校验更新后的文件…');
+    progress(translate('正在合并记录并校验更新后的文件…'));
     data = mergeExportUpdate(original.data, original.checkpoint, update);
     added = update.changes.length;
   } else {
-    progress(task.source ? '正在校验当前阅览文件…' : '正在获取导出数据…');
+    progress(task.source ? translate('正在校验当前阅览文件…') : translate('正在获取导出数据…'));
     const source = task.source ?? await fetchExport(task.scopeMessageId);
-    progress('正在校验导出数据…');
+    progress(translate('正在校验导出数据…'));
     data = { ...validateExportForViewing(source).data, view: task.view };
   }
-  progress('正在生成文件…');
+  progress(translate('正在生成文件…'));
   return { blob: new Blob([`${JSON.stringify(data, null, 2)}\n`], { type: 'application/json' }), added, messageCount: data.messages.length };
 }

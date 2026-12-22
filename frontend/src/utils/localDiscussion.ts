@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { bindRoles, isSpeakerTitle, replaceReference, resolveReference, reviewContextPart, reviewReasonPart, textOf, type Json, type Message as CoreMessage,
   type MembershipAction, type Part, type Reference } from '@gonglun/core';
 import type { ExportData, createMessage, createRelation } from '../api/client';
@@ -40,8 +41,8 @@ export class LocalDiscussion {
   private sequence = 0;
   constructor(private readonly source: ExportData, speaker: string | User, private readonly speakerTitle?: string) {
     const name = (typeof speaker === 'string' ? speaker : speaker.username).trim();
-    if (!name) throw new Error('请先输入本地发言人');
-    if (speakerTitle !== undefined && !isSpeakerTitle(speakerTitle)) throw new Error('发言爵位无效');
+    if (!name) throw new Error(translate('请先输入本地发言人'));
+    if (speakerTitle !== undefined && !isSpeakerTitle(speakerTitle)) throw new Error(translate('发言爵位无效'));
     const existing = typeof speaker==='string' && source.users?.find(user => user.username === name);
     const authored = typeof speaker==='string' && !existing ? source.messages.find(message => message.author === name) : undefined;
     this.user = typeof speaker === 'object' ? speaker : existing || { id: authored?.authorId || `local:user:${crypto.randomUUID()}`, username: name, createdAt: new Date().toISOString() };
@@ -63,7 +64,7 @@ export class LocalDiscussion {
   cancel(error: unknown) { this.failure ??= error; }
   async commit(save: (data: ExportData) => Promise<void>): Promise<number> {
     if (this.failure) throw this.failure;
-    if (this.sealed) throw new Error('本地文件正在保存，请稍候再发送');
+    if (this.sealed) throw new Error(translate('本地文件正在保存，请稍候再发送'));
     this.sealed = true;
     if (this.count && this.data.meeting) {
       const { validateMeetingDocument } = await import('./meetingExchange');
@@ -75,28 +76,28 @@ export class LocalDiscussion {
   private guarded<T>(work: () => T): T {
     // Persistence and projection may await independently. A later click must
     // not mutate the records already handed to either of them.
-    if (this.sealed) throw new Error('本地文件正在保存，请稍候再发送');
+    if (this.sealed) throw new Error(translate('本地文件正在保存，请稍候再发送'));
     try { if (this.failure) throw this.failure; return work(); }
     catch (error) { this.cancel(error); throw error; }
   }
   private message(id: string): ExportData['messages'][number] {
     const value = this.data.messages.find(message => message.id === id);
-    if (!value) throw new Error(`本地文件中没有消息 ${id}`);
+    if (!value) throw new Error(translate('本地文件中没有消息 {0}', id));
     return value;
   }
   private reference(ref: Reference) {
     const target = this.data.messages.find(row => row.id === ref.messageId);
     if (this.data.meetingIntegrity && target && meetingNotice(target))
-      throw new Error('这条发言无法验证，请选择已确认的发言进行回复。');
+      throw new Error(translate('这条发言无法验证，请选择已确认的发言进行回复。'));
     const value = resolveReference(ref, (id, revision) => {
       const row = id === ref.messageId ? target : this.message(id);
       return row && (revision === undefined || revision === row.revision) ? row as unknown as CoreMessage : undefined;
     });
-    if (value === undefined) throw new Error('引用的消息、版本或片段已不存在，请重新选择');
+    if (value === undefined) throw new Error(translate('引用的消息、版本或片段已不存在，请重新选择'));
     return structuredClone(ref);
   }
   private parent(id: string) {
-    if (id !== 'root' && !containers.has(this.message(id).relationType ?? '')) throw new Error('只有组织消息可以接收成员');
+    if (id !== 'root' && !containers.has(this.message(id).relationType ?? '')) throw new Error(translate('只有组织消息可以接收成员'));
   }
   private append(parts: Part[], type?: string, refs: Reference[] = [], sources: Reference[] = [], payload: Record<string, unknown> = {}): Message & Relation {
     const id = `local:${crypto.randomUUID()}`, createdAt = new Date().toISOString();
@@ -137,7 +138,7 @@ export class LocalDiscussion {
     this.parent(parentId); this.message(memberId);
     const seen = new Set([memberId]);
     for (let parent: string | null = parentId; parent; parent = this.containing(parent)) {
-      if (seen.has(parent)) throw new Error('分类不能包含自身或形成循环');
+      if (seen.has(parent)) throw new Error(translate('分类不能包含自身或形成循环'));
       seen.add(parent);
     }
     const previous = this.latestMembership(memberId), previousParentId = this.containing(memberId);
@@ -155,7 +156,7 @@ export class LocalDiscussion {
   }
   createMessage = async (parent: string, input: Parameters<typeof createMessage>[1]): Promise<Message> => this.guarded(() => {
     this.parent(parent);
-    if (!input.content?.trim()) throw new Error('消息内容不能为空');
+    if (!input.content?.trim()) throw new Error(translate('消息内容不能为空'));
     const message = this.append([{ id: 'body', type: 'text', text: input.content }]);
     if (parent !== 'root') this.join(parent, message.id);
     return message;
@@ -166,7 +167,7 @@ export class LocalDiscussion {
     const refs = input.targetRefs.map(ref => this.reference(ref.reference ?? { messageId: ref.kind === 'relation' ? ref.relationId : ref.messageId }));
     const sources = (input.sourceRefs ?? (input.sourceMessageId ? [{ messageId: input.sourceMessageId }] : [])).map(ref => this.reference(ref));
     if (type === 'JOIN') {
-      if (!input.sourceMessageId || refs.length !== 1) throw new Error('加入需要一个组织和一个成员');
+      if (!input.sourceMessageId || refs.length !== 1) throw new Error(translate('加入需要一个组织和一个成员'));
       return this.join(input.sourceMessageId, refs[0]!.messageId);
     }
     let name = ({ ATTENTION: 'follow', CORRECT: 'amend', CODE_CHANGE: 'code-change' } as Record<string, string>)[type] ?? type.toLowerCase();
@@ -175,10 +176,10 @@ export class LocalDiscussion {
     if (type === 'ARCHIVE' && ['SPAM', 'OFFTOPIC', 'LOWVALUE'].includes(String(payload.subType))) name = 'low-quality';
     const isContainer = containers.has(type);
     if (isContainer && refs.some(ref => ref.partId || ref.memberId || ref.path?.length || ref.range || ref.revision !== undefined))
-      throw new Error('组织成员需要当前完整消息');
+      throw new Error(translate('组织成员需要当前完整消息'));
     const primary = relationPart(name, isContainer ? { members: refs } : { target: refs, ...(sources.length ? { source: sources } : {}) });
     if (name === 'follow' || name === 'block') {
-      if (payload.subType !== 'YES' && payload.subType !== 'NO') throw new Error('请选择是或否');
+      if (payload.subType !== 'YES' && payload.subType !== 'NO') throw new Error(translate('请选择是或否'));
       primary.reason = payload.subType;
     }
     const parts: Part[] = [primary];
@@ -187,14 +188,14 @@ export class LocalDiscussion {
     const content = payload.content ?? payload.title ?? payload.label;
     if (typeof content === 'string' && content && type !== 'CORRECT') parts.unshift({ id: 'body', type: 'text', text: content });
     if (type === 'CORRECT') {
-      if (refs.length !== 1 || sources.length) throw new Error('更正需要一个明确目标，不能有来源');
+      if (refs.length !== 1 || sources.length) throw new Error(translate('更正需要一个明确目标，不能有来源'));
       const target = this.message(refs[0]!.messageId) as unknown as CoreMessage;
       if (payload.correctionKind === 'WIDTH') {
-        if (!Number.isInteger(payload.correctionWidth) || Number(payload.correctionWidth) < 320 || Number(payload.correctionWidth) > 2400) throw new Error('消息宽度应为 320 至 2400');
+        if (!Number.isInteger(payload.correctionWidth) || Number(payload.correctionWidth) < 320 || Number(payload.correctionWidth) > 2400) throw new Error(translate('消息宽度应为 320 至 2400'));
         primary.relation = 'correct';
       } else {
         const replacement = payload.correctionValue ?? payload.correctionContent;
-        if (replacement === undefined) throw new Error('缺少更正内容');
+        if (replacement === undefined) throw new Error(translate('缺少更正内容'));
         const updated = replaceReference(target, refs[0]!, replacement as Json);
         payload.expectedRevision = target.revision; payload.value = replacement;
         const part = target.parts.find(part => part.id === refs[0]!.partId);

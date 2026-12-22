@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ExportData } from '../api/client';
 import { appendedMeetingDelta, exportMeetingDelta, reconcileMeetingRecords, type MeetingEditConfirmation, type MeetingRecords } from '../utils/meetingExchange';
@@ -15,20 +16,20 @@ import { useGitUsageClock } from './useGitUsageClock';
 
 type Save = (next: ExportData, expected: ExportData) => Promise<void>;
 type Writer = (delta: GitMeetingDelta) => Promise<MeetingEditConfirmation>;
-type Status = { failed: boolean; message: string; live?: GitLiveConnection };
+type Status = { failed: boolean; pending: boolean; message: string; live?: GitLiveConnection };
 const streamMessages = {
-  connecting: '正在连接 Git 实时推送…',
-  connected: 'Git 实时推送已连接',
-  reconnecting: '实时推送正在重连，期间从公论后端定期补读已结算的发言。',
-  polling: '实时连接已满，每 15 到 25 秒同步一次，空出名额后自动重试连接。',
+  get connecting() { return translate('正在连接 Git 实时推送…'); },
+  get connected() { return translate('Git 实时推送已连接'); },
+  get reconnecting() { return translate('实时推送正在重连，期间从公论后端定期补读已结算的发言。'); },
+  get polling() { return translate('实时连接已满，每 15 到 25 秒同步一次，空出名额后自动重试连接。'); },
 };
 const writers = new Map<string, Writer>();
 const policyKey = (policy?:GitPointsPolicy|null) => policy && [policy.version, policy.activatedAt, policy.service?.since].join('/');
 
 function requireWriteCredential(token: string) {
   if (!token) throw new Error(hasGitHubHostedAuth()
-    ? '要发言，请在“会议交换”中用此讨论的 GitHub 成员账号授权，或连接自己的令牌。'
-    : '要发言，请先在“会议交换”中连接可读写 Issues 的 GitHub 令牌。');
+    ? translate('要发言，请在“会议交换”中用此讨论的 GitHub 成员账号授权，或连接自己的令牌。')
+    : translate('要发言，请先在“会议交换”中连接可读写 Issues 的 GitHub 令牌。'));
 }
 
 export async function confirmGitMeetingEdit(candidate: ExportData, expected: ExportData): Promise<MeetingEditConfirmation | false> {
@@ -36,16 +37,16 @@ export async function confirmGitMeetingEdit(candidate: ExportData, expected: Exp
   if (!binding) return false;
   const appended = await appendedMeetingDelta(candidate,expected);
   const delta = appended ?? await exportMeetingDelta(candidate);
-  if (delta.meetingId !== expected.meeting?.id || delta.baseHash !== expected.meeting.baseHash) throw new Error('已切换讨论，请重新发送。');
+  if (delta.meetingId !== expected.meeting?.id || delta.baseHash !== expected.meeting.baseHash) throw new Error(translate('已切换讨论，请重新发送。'));
   const known = !appended && new Set(expected.messages.map(message => message.id));
   const added = known ? delta.entries.filter(entry => !known.has(entry.id)) : delta.entries;
   if (!added.length) return false;
   requireWriteCredential(gitMeetingToken(binding.source.repository));
   const account = gitMeetingAccount(binding.source.repository);
   if (!account || added.some(entry => entry.speaker !== account.login || entry.speakerId !== account.speakerId))
-    throw new Error('GitHub 发言账号已变化，请使用当前连接的账号重新发送。');
+    throw new Error(translate('GitHub 发言账号已变化，请使用当前连接的账号重新发送。'));
   const write = writers.get(binding.key);
-  if (!write) throw new Error('Git 仓库尚未连接，请稍后再发送。');
+  if (!write) throw new Error(translate('Git 仓库尚未连接，请稍后再发送。'));
   return write({ ...delta, entries: added });
 }
 
@@ -86,9 +87,10 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
     let displayedProofs = ledger.recoveredProofs;
     let history: { baseline: ExportData; records: MeetingRecords;
       checkpoint?: GitMeetingCommentCursor; pages: number; hasMore: boolean } | undefined;
-    function status(message: string, failed = false, live?: GitLiveConnection) {
-      if (!signal.aborted) setReport(old => old?.message === message && old.failed === failed && old.live === live ? old : { message, failed, live });
+    function status(message: string, failed = false, live?: GitLiveConnection, pending = live === 'connecting') {
+      if (!signal.aborted) setReport(old => old?.message === message && old.failed === failed && old.live === live && old.pending === pending ? old : { message, failed, live, pending });
     }
+    function progress(message: string) { status(message, false, undefined, true); }
     function streamStatus(next: GitLiveConnection) {
       if (signal.aborted) return;
       if (next === 'polling' && connection !== next && !document.hidden && !reading) {
@@ -97,13 +99,13 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
       }
       connection = next;
       // Keep a pending history scan or a sync error visible until the next successful pull.
-      setReport(old => old?.live && old.live !== next ? { message: streamMessages[next], failed: false, live: next } : old);
+      setReport(old => old?.live && old.live !== next ? { message: streamMessages[next], failed: false, live: next, pending: next === 'connecting' } : old);
     }
     const interval = token ? 10_000 : 150_000;
     let retry = interval, retryAfter = 0;
     async function checkRoom(full = false) {
       const room = await transport.open(signal);
-      if (room.id !== meeting!.id || room.baseHash !== meeting!.baseHash) throw new Error('无法识别这场讨论，Issue 中的讨论编号已改变。');
+      if (room.id !== meeting!.id || room.baseHash !== meeting!.baseHash) throw new Error(translate('无法识别这场讨论，Issue 中的讨论编号已改变。'));
       const active = await ledger.policy(signal);
       signal.throwIfAborted();
       setUnmeteredRoom(active ? undefined : key);
@@ -169,7 +171,7 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
     }
     async function readHistory(ledgerChecked = false): Promise<GitMeetingCommentCursor> {
       if (!history) {
-        status('正在读取 GitHub 历史消息…');
+        progress(translate('正在读取 GitHub 历史消息…'));
         const baseline = latest.current.data;
         if (!ledgerChecked) await checkRoom(true);
         if (policy && displayedPolicy !== policyKey(policy)) await updatePoints();
@@ -188,7 +190,7 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
       const scan = history;
       while (scan.hasMore) {
         signal.throwIfAborted();
-        status('正在读取 GitHub 历史消息，第 ' + (scan.pages + 1) + ' 页…');
+        progress(translate('正在读取 GitHub 历史消息，第 {0} 页…', scan.pages + 1));
         const page = await readPage(scan.checkpoint, true);
         if (history !== scan) return readHistory();
         scan.records.entries.push(...page.delta.entries);
@@ -213,7 +215,7 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
       if (previous !== undefined && next !== undefined && next < previous) {
         history = undefined;
         nextAuditAt = Infinity;
-        throw new GitHistoryBehind('本机的讨论进度超过了服务器，请联系管理员核对归档。');
+        throw new GitHistoryBehind(translate('本机的讨论进度超过了服务器，请联系管理员核对归档。'));
       }
       await applyRecords(scan.records, scan.baseline);
       displayedProofs = ledger.recoveredProofs;
@@ -268,9 +270,9 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
           }, streamStatus).catch(() => { liveStream = false; streamStatus('reconnecting'); });
         }
         retry = connection==='polling' ? gitCatchUpDelay() : interval;
-        if (hasMore) status('正在补读 GitHub 讨论…');
+        if (hasMore) progress(translate('正在补读 GitHub 讨论…'));
         else if (ledger.live) status(streamMessages[connection], false, connection);
-        else status(token ? 'GitHub 讨论已连接' : 'GitHub 讨论已连接 · 匿名只读');
+        else status(token ? translate('GitHub 讨论已连接') : translate('GitHub 讨论已连接 · 匿名只读'));
       } catch (error) {
         if (!signal.aborted && policy) {
           setPoints(undefined);
@@ -284,16 +286,16 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
           retryAfter = error.retryAt;
           retry = Math.max(retry, retryAfter - Date.now());
         }
-        const message = error instanceof Error ? error.message : '读取 Git 仓库失败。';
+        const message = error instanceof Error ? error.message : translate('读取 Git 仓库失败。');
         status(history?.pages && history.hasMore
-          ? message + ' 保持讨论打开，稍后会从第 ' + (history.pages + 1) + ' 页继续。' : message, true);
+          ? translate('{0} 保持讨论打开，稍后会从第 {1} 页继续。', message, history.pages + 1) : message, true);
         if (!signal.aborted && error instanceof PointHistoryConflict && error.editedComments.length) {
           try {
             // Annotate only already witnessed messages. The disputed ledger cannot authorize new entries.
             await applyRecords({ entries: [], gitComments: error.editedComments.map(id => ({
               origin: { url: sourceUrl + '#issuecomment-' + id, edited: true }, entries: [], modified: [],
             })) });
-          } catch { status(message + ' 本机未能保存发言的修改提示。', true); }
+          } catch { status(message + translate(' 本机未能保存发言的修改提示。'), true); }
         }
       } finally {
         reading = false;
@@ -305,17 +307,17 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
     }
     const write: Writer = async delta => {
       requireWriteCredential(token);
-      if (!account) throw new Error('请重新连接 GitHub 账号后发言。');
+      if (!account) throw new Error(translate('请重新连接 GitHub 账号后发言。'));
       try {
         // The live client can already exist when the initial wallet check failed.
         if (!policy?.service) await checkRoom();
         const billing = policy;
         if (billing && delta.entries.some(entry => entry.speakerTitle)) {
-          throw new Error('本仓库已启用贡献点，不能使用自选爵位。请查看费用后重新发送。');
+          throw new Error(translate('本仓库已启用贡献点，不能使用自选爵位。请查看费用后重新发送。'));
         }
         if (billing && displayedPolicy !== policyKey(billing)) {
           await updatePoints();
-          throw new Error('本仓库已启用贡献点，每条文字或关系收取 ' + billing.fee + ' 点。请查看工作台费用后发送。');
+          throw new Error(translate('本仓库已启用贡献点，每条文字或关系收取 ') + billing.fee + translate(' 点。请查看工作台费用后发送。'));
         }
         const archiveKey = key + ':' + account.id + (billing ? ':points:' + billing.version + ':' + billing.activatedAt : '');
         const receipt = await publishCloudMeetingDelta(delta, {
@@ -329,10 +331,10 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
               const decision = await ledger.receipt(account.id, publicationId(prior), signal);
               if (!decision) return [];
               if (decision.issue !== issue || JSON.stringify(decision.entries) !== JSON.stringify(prior.entries.map(e => e.id)))
-                throw new Error('发言编号已用于另一笔请求，请重新发送。');
+                throw new Error(translate('发言编号已用于另一笔请求，请重新发送。'));
               if (!decision.accepted) {
                 forgetPendingGitDelta(await gitMeetingPendingKey(archiveKey, prior), prior);
-                throw new Error('仓库未接受发言：' + decision.reason);
+                throw new Error(translate('仓库未接受发言：') + decision.reason);
               }
               return prior.entries;
             }
@@ -353,7 +355,7 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
         signal.throwIfAborted();
         return billing ? { ...receipt, queued: true } : receipt;
       } catch (error) {
-        status(error instanceof Error ? error.message : 'GitHub 未确认此次发言。', true);
+        status(error instanceof Error ? error.message : translate('GitHub 未确认此次发言。'), true);
         throw error;
       } finally {
         void pull();
@@ -362,7 +364,7 @@ export function useGitMeetingSync(data: ExportData, onSave: Save) {
     writers.set(key, write);
     refresh.current = () => { nextAuditAt = 0; void pull(); };
     refreshPoints.current = (force = true) => { if (force) ledger.live?.refreshWallet(); void pull(); };
-    status('正在连接 GitHub 讨论…');
+    progress(translate('正在连接 GitHub 讨论…'));
     const onVisibility = () => { if (document.hidden) window.clearTimeout(timer); else void pull(); };
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('online', pull);

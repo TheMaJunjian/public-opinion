@@ -1,3 +1,4 @@
+import { systemLabel, translate } from '../i18n/messages';
 import { getDeviceId } from '../api/client';
 import type { CatalogData, CatalogFilterQuery, CatalogFilterResult, CatalogOptions } from './catalogEngine';
 import type { CatalogProgress } from './globalCatalog';
@@ -52,15 +53,16 @@ export function createCatalogClient(userId: string, parent: string, callbacks: {
       const message = event.data;
       if (stopped || failure) return;
       if (message.type === 'ready') { priority = false; callbacks.onReady(message.data); }
-      else if (message.type === 'progress') onProgress(message.progress);
+      else if (message.type === 'progress') onProgress(message.progress.error
+        ? { ...message.progress, error: systemLabel(message.progress.error) } : message.progress);
       else if (message.type === 'idle') { budgets.set(message.id, () => worker?.postMessage({ type: 'idle', id: message.id })); schedule(); }
       else if (message.type === 'result') {
         const request = pending.get(message.id); pending.delete(message.id);
-        if (message.error) request?.reject(new Error(message.error)); else request?.resolve(message.result);
+        if (message.error) request?.reject(new Error(systemLabel(message.error))); else request?.resolve(message.result);
       }
     };
     worker.onerror = () => {
-      const error = new Error('全局消息计算暂时不可用，请刷新重试');
+      const error = new Error(translate('全局消息计算暂时不可用，请刷新重试'));
       failure = error;
       onProgress({ ready: false, count: 0, syncing: false, error: error.message });
       for (const request of pending.values()) request.reject(error);
@@ -79,7 +81,7 @@ export function createCatalogClient(userId: string, parent: string, callbacks: {
     });
   }
   const request = <T>(type: string, query?: CatalogFilterQuery) => new Promise<T>((resolve, reject) => {
-    if (stopped) { reject(new Error('全局消息同步已停止')); return; }
+    if (stopped) { reject(new Error(translate('全局消息同步已停止'))); return; }
     if (failure) { reject(failure); return; }
     const id = ++nextId; pending.set(id, { resolve: value => resolve(value as T), reject });
     worker!.postMessage({ type, id, query });
@@ -104,7 +106,7 @@ export function createCatalogClient(userId: string, parent: string, callbacks: {
       if (idle !== undefined) window.cancelIdleCallback(idle);
       if (timer !== undefined) clearTimeout(timer);
       for (const resolve of budgets.values()) resolve(); budgets.clear();
-      for (const request of pending.values()) request.reject(new Error('全局消息同步已停止'));
+      for (const request of pending.values()) request.reject(new Error(translate('全局消息同步已停止')));
       pending.clear();
     },
   };

@@ -1,3 +1,4 @@
+import { getLocale, translate } from '../i18n/messages';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { MailDeliveryStatus, MailMeetingPage } from '@gonglun/core';
 import type { ExportData } from '../api/client';
@@ -26,14 +27,14 @@ type Save = (next: ExportData, expected: ExportData) => Promise<void>;
 const archiveWriters = new Map<string, AbortSignal>();
 const deliveryChanged = 'gonglun:mail-delivery';
 export function mailDeliveryMessage(status?: MailDeliveryStatus) {
-  if (!status) return '已与归档邮箱同步';
+  if (!status) return translate('已与归档邮箱同步');
   if (status.error) return status.error;
-  if (status.queued) return status.queued + ' 条发言待发送，公论会自动投递。';
-  if (status.sent) return status.sent + ' 条发言已发送，等待归档端确认。';
-  if (status.syncPending) return '等待归档端回复同步请求，可以继续查看已收到的历史。';
+  if (status.queued) return status.queued + translate(' 条发言待发送，公论会自动投递。');
+  if (status.sent) return status.sent + translate(' 条发言已发送，等待归档端确认。');
+  if (status.syncPending) return translate('等待归档端回复同步请求，可以继续查看已收到的历史。');
   return status.lastSync
-    ? '上次收到归档回信 · ' + new Date(status.lastSync).toLocaleTimeString()
-    : '正在获取讨论历史…';
+    ? translate('上次收到归档回信 · ') + new Date(status.lastSync).toLocaleTimeString(getLocale())
+    : translate('正在获取讨论历史…');
 }
 export async function writeMailDelta(delta: Delta, signal?: AbortSignal) {
   const result = await mailRequest<{ delta: Delta; queued?: boolean; integrity?: number }>(
@@ -46,7 +47,7 @@ export async function writeMailDelta(delta: Delta, signal?: AbortSignal) {
     result.delta.baseHash !== delta.baseHash ||
     JSON.stringify(result.delta.entries.map(parseEntry)) !== JSON.stringify(delta.entries.map(parseEntry))
   )
-    throw new Error('邮箱确认的发言与提交内容不符，请重新同步。');
+    throw new Error(translate('邮箱确认的发言与提交内容不符，请重新同步。'));
   return result.queued === true;
 }
 export async function confirmMailMeetingEdit(
@@ -58,10 +59,10 @@ export async function confirmMailMeetingEdit(
   if (!ref || !source) return false;
   const signal = archiveWriters.get(ref.archiveId),
     speaker = expected.viewerUsername;
-  if (!signal || !speaker) throw new Error('邮箱讨论尚未连接，请重新打开。');
+  if (!signal || !speaker) throw new Error(translate('邮箱讨论尚未连接，请重新打开。'));
   const all = await exportMeetingDelta(candidate);
   if (all.meetingId !== source.meetingId || all.baseHash !== expected.meeting?.baseHash)
-    throw new Error('讨论已切换，请重新打开。');
+    throw new Error(translate('讨论已切换，请重新打开。'));
   const known = new Set(expected.messages.map((row) => row.id));
   const entries = all.entries
     .filter((row) => !known.has(row.id))
@@ -97,7 +98,7 @@ export function useMailMeetingSync(data: ExportData, onSave: Save) {
     failed: boolean;
     waiting?: boolean;
     delivery?: MailDeliveryStatus;
-  }>({ message: '正在读取归档邮箱…', failed: false });
+  }>({ message: translate('正在读取归档邮箱…'), failed: false });
   const sync = useRef<() => Promise<void>>();
   const id = identity?.meetingId,
     speaker = identity?.speakerId;
@@ -145,7 +146,7 @@ export function useMailMeetingSync(data: ExportData, onSave: Save) {
             signal,
           );
           delivery = page.delivery;
-          if (page.integrity !== 1) throw new Error('请更新邮箱讨论服务以验证发言。');
+          if (page.integrity !== 1) throw new Error(translate('请更新邮箱讨论服务以验证发言。'));
           if (next && (page.mirrorRevision !== revision || page.cursor.split(':')[0] !== next.split(':')[0])) {
             full = true; next = undefined; revision = page.mirrorRevision;
             entries.length = 0; modified.length = 0; visited.clear(); continue;
@@ -157,7 +158,7 @@ export function useMailMeetingSync(data: ExportData, onSave: Save) {
             !Array.isArray(page.deltas) ||
             visited.has(page.cursor)
           )
-            throw new Error('邮箱同步位置无效，请重新打开讨论。');
+            throw new Error(translate('邮箱同步位置无效，请重新打开讨论。'));
           for (const delta of page.deltas) {
             if (
               delta.format !== 'gonglun-meeting-delta' ||
@@ -165,7 +166,7 @@ export function useMailMeetingSync(data: ExportData, onSave: Save) {
               delta.meetingId !== id ||
               delta.baseHash !== meeting.baseHash
             )
-              throw new Error('邮箱中的记录属于另一场讨论。');
+              throw new Error(translate('邮箱中的记录属于另一场讨论。'));
             entries.push(...delta.entries.map(parseEntry));
             modified.push(...delta.modified ?? []);
           }
@@ -200,7 +201,7 @@ export function useMailMeetingSync(data: ExportData, onSave: Save) {
           });
       } catch (cause) {
         if (!signal.aborted) {
-          setReport({ message: cause instanceof Error ? cause.message : '邮箱同步失败。', failed: true });
+          setReport({ message: cause instanceof Error ? cause.message : translate('邮箱同步失败。'), failed: true });
           if (cause instanceof MailRequestError && [401, 403].includes(cause.status))
             window.dispatchEvent(new Event(mailAccessChanged));
         }
@@ -219,7 +220,7 @@ export function useMailMeetingSync(data: ExportData, onSave: Save) {
     sync.current = () => pull(true);
     function sent(event: Event) {
       if ((event as CustomEvent).detail !== id) return;
-      setReport({ message: '发言已排队，等待归档端确认。', failed: false, waiting: true });
+      setReport({ message: translate('发言已排队，等待归档端确认。'), failed: false, waiting: true });
       void pull();
     }
     void pull();

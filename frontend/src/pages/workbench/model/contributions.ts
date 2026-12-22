@@ -1,4 +1,5 @@
-import {getPresentationSpec} from '../../../types';
+import { translate } from '../../../i18n/messages';
+import {relationDisplayName} from '../../../i18n/relations';
 import {annotationAtReference,oppositeAnnotation,resolveStance,targetInvestmentDimension,type Reference,type Message} from '@gonglun/core';
 import type { DemoMessage } from '../../../utils/modelBridge';
 
@@ -39,7 +40,7 @@ export function primaryContributionType(relationType:string|null,secondary?:stri
   return relationType.toUpperCase();
 }
 export function contributionLabel(type:string):string{
-  return type==='TEXT'?'文本':type==='JOIN'?'加入':getPresentationSpec(type).label;
+  return type==='TEXT'?translate('文本'):type==='JOIN'?translate('加入'):relationDisplayName(type);
 }
 export function contributionFor(type:string,drafts:ContributionDrafts|undefined,fallback:ContributionDraft={truth:1,value:0}):ContributionDraft{
   const draft=drafts?.[type],investment=draft??fallback,dimension=targetInvestmentDimension(type);

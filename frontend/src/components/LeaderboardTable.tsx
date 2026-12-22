@@ -1,3 +1,5 @@
+import { systemLabel } from '../i18n/messages';
+import { useTranslation } from '../i18n/useTranslation';
 import { useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 
@@ -18,6 +20,7 @@ const MIN_WIDTH = 48;
 const MAX_WIDTH = 1200;
 
 export default function LeaderboardTable({ columns, widths, onResize, stickyTop = 0, children }: Props) {
+  const t = useTranslation();
   const tableRef = useRef<HTMLTableElement>(null);
   const columnRefs = useRef<(HTMLTableColElement | null)[]>([]);
   const dragRef = useRef<{
@@ -48,17 +51,17 @@ export default function LeaderboardTable({ columns, widths, onResize, stickyTop 
       <thead>
         <tr style={{ color: 'var(--ink-94a3b8)', textAlign: 'left' }}>
           {columns.map((column, index) => (
-            <th key={column.label} scope="col" aria-label={column.label} title={column.label} style={{ position: 'sticky', top: stickyTop, zIndex: 1, padding: '6px 12px 6px 8px', borderBottom: '1px solid var(--line-243041)', background: 'var(--surface-101216)', verticalAlign: 'top' }}>
-              {column.label}
+            <th key={column.label} scope="col" aria-label={systemLabel(column.label)} title={systemLabel(column.label)} style={{ position: 'sticky', top: stickyTop, zIndex: 1, padding: '6px 12px 6px 8px', borderBottom: '1px solid var(--line-243041)', background: 'var(--surface-101216)', verticalAlign: 'top' }}>
+              {systemLabel(column.label)}
               <span
                 role="separator"
-                aria-label={`调整${column.label === '#' ? '排名' : column.label}列宽`}
+                aria-label={t('调整{0}列宽', column.label === '#' ? t('排名') : systemLabel(column.label))}
                 aria-orientation="vertical"
                 aria-valuemin={MIN_WIDTH}
                 aria-valuemax={MAX_WIDTH}
                 aria-valuenow={widths[index]}
                 tabIndex={0}
-                title="拖动调整列宽，双击恢复；也可用左右方向键调整"
+                title={t('拖动调整列宽，双击恢复；也可用左右方向键调整')}
                 style={{ position: 'absolute', top: 0, bottom: 0, right: 0, width: 8, borderRight: '1px solid var(--line-334155)', cursor: 'col-resize', touchAction: 'none', userSelect: 'none' }}
                 onPointerDown={event => {
                   if (event.button !== 0 || event.isPrimary === false) return;

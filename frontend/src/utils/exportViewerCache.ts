@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { ExportData } from '../api/client';
 import { createEmptyZhihuLocalOperations, getZhihuArchiveIdentity, isZhihuViewingData, prepareZhihuForViewing } from './zhihuArchive';
 import { assertZhihuSourceUpdate, sameZhihuValue, stableZhihuValue, zhihuEditState, type ZhihuEditState } from './zhihuIncremental';
@@ -135,7 +136,7 @@ export function withArchiveStore<T>(mode: IDBTransactionMode, request: (store: I
       if (event.oldVersion > 0 && event.oldVersion < 3) discardLegacyZhihuCache(opening.transaction!.objectStore(STORE_NAME));
     };
     opening.onerror = () => reject(opening.error);
-    opening.onblocked = () => { blocked = true; reject(new Error('阅览缓存暂时不可用')); };
+    opening.onblocked = () => { blocked = true; reject(new Error(translate('阅览缓存暂时不可用'))); };
     opening.onsuccess = () => {
       const database = opening.result;
       database.onversionchange = () => database.close();
@@ -149,7 +150,7 @@ export function withArchiveStore<T>(mode: IDBTransactionMode, request: (store: I
         signal?.addEventListener('abort', abort, { once: true });
         const result = request(transaction.objectStore(STORE_NAME));
         transaction.oncomplete = () => { close(); resolve(result.result); };
-        transaction.onabort = () => { close(); reject(signal?.reason ?? transaction?.error ?? new Error('本地阅览缓存不完整，请重新打开原讨论或文件。')); };
+        transaction.onabort = () => { close(); reject(signal?.reason ?? transaction?.error ?? new Error(translate('本地阅览缓存不完整，请重新打开原讨论或文件。'))); };
         transaction.onerror = () => { close(); reject(signal?.reason ?? transaction?.error); };
       } catch (error) {
         abort(); close(); reject(error);
@@ -304,7 +305,7 @@ async function persistEntry(entry: CachedArchive, expected?: ExportData): Promis
   const pageSource = pagedArchiveSource(entry.data), blob = await pageSource?.blob();
   let ownedBlob: Blob | undefined;
   const guarded = expected !== undefined && isZhihuViewingData(expected);
-  if (guarded && entry.archiveId !== `zhihu:${getZhihuArchiveIdentity(expected)}`) throw new ArchiveConflictError('正在保存的档案与当前阅览不同，请重新打开后再调整。');
+  if (guarded && entry.archiveId !== `zhihu:${getZhihuArchiveIdentity(expected)}`) throw new ArchiveConflictError(translate('正在保存的档案与当前阅览不同，请重新打开后再调整。'));
   const baseline = guarded ? relationshipVersion(expected) : null;
   let failure: unknown;
   try {
@@ -337,7 +338,7 @@ async function persistEntry(entry: CachedArchive, expected?: ExportData): Promis
             try {
               const stored = edits.result as EditRecord | undefined;
               const actual = existing?.data && stored && isZhihuViewingData(existing.data) ? applyEditRecord(existing.data, stored) : existing?.data;
-              if (existing && (!actual || relationshipVersion(actual) !== baseline)) throw new ArchiveConflictError('这份档案已在其他标签页更新，本次调整尚未保存。请重新打开上次阅览后再调整。');
+              if (existing && (!actual || relationshipVersion(actual) !== baseline)) throw new ArchiveConflictError(translate('这份档案已在其他标签页更新，本次调整尚未保存。请重新打开上次阅览后再调整。'));
               write();
             } catch (error) { failure = error; store.transaction.abort(); }
           };
@@ -356,7 +357,7 @@ function memoryFallback(data: ExportData): string {
   let budget = 2_000_000;
   return JSON.stringify(data, (key, value: unknown) => {
     budget -= key.length + (typeof value === 'string' ? value.length : 8);
-    if (budget < 0) throw new Error('阅览文件超过 Web Storage 回退容量');
+    if (budget < 0) throw new Error(translate('阅览文件超过 Web Storage 回退容量'));
     return value;
   });
 }
@@ -386,7 +387,7 @@ export async function saveLastExport(data: ExportData, options: { immutable?: bo
 /** Rejoining a shared meeting must restore locally saved, unpublished speech.
  * Concurrent first-time joins create a single revision for the existing edit CAS. */
 export async function openFolderMeetingExport(start: ExportData, source?: string | GitMeetingCommentSource | FeishuMeetingSource | MailMeetingSource, signal?: AbortSignal): Promise<ExportData> {
-  if (!start.meeting) throw new Error('请选择会议起始文件。');
+  if (!start.meeting) throw new Error(translate('请选择会议起始文件。'));
   const { id, baseHash } = start.meeting;
   if (source) start = { ...start, meetingIntegrity: 1 };
   let archiveId = `folder-meeting:${id}:${baseHash}`;
@@ -397,7 +398,7 @@ export async function openFolderMeetingExport(start: ExportData, source?: string
   } else if (source?.kind === 'mail') archiveId = mailArchiveId(source);
   else if (source) {
     const speaker = start.users?.find(user => user.username === start.viewerUsername);
-    if (!speaker) throw new Error('未能确认飞书讨论的发言账号，请重新加入。');
+    if (!speaker) throw new Error(translate('未能确认飞书讨论的发言账号，请重新加入。'));
     archiveId = feishuAccountArchiveId(source, { speakerId: speaker.id, meetingId: id, baseHash });
   }
   const first = { archiveId, viewCacheId: crypto.randomUUID(), revision: crypto.randomUUID(), data: start };
@@ -424,7 +425,7 @@ export async function openFolderMeetingExport(start: ExportData, source?: string
     return read;
   }, signal);
   signal?.throwIfAborted();
-  if (mismatched) throw new Error('本机会议记录与共享会议不匹配，请检查阅览缓存。');
+  if (mismatched) throw new Error(translate('本机会议记录与共享会议不匹配，请检查阅览缓存。'));
   const entry = existing && reusable(existing) ? existing : first;
   rememberInTab(entry, true);
   return entry.data;
@@ -440,7 +441,7 @@ export async function saveLastExportPersistent(data: ExportData, expected?: Expo
   if (expectedReference && nativeBaseline && !isZhihuViewingData(data)) {
     if (!options.sourceUpdate && expected && isNativeZhihuView(data)) {
       const before = expected.messages.filter(message => !isNativeLocalMessage(message)), after = data.messages.filter(message => !isNativeLocalMessage(message));
-      if (!(before.length === after.length && before.every((row, index) => row === after[index])) && !sameZhihuValue(before, after)) throw new Error('本地整理不能替换导入的原文。');
+      if (!(before.length === after.length && before.every((row, index) => row === after[index])) && !sameZhihuValue(before, after)) throw new Error(translate('本地整理不能替换导入的原文。'));
     }
     const revision = nativeRevision(data, crypto.randomUUID(), nativeBaseline.viewCacheId);
     const paging = pagedArchiveSource(data), blob = options.sourceUpdate ? await paging?.blob() : undefined;
@@ -452,7 +453,7 @@ export async function saveLastExportPersistent(data: ExportData, expected?: Expo
         const read = store.get(nativeVersionKey(entry.archiveId));
         read.onsuccess = () => {
           if (read.result?.revision !== nativeBaseline.revision || read.result?.viewCacheId !== entry.viewCacheId) {
-            failure = new ArchiveConflictError('这份档案已在其他标签页更新，请重新打开上次阅览。'); store.transaction.abort(); return;
+            failure = new ArchiveConflictError(translate('这份档案已在其他标签页更新，请重新打开上次阅览。')); store.transaction.abort(); return;
           }
           if (options.sourceUpdate || !isNativeZhihuView(data)) {
             if (paging && blob) {
@@ -477,7 +478,7 @@ export async function saveLastExportPersistent(data: ExportData, expected?: Expo
         };
         return read;
       });
-    } catch (error) { throw failure ?? new Error('本机保存失败，当前阅览未替换。', { cause: error }); }
+    } catch (error) { throw failure ?? new Error(translate('本机保存失败，当前阅览未替换。'), { cause: error }); }
     if (paging && ownedBlob) { const stored = ownedBlob; paging.blob = async () => stored; }
     bindDiscussionSource(data, entry); rememberInTab(entry, true); return;
   }
@@ -496,7 +497,7 @@ export async function saveLastExportPersistent(data: ExportData, expected?: Expo
         read.onsuccess = () => {
           const actual = read.result as EditRecord | undefined;
           if (!actual || actual.revision !== baseline.revision || actual.viewCacheId !== entry.viewCacheId) {
-            failure = new ArchiveConflictError('这份档案已在其他标签页更新，本次调整尚未保存。请重新打开上次阅览后再调整。'); store.transaction.abort(); return;
+            failure = new ArchiveConflictError(translate('这份档案已在其他标签页更新，本次调整尚未保存。请重新打开上次阅览后再调整。')); store.transaction.abort(); return;
           }
           if (options.sourceUpdate) {
             store.put(entry, entry.archiveId);
@@ -509,7 +510,7 @@ export async function saveLastExportPersistent(data: ExportData, expected?: Expo
       });
     } catch (error) {
       if (failure) throw failure;
-      throw new Error('本机持久保存失败，调整尚未保存。请检查浏览器存储空间或权限后重试。', { cause: error });
+      throw new Error(translate('本机持久保存失败，调整尚未保存。请检查浏览器存储空间或权限后重试。'), { cause: error });
     }
     sourceRevisions.set(data, next); bindDiscussionSource(data, entry); rememberInTab(entry, true); return;
   }
@@ -517,7 +518,7 @@ export async function saveLastExportPersistent(data: ExportData, expected?: Expo
   try { await persistEntry(entry, expected); }
   catch (error) {
     if (error instanceof ArchiveConflictError) throw error;
-    throw new Error('本机持久保存失败，调整尚未保存。请检查浏览器存储空间或权限后重试。');
+    throw new Error(translate('本机持久保存失败，调整尚未保存。请检查浏览器存储空间或权限后重试。'));
   }
   bindDiscussionSource(data, entry);
   inheritExportCacheReference(data, entry.data);
@@ -537,7 +538,7 @@ function applyEditRecord(data: ExportData, edits: EditRecord): ExportData {
 
 async function readStoredEntry(archiveId: string, cachePreview = false, paged = false): Promise<CachedArchive | undefined> {
   if (archiveId.startsWith('git-issue:') && !archiveId.endsWith(':audit-v3'))
-    throw new Error('请重新打开 GitHub 讨论链接，公论需要重新核对仓库计时和发言记录。');
+    throw new Error(translate('请重新打开 GitHub 讨论链接，公论需要重新核对仓库计时和发言记录。'));
   let edits: EditRecord | undefined;
   let native: NativeRevision | undefined;
   let sourceBlob: Blob | undefined;
@@ -559,7 +560,7 @@ async function readStoredEntry(archiveId: string, cachePreview = false, paged = 
     return read;
   });
   if (entry?.pages) attachPagedArchive(entry.data, entry.pages, async () => {
-    if (!sourceBlob || typeof sourceBlob.slice !== 'function') throw new Error('阅览原文缓存缺失，请重新选择原 JSON 文件');
+    if (!sourceBlob || typeof sourceBlob.slice !== 'function') throw new Error(translate('阅览原文缓存缺失，请重新选择原 JSON 文件'));
     return sourceBlob;
   });
   const finish = async (value: CachedArchive | undefined): Promise<CachedArchive | undefined> => {
@@ -588,7 +589,7 @@ async function readStoredEntry(archiveId: string, cachePreview = false, paged = 
         };
         return check;
       });
-      if (conflict) throw new Error('建立索引期间档案已更新，请重新打开上次阅览');
+      if (conflict) throw new Error(translate('建立索引期间档案已更新，请重新打开上次阅览'));
       if (ownedBlob) { const stored = ownedBlob; source.blob = async () => stored; }
       return migrated;
     }
@@ -638,12 +639,12 @@ export async function loadCachedNativeExport(source: NativeZhihuView, options: R
 }
 
 async function readReference(reference: unknown, options: RestoreOptions = {}): Promise<unknown> {
-  if (!reference || typeof reference !== 'object' || Array.isArray(reference)) throw new Error('上次阅览缓存格式无效，请重新选择原 JSON 文件');
+  if (!reference || typeof reference !== 'object' || Array.isArray(reference)) throw new Error(translate('上次阅览缓存格式无效，请重新选择原 JSON 文件'));
   if (!('archiveId' in reference) || typeof reference.archiveId !== 'string') return readingSource(reference as ExportData, options.sourceOnly);
   const archiveId = reference.archiveId;
   const stored = await readStoredEntry(archiveId, false, !!options.paged);
   if (!stored && archiveId.startsWith('zhihu:')) { sessionStorage.removeItem(LAST_EXPORT_KEY); return null; }
-  if (!stored || stored.archiveId !== archiveId || !stored.data) throw new Error('上次阅览缓存缺失，请重新选择原 JSON 文件');
+  if (!stored || stored.archiveId !== archiveId || !stored.data) throw new Error(translate('上次阅览缓存缺失，请重新选择原 JSON 文件'));
   const entry = stored;
   rememberInTab(entry, true);
   return bindRestoredSource(readingSource(entry.data, options.sourceOnly), entry);
@@ -663,7 +664,7 @@ export async function loadCachedExport(archiveId: string, { fresh = false, sourc
     }
   }
   if (!stored) return null;
-  if (stored.archiveId !== key || !stored.data) throw new Error('这份档案的阅览缓存格式无效，请重新选择原 JSON 文件');
+  if (stored.archiveId !== key || !stored.data) throw new Error(translate('这份档案的阅览缓存格式无效，请重新选择原 JSON 文件'));
   const entry = stored;
   if (fresh) rememberInTab(entry, true);
   else viewCacheIds.set(entry.archiveId, entry.viewCacheId ?? entry.archiveId);
@@ -674,11 +675,11 @@ export async function loadCachedExport(archiveId: string, { fresh = false, sourc
 /** Verify both IDs against the stored document before binding a cloned route. */
 export async function loadReferencedExport(reference: unknown, options: RestoreOptions = {}): Promise<unknown> {
   if (!reference || typeof reference !== 'object' || !('archiveId' in reference) || typeof reference.archiveId !== 'string'
-    || !('viewCacheId' in reference) || typeof reference.viewCacheId !== 'string') throw new Error('阅览缓存身份无效，请重新选择文件。');
+    || !('viewCacheId' in reference) || typeof reference.viewCacheId !== 'string') throw new Error(translate('阅览缓存身份无效，请重新选择文件。'));
   const { archiveId, viewCacheId } = reference;
   const stored = await readStoredEntry(archiveId, false, !!options.paged);
   if (!stored?.data || stored.archiveId !== archiveId || (stored.viewCacheId ?? stored.archiveId) !== viewCacheId)
-    throw new Error('这份阅览缓存已更换或不存在，请重新选择文件。');
+    throw new Error(translate('这份阅览缓存已更换或不存在，请重新选择文件。'));
   const entry = stored;
   durableViewCacheIds.add(viewCacheId);
   viewCacheIds.set(entry.archiveId, viewCacheId);
@@ -740,19 +741,19 @@ export async function loadExportDiscussionView(data: ExportData): Promise<Discus
   await discussionWrites.get(key)?.catch(() => undefined);
   const saved = await withArchiveStore<unknown>('readonly', store => store.get(key));
   if (saved === undefined) return null;
-  if (!isDiscussionView(saved)) throw new Error('讨论布局缓存格式无效，已使用文件中的阅览设置。');
+  if (!isDiscussionView(saved)) throw new Error(translate('讨论布局缓存格式无效，已使用文件中的阅览设置。'));
   return copyDiscussionView(saved);
 }
 
 /** Only a committed small record counts as saved; never rewrite source data. */
 export async function saveExportDiscussionView(data: ExportData, value: DiscussionView): Promise<void> {
-  if (!isDiscussionView(value)) throw new Error('讨论布局设置格式无效。');
+  if (!isDiscussionView(value)) throw new Error(translate('讨论布局设置格式无效。'));
   const key = discussionKey(data);
-  if (!key) throw new Error('此文件尚无本机缓存，讨论布局未保存；可下载阅览文件保留当前设置。');
+  if (!key) throw new Error(translate('此文件尚无本机缓存，讨论布局未保存；可下载阅览文件保留当前设置。'));
   const saved = copyDiscussionView(value);
   const write = (discussionWrites.get(key) ?? Promise.resolve()).catch(() => undefined).then(async () => {
     try { await withArchiveStore('readwrite', store => store.put(saved, key)); }
-    catch { throw new Error('讨论布局未能保存到本机，请检查浏览器存储后重试；也可下载阅览文件保留当前设置。'); }
+    catch { throw new Error(translate('讨论布局未能保存到本机，请检查浏览器存储后重试；也可下载阅览文件保留当前设置。')); }
   });
   discussionWrites.set(key, write);
   try {

@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { openFeishuMeeting } from '../api/client';
@@ -9,6 +10,7 @@ import { FEISHU_ACCESS_CHANGED, FEISHU_ACCESS_DENIED, feishuAccountArchiveId, fe
 import { PageLoadingPrompt } from './WorkbenchStartup';
 
 function VerifiedTable({ source, archiveId, children }: { source: FeishuMeetingSource; archiveId: string; children: ReactNode }) {
+  const t = useTranslation();
   const { user, loading } = useAuth();
   const [generation, recheck] = useState(0);
   const [result, setResult] = useState<{ key: string; allowed: boolean; error?: string; documentAccess?: boolean; inviteRequired?: boolean; setupRequired?: boolean }>();
@@ -28,8 +30,8 @@ function VerifiedTable({ source, archiveId, children }: { source: FeishuMeetingS
       const documentAccess = isFeishuDocumentAccessError(detail);
       const inviteRequired = detail?.code === 'FEISHU_INVITE_REQUIRED';
       setResult({ key, allowed: false, documentAccess, inviteRequired, error: documentAccess
-        ? '飞书应用暂时无法访问这张表。请在飞书中登录，并请表主确认应用的文档权限。'
-        : inviteRequired ? '这张表的讨论邀请已失效，请向表主索取新的邀请。' : '当前无法继续访问这张表，请重新打开。' });
+        ? t('飞书应用暂时无法访问这张表。请在飞书中登录，并请表主确认应用的文档权限。')
+        : inviteRequired ? t('这张表的讨论邀请已失效，请向表主索取新的邀请。') : t('当前无法继续访问这张表，请重新打开。') });
     }
     window.addEventListener(FEISHU_ACCESS_CHANGED, changed);
     window.addEventListener(FEISHU_ACCESS_DENIED, denied);
@@ -48,7 +50,7 @@ function VerifiedTable({ source, archiveId, children }: { source: FeishuMeetingS
     }, cause => {
       if (!controller.signal.aborted) setResult({ key, allowed: false, setupRequired: isFeishuSetupRequired(cause),
         documentAccess: isFeishuDocumentAccessError(cause), inviteRequired: cause?.code === 'FEISHU_INVITE_REQUIRED',
-        error: cause instanceof Error ? cause.message : '无法连接飞书，请稍后重新加入。' });
+        error: cause instanceof Error ? cause.message : t('无法连接飞书，请稍后重新加入。') });
     });
     return () => controller.abort();
   }, [archiveId, baseToken, tableId, key, loading, user]);

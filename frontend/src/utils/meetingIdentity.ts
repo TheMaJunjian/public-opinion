@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { MeetingEntry } from '@gonglun/core';
 import type { ExportData } from '../api/client';
 
@@ -11,6 +12,6 @@ export async function hashBase(id: string, entries: MeetingEntry[]) {
 }
 
 export async function emptyMeetingIdentity(id: string): Promise<NonNullable<ExportData['meeting']>> {
-  if (!meetingUuid.test(id)) throw new Error('云表中的会议编号无效。');
+  if (!meetingUuid.test(id)) throw new Error(translate('云表中的会议编号无效。'));
   return { version: 1, id, baseIds: [], baseHash: await hashBase(id, []) };
 }

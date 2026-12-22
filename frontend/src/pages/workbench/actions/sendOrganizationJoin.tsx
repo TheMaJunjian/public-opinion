@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/messages';
 import { clearBrowserSelection, relationTypeName } from "../../../utils/graphTextSelection";
 import type { Relation } from "../../../types";
 import type {
@@ -13,7 +14,7 @@ export async function sendOrganizationJoin(dependencies: Pick<DraftSendDependenc
     .map(unit => relationsRef.current.find(relation => relation.id === unit.messageId))
     .find((relation): relation is Relation => relation?.relationType?.toUpperCase() === appendContainerType);
   if (!containerSource) {
-    setSendError('追加容器内容时只能选择一个同类型容器作为来源');
+    setSendError(translate('追加容器内容时只能选择一个同类型容器作为来源'));
     return;
   }
   const targetIds = Array.from(new Set(effectiveTargets.map(unit => unit.messageId)));

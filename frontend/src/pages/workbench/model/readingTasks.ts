@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/messages';
 import {isCardMessage,isReviewDiscussion,isSettlementRecord,type DemoMessage} from '../../../utils/modelBridge';
 import {chronologicalOrder,discussionForest} from '../../../utils/discussionOrder';
 import type {TraceDirection} from '../../../utils/traceRange';
@@ -53,12 +54,12 @@ export function readingTasks(input:ReadingInput,scope:ReadonlySet<string>,allowe
   for(const message of input.messages){
     if(!readingScope.has(message.id))continue;
     if((readable(message)||entryIds.has(message.id))&&progress.pendingBodies.has(message.id))add({key:JSON.stringify(['body',message.id,message.revision??1]),destinationId:message.id,targetId:message.id,
-      kind:'body',reason:'正文未读',location:allowed.has(message.id)?'inside':'filtered',createdAt:message.createdAt});
+      kind:'body',reason:translate('正文未读'),location:allowed.has(message.id)?'inside':'filtered',createdAt:message.createdAt});
     for(const influence of progress.pendingInfluences.get(message.id)??[]){
       const id=destination(influence.messageId,message.id),source=map.get(influence.messageId);
       add({key:JSON.stringify(['influence',message.id,influence.key,influence.eventId,influence.resultKey]),destinationId:id,targetId:message.id,kind:'influence',influence,
-        reason:influence.type==='selection'?`消息 ${message.id} 的显示版本发生变化`:`消息 ${message.id} 有未了解的${source?.relationType==='reference'?'引用':'影响'}：${influence.messageId}`,
-        location:scope.has(id)?allowed.has(id)?'inside':'filtered':'outside',outsideReason:direction==='up'?'不在当前追溯方向':'超出当前追溯距离',createdAt:source?.createdAt??message.createdAt});
+        reason:influence.type==='selection'?translate('消息 {0} 的显示版本发生变化', message.id):translate('消息 {0} 有未了解的{1}：{2}', message.id, source?.relationType==='reference'?translate('引用'):translate('影响'), influence.messageId),
+        location:scope.has(id)?allowed.has(id)?'inside':'filtered':'outside',outsideReason:direction==='up'?translate('不在当前追溯方向'):translate('超出当前追溯距离'),createdAt:source?.createdAt??message.createdAt});
     }
   }
   // An effect may already be acknowledged in the target's status window while
@@ -69,15 +70,15 @@ export function readingTasks(input:ReadingInput,scope:ReadonlySet<string>,allowe
     if(!readingScope.has(target)||!source||scope.has(source.id)||scheduledBodies.has(source.id)||!progress.pendingBodies.has(source.id)
       ||statusReadingRecord(source)||!readable(source)||getPresentationSpec(edge.relationType).isContainer||['read','unread'].includes(edge.relationType))continue;
     add({key:JSON.stringify(['predecessor',source.id]),destinationId:source.id,targetId:source.id,kind:'predecessor',
-      reason:`消息 ${target} 关联的未读正文 ${source.id}`,location:'outside',outsideReason:direction==='up'?'不在当前追溯方向':'超出当前追溯距离',createdAt:source.createdAt});
+      reason:translate('消息 {0} 关联的未读正文 {1}', target, source.id),location:'outside',outsideReason:direction==='up'?translate('不在当前追溯方向'):translate('超出当前追溯距离'),createdAt:source.createdAt});
     scheduledBodies.add(source.id);
   }
   for(const edge of input.edges){
     const from=edge.from.messageId,to=edge.to.messageId;
     if(!readingScope.has(from)||scope.has(to)||!progress.pendingBodies.has(to)||!map.has(to)||['read','unread'].includes(edge.relationType)
       ||statusReadingRecord(map.get(to))&&!entryIds.has(to))continue;
-    add({key:JSON.stringify(['predecessor',to]),destinationId:to,targetId:to,kind:'predecessor',reason:`消息 ${from} 的未读前文 ${to}`,
-      location:'outside',outsideReason:direction==='down'?'不在当前追溯方向':'超出当前追溯距离',createdAt:map.get(to)!.createdAt});
+    add({key:JSON.stringify(['predecessor',to]),destinationId:to,targetId:to,kind:'predecessor',reason:translate('消息 {0} 的未读前文 {1}', from, to),
+      location:'outside',outsideReason:direction==='down'?translate('不在当前追溯方向'):translate('超出当前追溯距离'),createdAt:map.get(to)!.createdAt});
   }
   const traversal=order==='breadth'?discussionForest(input.messages,input.edges,map).breadthOrder
     :placementOrder??discussionForest(input.messages,input.edges,map).order;

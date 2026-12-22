@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/messages';
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { DiscussionSearchField, DiscussionSearchHit, DiscussionSearchPage } from '@gonglun/core';
 import { api } from '../../api';
@@ -21,7 +22,7 @@ async function scan(search: Search, from: string | undefined, signal: AbortSigna
   for (let pass = 1; ; pass++) {
     const page = await api.searchDiscussions({ ...search, ...(cursor && { cursor }) }, signal);
     signal.throwIfAborted();
-    if (cursor && page.nextCursor === cursor) throw new Error('没有加载到更早的内容，请重试');
+    if (cursor && page.nextCursor === cursor) throw new Error(translate('没有加载到更早的内容，请重试'));
     const items = page.items.filter(item => item.match);
     if (items.length || !page.nextCursor || pass === 10 || performance.now() - started >= 1200)
       return { items, nextCursor: page.nextCursor };
@@ -71,7 +72,7 @@ export function useDiscussionSearch(list: RefObject<HTMLDivElement>) {
       if (request.signal.aborted) return;
       const expired = (reason as { status?: number })?.status === 409;
       setView({ ...(more ? page : empty), retry: expired ? 'search' : step,
-        error: reason instanceof Error ? reason.message : '搜索暂时不可用，请稍后重试' });
+        error: reason instanceof Error ? reason.message : translate('搜索暂时不可用，请稍后重试') });
     } finally {
       if (!request.signal.aborted) pending.current = undefined;
     }

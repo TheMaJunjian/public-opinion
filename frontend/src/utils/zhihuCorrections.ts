@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { ZhihuViewingData, ZhihuLocalCorrection } from './zhihuArchive';
 
 export type ZhihuCorrectionField = 'body' | 'title';
@@ -62,9 +63,9 @@ function correctableFields(data: ZhihuViewingData, messageId: string, index: Cor
     ...(meta.localCorrections?.[name] ? { localCorrectionId: meta.localCorrections[name]!.id } : {}), ...(issue ? { issue } : {}),
   });
   if (meta.kind === 'question') return [
-    field('title', '问题标题', meta.questionTitle || '', meta.titleCompleteness || 'unknown', meta.titleCompleteness === 'complete' ? undefined
-      : meta.titleCompleteness === 'partial' ? '原站问题标题未完整取得' : meta.questionTitle ? '原站问题标题完整性未确认' : '原站问题标题未取得'),
-    field('body', '问题描述', message.content || '', meta.descriptionCompleteness || 'unknown', !meta.descriptionKnown ? '原站问题描述未取得' : meta.descriptionCompleteness !== 'complete' ? '原站问题描述完整性未确认' : undefined),
+    field('title', translate('问题标题'), meta.questionTitle || '', meta.titleCompleteness || 'unknown', meta.titleCompleteness === 'complete' ? undefined
+      : meta.titleCompleteness === 'partial' ? translate('原站问题标题未完整取得') : meta.questionTitle ? translate('原站问题标题完整性未确认') : translate('原站问题标题未取得')),
+    field('body', translate('问题描述'), message.content || '', meta.descriptionCompleteness || 'unknown', !meta.descriptionKnown ? translate('原站问题描述未取得') : meta.descriptionCompleteness !== 'complete' ? translate('原站问题描述完整性未确认') : undefined),
   ];
   if (meta.kind === 'item' || meta.kind === 'comment') {
     const threadItem = index.itemsByThread.get(meta.threadId);
@@ -74,26 +75,26 @@ function correctableFields(data: ZhihuViewingData, messageId: string, index: Cor
     const completeness = record(source?.completeness);
     const issues = Array.isArray(source?.issues) ? source.issues.flatMap(value => {
       const entry = record(value), text = typeof value === 'string' ? value : typeof entry?.message === 'string' ? entry.message : '';
-      return /正文|缺字|内容.*(?:缺|未|截断)|(?:body|content|text).*(?:partial|missing|truncat)|(?:partial|missing|truncat).*(?:body|content|text)/i.test(`${entry?.code || ''} ${text}`) ? [text || '原站记录指出正文可能不完整'] : [];
+      return /正文|缺字|内容.*(?:缺|未|截断)|(?:body|content|text).*(?:partial|missing|truncat)|(?:partial|missing|truncat).*(?:body|content|text)/i.test(`${entry?.code || ''} ${text}`) ? [text || translate('原站记录指出正文可能不完整')] : [];
     }).filter(Boolean) : [];
     const originalStatus = issues.length || completeness?.body === 'partial' ? 'partial' : completeness?.body === 'complete' ? 'complete' : 'unknown';
-    const issue = issues.join('；') || (originalStatus === 'partial' ? '原站正文未完整取得' : originalStatus === 'unknown' ? '未记录可确认的原站正文完整性' : undefined);
-    return [field('body', meta.kind === 'comment' ? '评论正文' : '作品正文', message.content || '', originalStatus, issue)];
+    const issue = issues.join('；') || (originalStatus === 'partial' ? translate('原站正文未完整取得') : originalStatus === 'unknown' ? translate('未记录可确认的原站正文完整性') : undefined);
+    return [field('body', meta.kind === 'comment' ? translate('评论正文') : translate('作品正文'), message.content || '', originalStatus, issue)];
   }
-  if (meta.kind === 'local-text') return [field('body', '本地文本', message.content || '', 'complete')];
+  if (meta.kind === 'local-text') return [field('body', translate('本地文本'), message.content || '', 'complete')];
   if (meta.kind === 'local-organization') {
     const definition = index.definitions.get(messageId);
     const sourceFields = message.parts?.find(part => part.id === 'source-fields' && part.type === 'data');
     const title = sourceFields?.type === 'data' ? record(sourceFields.value)?.title : undefined;
-    if (message.relationType === 'CLASSIFY') return [field('title', '分类名称', definition?.title || definition?.content || (typeof title === 'string' ? title : '') || String(record(message.relationPayload)?.title || ''), 'complete')];
-    if (message.relationType === 'SUMMARY') return [field('body', '总结正文', definition?.content || message.content || '', 'complete')];
+    if (message.relationType === 'CLASSIFY') return [field('title', translate('分类名称'), definition?.title || definition?.content || (typeof title === 'string' ? title : '') || String(record(message.relationPayload)?.title || ''), 'complete')];
+    if (message.relationType === 'SUMMARY') return [field('body', translate('总结正文'), definition?.content || message.content || '', 'complete')];
   }
   return [];
 }
 
 export function correctionBase(data: ZhihuViewingData, messageId: string, name: ZhihuCorrectionField): ZhihuLocalCorrection {
   const field = getZhihuCorrectableFields(data, messageId).find(candidate => candidate.field === name);
-  if (!field) throw new Error('该消息没有可更正的所选文字字段');
+  if (!field) throw new Error(translate('该消息没有可更正的所选文字字段'));
   return { field: name, targetMessageId: messageId, baseContent: field.originalValue, baseStatus: field.originalStatus,
     baseFingerprint: correctionFingerprint(messageId, name, field.originalValue, field.originalStatus) };
 }
@@ -111,5 +112,5 @@ export function getZhihuMissingContent(data: ZhihuViewingData) {
   return data.messages.filter(message => correctableKinds.has(data.zhihu.byMessageId[message.id]?.kind))
     .flatMap(message => correctableFields(data, message.id, index)
     .filter(field => field.originalStatus !== 'complete')
-    .map(field => ({ messageId: message.id, ...field, issue: field.issue || '原站文字完整性未确认' })));
+    .map(field => ({ messageId: message.id, ...field, issue: field.issue || translate('原站文字完整性未确认') })));
 }

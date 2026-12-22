@@ -1,3 +1,5 @@
+import { getLocale } from '../i18n/messages';
+import { useTranslation } from '../i18n/useTranslation';
 import { useState, useEffect, useLayoutEffect, useCallback } from 'react';
 import { api } from '../api';
 import type { SettlementRoundItem } from '../types';
@@ -11,6 +13,7 @@ interface Props {
  * RoundHistory — 结算轮次历史与推翻链展示
  */
 export default function RoundHistory({ messageId, compact = false }: Props) {
+  const t = useTranslation();
   const [rounds, setRounds] = useState<SettlementRoundItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -23,7 +26,7 @@ export default function RoundHistory({ messageId, compact = false }: Props) {
       const data = await api.getMessageRounds(messageId);
       setRounds(data.data);
     } catch (e: unknown) {
-      setError((e as Error)?.message ?? '加载失败');
+      setError((e as Error)?.message ?? t('加载失败'));
     } finally {
       setLoading(false);
     }
@@ -46,7 +49,7 @@ export default function RoundHistory({ messageId, compact = false }: Props) {
 
   function statusLabel(status: string): string {
     const labels: Record<string, string> = {
-      OPEN: '待投票', VOTING: '投票中', SETTLED: '已结算', CANCELLED: '已取消',
+      OPEN: t('待投票'), VOTING: t('投票中'), SETTLED: t('已结算'), CANCELLED: t('已取消'),
     };
     return labels[status] ?? status;
   }
@@ -55,7 +58,7 @@ export default function RoundHistory({ messageId, compact = false }: Props) {
   const chain = buildChain(rounds);
 
   if (loading) {
-    return <div className="text-xs text-[color:var(--text-muted)] py-2">加载结算历史...</div>;
+    return <div className="text-xs text-[color:var(--text-muted)] py-2">{t('加载结算历史...')}</div>;
   }
 
   if (error) {
@@ -63,13 +66,13 @@ export default function RoundHistory({ messageId, compact = false }: Props) {
   }
 
   if (rounds.length === 0) {
-    return <div className="text-xs text-[color:var(--text-muted)] py-2">暂无结算记录</div>;
+    return <div className="text-xs text-[color:var(--text-muted)] py-2">{t('暂无结算记录')}</div>;
   }
 
   if (compact) {
     // Compact view: just show latest result
     const latest = rounds.filter(r => r.status === 'SETTLED')[0];
-    if (!latest) return <span className="text-xs text-[color:var(--text-muted)]">未结算</span>;
+    if (!latest) return <span className="text-xs text-[color:var(--text-muted)]">{t('未结算')}</span>;
     return (
       <span className={`round-history text-xs font-semibold ${resultColor(latest.result)}`}>
         {resultLabel(latest.result)}
@@ -153,6 +156,7 @@ function RoundDetail({ roundId, messageId, round, onClose }: {
   round: SettlementRoundItem | null;
   onClose: () => void;
 }) {
+  const t = useTranslation();
   const [detail, setDetail] = useState<SettlementRoundItem | null>(round);
   const [loading, setLoading] = useState(!round);
   const [stakes, setStakes] = useState<Array<{ id: string; side: string; amount: number; createdAt: string; user: { username: string } }>>([]);
@@ -194,8 +198,8 @@ function RoundDetail({ roundId, messageId, round, onClose }: {
   if (!detail) {
     return (
       <div className="bg-[color:var(--surface-panel)] border border-[color:var(--border-default)] rounded-lg p-3 text-xs">
-        {loading ? '加载中...' : '无法加载轮次详情'}
-        <button onClick={onClose} className="ml-2 text-[color:var(--ink-4f46e5-2)] hover:underline">关闭</button>
+        {loading ? t('加载中...') : t('无法加载轮次详情')}
+        <button onClick={onClose} className="ml-2 text-[color:var(--ink-4f46e5-2)] hover:underline">{t('关闭')}</button>
       </div>
     );
   }
@@ -211,16 +215,13 @@ function RoundDetail({ roundId, messageId, round, onClose }: {
       </div>
 
       <div className="grid grid-cols-2 gap-2 text-xs">
-        <div className="text-[color:var(--text-muted)]">状态: <span className="font-semibold text-[color:var(--text-primary)]">{detail.status}</span></div>
-        <div className="text-[color:var(--text-muted)]">
-          结果: <span className={`font-semibold ${detail.result === 'TRUE' ? 'text-[color:var(--ink-4ade80)]' : detail.result === 'FALSE' ? 'text-[color:var(--ink-f87171)]' : 'text-[color:var(--ink-fbbf24)]'}`}>
+        <div className="text-[color:var(--text-muted)]">{t('状态: ')}<span className="font-semibold text-[color:var(--text-primary)]">{detail.status}</span></div>
+        <div className="text-[color:var(--text-muted)]">{t('结果: ')}<span className={`font-semibold ${detail.result === 'TRUE' ? 'text-[color:var(--ink-4ade80)]' : detail.result === 'FALSE' ? 'text-[color:var(--ink-f87171)]' : 'text-[color:var(--ink-fbbf24)]'}`}>
             {detail.result ?? '—'}
           </span>
         </div>
-        <div className="text-[color:var(--text-muted)]">发起者: {detail.createdBy?.username ?? '—'}</div>
-        <div className="text-[color:var(--text-muted)]">
-          投票数: {detail._count?.votes ?? 0} · 总权重: {totalWeight}
-        </div>
+        <div className="text-[color:var(--text-muted)]">{t('发起者: {0}', detail.createdBy?.username ?? '—')}</div>
+        <div className="text-[color:var(--text-muted)]">{t('投票数: {0} · 总权重: {1}', detail._count?.votes ?? 0, totalWeight)}</div>
       </div>
 
       {/* Vote weights bar */}
@@ -253,7 +254,7 @@ function RoundDetail({ roundId, messageId, round, onClose }: {
       {/* Vote list */}
       {detail.votes && detail.votes.length > 0 && (
         <div className="max-h-40 overflow-auto">
-          <div className="text-xs text-[color:var(--text-muted)] mb-1">投票记录:</div>
+          <div className="text-xs text-[color:var(--text-muted)] mb-1">{t('投票记录:')}</div>
           <ul className="divide-y divide-[color:var(--border-default)] text-xs">
             {detail.votes.map(v => (
               <li key={v.id} className="py-1 flex justify-between items-center">
@@ -264,8 +265,8 @@ function RoundDetail({ roundId, messageId, round, onClose }: {
                   }`}>
                     {v.vote}
                   </span>
-                  <span className="text-[color:var(--text-muted)]">{v.amount} 点</span>
-                  <span className="text-[color:var(--text-muted)]">{new Date(v.createdAt).toLocaleString('zh-CN')}</span>
+                  <span className="text-[color:var(--text-muted)]">{t('{0} 点', v.amount)}</span>
+                  <span className="text-[color:var(--text-muted)]">{new Date(v.createdAt).toLocaleString(getLocale())}</span>
                 </span>
               </li>
             ))}
@@ -275,11 +276,11 @@ function RoundDetail({ roundId, messageId, round, onClose }: {
 
       {/* Stakes on this message */}
       <div className="max-h-40 overflow-auto">
-        <div className="text-xs text-[color:var(--text-muted)] mb-1">消息押注记录:</div>
+        <div className="text-xs text-[color:var(--text-muted)] mb-1">{t('消息押注记录:')}</div>
         {stakesLoading ? (
-          <div className="text-xs text-[color:var(--text-muted)]">加载中...</div>
+          <div className="text-xs text-[color:var(--text-muted)]">{t('加载中...')}</div>
         ) : stakes.length === 0 ? (
-          <div className="text-xs text-[color:var(--text-muted)]">无押注记录</div>
+          <div className="text-xs text-[color:var(--text-muted)]">{t('无押注记录')}</div>
         ) : (
           <ul className="divide-y divide-[color:var(--border-default)] text-xs">
             {stakes.map(s => (
@@ -289,8 +290,8 @@ function RoundDetail({ roundId, messageId, round, onClose }: {
                   <span className={`font-semibold ${s.side === 'PRO' ? 'text-[color:var(--ink-4ade80)]' : 'text-[color:var(--ink-f87171)]'}`}>
                     {s.side}
                   </span>
-                  <span className="text-[color:var(--text-muted)]">{s.amount} 点</span>
-                  <span className="text-[color:var(--text-muted)]">{new Date(s.createdAt).toLocaleString('zh-CN')}</span>
+                  <span className="text-[color:var(--text-muted)]">{t('{0} 点', s.amount)}</span>
+                  <span className="text-[color:var(--text-muted)]">{new Date(s.createdAt).toLocaleString(getLocale())}</span>
                 </span>
               </li>
             ))}
@@ -300,12 +301,8 @@ function RoundDetail({ roundId, messageId, round, onClose }: {
 
       {/* Previous round link — with clawback amount */}
       {detail.previousRoundId && detail.result && prevRoundResult && detail.result !== prevRoundResult && (
-        <div className="text-xs text-[color:var(--text-muted)] bg-[color:var(--surface-fffbeb)] border border-[color:var(--line-fde68a)] rounded px-2 py-1">
-          ↩ 推翻自 {detail.previousRoundId.slice(-8)}
-          {prevRoundWeights && (prevRoundWeights.TRUE > 0 || prevRoundWeights.FALSE > 0) && (
-            <span className="ml-1">
-              · 扣回押注池 {prevRoundWeights.TRUE + prevRoundWeights.FALSE} 点
-            </span>
+        <div className="text-xs text-[color:var(--text-muted)] bg-[color:var(--surface-fffbeb)] border border-[color:var(--line-fde68a)] rounded px-2 py-1">{t('↩ 推翻自 {0}', detail.previousRoundId.slice(-8))}{prevRoundWeights && (prevRoundWeights.TRUE > 0 || prevRoundWeights.FALSE > 0) && (
+            <span className="ml-1">{t('· 扣回押注池 {0} 点', prevRoundWeights.TRUE + prevRoundWeights.FALSE)}</span>
           )}
         </div>
       )}
@@ -315,6 +312,7 @@ function RoundDetail({ roundId, messageId, round, onClose }: {
 
 /** Arrow between rounds in chain — shows clawback amount */
 function ChainArrow({ rounds, currentRound }: { rounds: SettlementRoundItem[]; currentRound: SettlementRoundItem }) {
+  const t = useTranslation();
   const prevRoundId = currentRound.previousRoundId;
   if (!prevRoundId) return <span className="text-[color:var(--ink-d1d5db)]">→</span>;
   const prevRound = rounds.find(r => r.id === prevRoundId);
@@ -326,14 +324,13 @@ function ChainArrow({ rounds, currentRound }: { rounds: SettlementRoundItem[]; c
   const clawbackTotal = prevWeights.TRUE + prevWeights.FALSE;
   if (clawbackTotal === 0) return <span className="text-[color:var(--ink-d1d5db)]">→</span>;
   return (
-    <span className="text-[color:var(--ink-d97706)]" title={`推翻扣回 ${clawbackTotal} 点`}>
-      ↻ {clawbackTotal}点 →
-    </span>
+    <span className="text-[color:var(--ink-d97706)]" title={t('推翻扣回 {0} 点', clawbackTotal)}>{t('↻ {0}点 →', clawbackTotal)}</span>
   );
 }
 
 /** Per-round fund flow summary — public */
 function RoundFlowSummary({ round }: { round: SettlementRoundItem }) {
+  const t = useTranslation();
   const weights = round.weights ?? { TRUE: 0, FALSE: 0, UNKNOWN: 0 };
   const result = round.result;
   if (!result || result === 'UNKNOWN' || (weights.TRUE === 0 && weights.FALSE === 0)) return null;
@@ -343,8 +340,6 @@ function RoundFlowSummary({ round }: { round: SettlementRoundItem }) {
   const loserTotal = result === 'TRUE' ? weights.FALSE : weights.TRUE;
   const rate = winnerTotal > 0 ? Math.round((loserTotal / winnerTotal) * 100) / 100 : 0;
   return (
-    <div className="text-xs text-[color:var(--text-muted)] pl-1">
-      {loserSide} 共计 {loserTotal} 点按 {winnerSide} 共计 {winnerTotal} 点分配，胜方每点收益 {rate} 点
-    </div>
+    <div className="text-xs text-[color:var(--text-muted)] pl-1">{t('{0} 共计 {1} 点按 {2} 共计 {3} 点分配，胜方每点收益 {4} 点', loserSide, loserTotal, winnerSide, winnerTotal, rate)}</div>
   );
 }

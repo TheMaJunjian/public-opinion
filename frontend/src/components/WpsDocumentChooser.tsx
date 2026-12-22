@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { useEffect, useRef, useState } from 'react';
 import type { ExportData } from '../api/client';
 import { readWpsMeetingDocument } from '../utils/wpsMeetingDocument';
@@ -11,6 +12,7 @@ type Props = {
 };
 
 export default function WpsDocumentChooser({ onOpen, disabled }: Props) {
+  const t = useTranslation();
   const [returnLink] = useState(getPendingWpsDocument);
   const [link, setLink] = useState(returnLink ?? '');
   const [error, setError] = useState('');
@@ -61,7 +63,7 @@ export default function WpsDocumentChooser({ onOpen, disabled }: Props) {
     try {
       url = wpsUrlFromShareText(link);
       setLink(url.href);
-      if (!navigator.onLine) throw new Error('当前设备离线，请恢复网络后再打开云文档。');
+      if (!navigator.onLine) throw new Error(t('当前设备离线，请恢复网络后再打开云文档。'));
       const start = await readWpsMeetingDocument(url, signal);
       signal.throwIfAborted();
       await onOpen(start, url.href, signal);
@@ -69,7 +71,7 @@ export default function WpsDocumentChooser({ onOpen, disabled }: Props) {
       if (!signal.aborted) {
         const message = typeof cause === 'object' && cause !== null && 'message' in cause && typeof cause.message === 'string'
           ? cause.message.trim() : '';
-        setError(message || '未能打开 WPS 云文档，请检查文档访问权限后重试。');
+        setError(message || t('未能打开 WPS 云文档，请检查文档访问权限后重试。'));
         if (cause instanceof WpsAccessRequired && url && navigator.onLine) {
           setOfficial(url.href);
           if (handedOff.current !== url.href) {
@@ -84,25 +86,24 @@ export default function WpsDocumentChooser({ onOpen, disabled }: Props) {
     }
   }
   return <details ref={details} style={{ width: '100%', minWidth: 0 }}>
-    <summary className="viewer-source-action">使用 WPS 云文档</summary>
+    <summary className="viewer-source-action">{t('使用 WPS 云文档')}</summary>
     <form onSubmit={event => { event.preventDefault(); void open(); }}
       style={{ display: 'grid', gap: 8, paddingTop: 8, minWidth: 0 }}>
-      <label style={{ display: 'grid', gap: 4, minWidth: 0 }}>WPS 多维表格分享链接
-        <input type="text" inputMode="url" autoCapitalize="none" spellCheck={false} required value={link} disabled={busy}
+      <label style={{ display: 'grid', gap: 4, minWidth: 0 }}>{t('WPS 多维表格分享链接')}<input type="text" inputMode="url" autoCapitalize="none" spellCheck={false} required value={link} disabled={busy}
           onChange={event => changeLink(event.target.value)} onPaste={pasteShare}
-          placeholder="粘贴链接或整段分享文字" style={{ ...dialogStyles.input, minWidth: 0, minHeight: 44 }} />
+          placeholder={t('粘贴链接或整段分享文字')} style={{ ...dialogStyles.input, minWidth: 0, minHeight: 44 }} />
       </label>
-      <small>请在公论里发言和回复，避免手动修改、删除或重排表中记录，以免影响同步。</small>
+      <small>{t('请在公论里发言和回复，避免手动修改、删除或重排表中记录，以免影响同步。')}</small>
       <button type="submit" disabled={busy || disabled || !link.trim()} style={{ ...dialogStyles.primaryButton, minHeight: 44 }}>
-        {busy ? '正在连接 WPS…' : '打开讨论'}
+        {busy ? t('正在连接 WPS…') : t('打开讨论')}
       </button>
       {error && <small role="alert" className="viewer-source-error">{error}</small>}
       {official && <a href={official} onClick={event => {
         if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         visitWpsForAccess(new URL(official));
-      }}>在 WPS 中登录或申请权限</a>}
-      <a href="https://account.wps.cn/usercenter/" target="_blank" rel="noopener noreferrer">管理 WPS 账号</a>
+      }}>{t('在 WPS 中登录或申请权限')}</a>}
+      <a href="https://account.wps.cn/usercenter/" target="_blank" rel="noopener noreferrer">{t('管理 WPS 账号')}</a>
     </form>
   </details>;
 }

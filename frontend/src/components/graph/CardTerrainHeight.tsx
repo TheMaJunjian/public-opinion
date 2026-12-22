@@ -1,3 +1,4 @@
+import { useTranslation } from '../../i18n/useTranslation';
 import { useMemo, type ReactElement } from 'react';
 import type { TerrainBounds, TerrainPoint } from '../../utils/discussionTerrain';
 import { intersectFrameRects } from '../../utils/frameViewports';
@@ -20,6 +21,7 @@ function clipped(mark: ReactElement, id: string, clip?: TerrainBounds) {
 }
 
 export default function CardTerrainHeight({ mode, points, viewport }: Props) {
+  const t = useTranslation();
   const { x, y, width, height } = viewport;
   const visible = useMemo(() => points.flatMap(point => {
     const rx = point.radiusX ?? 0, ry = point.radiusY ?? 0;
@@ -62,11 +64,11 @@ export default function CardTerrainHeight({ mode, points, viewport }: Props) {
         <rect className="card-terrain-badge-plate" width={labelWidth} height={BADGE_HEIGHT} rx={4} />
         <rect className="card-terrain-bar-track" x={5} y={2} width={4} height={14} rx={1} />
         <rect className="card-terrain-bar" x={5} y={16 - barHeight} width={4} height={barHeight} rx={1} />
-        <text x={13} y={13}>{`高度 ${point.height}`}</text>
+        <text x={13} y={13}>{t('高度 {0}', point.height)}</text>
       </g>;
       if (inside) overlays.push(clipped(badge, point.id, point.clip && area));
       const mark = <g key={point.id} data-card-terrain-id={point.id} data-terrain-height={point.height}>
-        <title>{`${point.id} · 高度 ${point.height}（含本条及其主树后代）`}</title>
+        <title>{t('{0} · 高度 {1}（含本条及其主树后代）', point.id, point.height)}</title>
         {mode === 'depth' && rx > 0 && ry > 0 && <g aria-hidden="true" strokeLinejoin="round">
           <polygon className="card-terrain-right" points={`${right},${top} ${right+shift},${top+lift} ${right+shift},${bottom+lift} ${right},${bottom}`} />
           <polygon className="card-terrain-bottom" points={`${left},${bottom} ${right},${bottom} ${right+shift},${bottom+lift} ${left+shift},${bottom+lift}`} />
@@ -78,7 +80,7 @@ export default function CardTerrainHeight({ mode, points, viewport }: Props) {
   const position = {width, height, viewBox:`${x} ${y} ${width} ${height}`, style:{left:x, top:y}};
   return <>
     <svg className="card-terrain-height" data-discussion-terrain={mode} role="img"
-      aria-label={mode === 'depth' ? '卡片立体高度，含本条及其主树后代' : '卡片高度，含本条及其主树后代'} {...position}>{marks}</svg>
+      aria-label={mode === 'depth' ? t('卡片立体高度，含本条及其主树后代') : t('卡片高度，含本条及其主树后代')} {...position}>{marks}</svg>
     {overlays.length > 0 && <svg className="card-terrain-height card-terrain-overflow-labels" aria-hidden="true"
       {...position}>{overlays}</svg>}
   </>;

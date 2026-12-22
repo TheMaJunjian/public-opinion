@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type SyntheticEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { CrossCanvasRelationGroups } from '../utils/crossCanvasRelations';
@@ -32,6 +33,7 @@ export default function CrossCanvasRelatedMessages({ groups, messages, selectedU
   triggerClassName?: string;
   onExpandedChange?: (expanded: boolean) => void;
 }) {
+  const t = useTranslation();
   const portalTarget=useWorkbenchPortalTarget();
   const [expanded, setExpanded] = useState(false);
   const expandedChangeRef = useRef(onExpandedChange);
@@ -58,7 +60,7 @@ export default function CrossCanvasRelatedMessages({ groups, messages, selectedU
   }), [groups]);
   const recordIds = new Set(directions.flatMap(group => group.sections.flatMap(section => section.ids)));
   const count = recordIds.size;
-  const title = summaryLabel ?? `其他相关消息：${count}`;
+  const title = summaryLabel ?? t('其他相关消息：{0}', count);
   const popupOpen = expanded && count > 0;
   useLayoutEffect(() => {
     const trigger = triggerRef.current;
@@ -152,20 +154,18 @@ export default function CrossCanvasRelatedMessages({ groups, messages, selectedU
     const reference = { messageId: id, revision: message?.revision };
     return <div key={id} data-related-relation-id={id} data-view-target={highlightedMessageIds?.has(id) || location?.messageId === id || undefined}
       style={{ border: '1px solid var(--line-373c70)', borderRadius: 4, padding: '2px 5px', overflowWrap: 'anywhere' }}>
-      <MessageElement reference={reference} selected={selectedUnits?.some(unit => isWholeMessageSelection(unit, id))} label={`相关${type}消息`}>
+      <MessageElement reference={reference} selected={selectedUnits?.some(unit => isWholeMessageSelection(unit, id))} label={t('相关{0}消息', type)}>
         <span style={{ fontFamily: 'monospace' }}>{id}</span>
       </MessageElement>
       <MessageDisplayMarker messageId={id} compact />
       <span data-related-relation-actions style={{ display: 'inline-flex', alignItems: 'center', gap: 12, marginLeft: 6 }}>
         {(summarizedRelationIds?.has(id) || hiddenRelationIds?.has(id)) && (onToggleRelationVisibility
-          ? <button type="button" data-summarized-relation={id} aria-label={`${hiddenRelationIds?.has(id) ? '显示' : '隐藏'}原始${type}关系 ${id}`}
+          ? <button type="button" data-summarized-relation={id} aria-label={t('{0}原始{1}关系 {2}', hiddenRelationIds?.has(id) ? t('显示') : t('隐藏'), type, id)}
               aria-pressed={!hiddenRelationIds?.has(id)} onClick={() => onToggleRelationVisibility(id)}
-              style={{ color: 'var(--ink-94a3b8)', background: 'none', border: 0, cursor: 'pointer', fontSize: 10, padding: 0 }}>
-              汇 · {hiddenRelationIds?.has(id) ? '隐藏' : '显示'}
-            </button>
-          : <span data-summarized-relation={id} style={{ color: 'var(--ink-94a3b8)', fontSize: 10 }}>汇 · {hiddenRelationIds?.has(id) ? '隐藏' : '显示'}</span>)}
-        <button type="button" onClick={() => { setExpanded(false); onView?.(id); }} title={`查看${type}消息 ${id} 的关联上下文`}
-          style={{ color: 'var(--ink-a5b4fc)', background: 'none', border: 0, cursor: 'pointer', fontSize: 10 }}>查看</button>
+              style={{ color: 'var(--ink-94a3b8)', background: 'none', border: 0, cursor: 'pointer', fontSize: 10, padding: 0 }}>{t('汇 · {0}', hiddenRelationIds?.has(id) ? t('隐藏') : t('显示'))}</button>
+          : <span data-summarized-relation={id} style={{ color: 'var(--ink-94a3b8)', fontSize: 10 }}>{t('汇 · {0}', hiddenRelationIds?.has(id) ? t('隐藏') : t('显示'))}</span>)}
+        <button type="button" onClick={() => { setExpanded(false); onView?.(id); }} title={t('查看{0}消息 {1} 的关联上下文', type, id)}
+          style={{ color: 'var(--ink-a5b4fc)', background: 'none', border: 0, cursor: 'pointer', fontSize: 10 }}>{t('查看')}</button>
       </span>
     </div>;
   };
@@ -186,15 +186,15 @@ export default function CrossCanvasRelatedMessages({ groups, messages, selectedU
         fontSize: 11, lineHeight: 1.6 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <span>{title}</span>
-        <button type="button" className="workbench-popover-close" aria-label={summaryLabel ? '关闭汇总明细' : '关闭其他相关消息'} onClick={() => { setExpanded(false); triggerRef.current?.focus({ preventScroll: true }); }}
-          style={{ color: 'var(--ink-bae6fd)', background: 'var(--surface-243448)', border: '1px solid var(--line-475569)', borderRadius: 3, cursor: 'pointer', fontSize: 10 }}>关闭</button>
+        <button type="button" className="workbench-popover-close" aria-label={summaryLabel ? t('关闭汇总明细') : t('关闭其他相关消息')} onClick={() => { setExpanded(false); triggerRef.current?.focus({ preventScroll: true }); }}
+          style={{ color: 'var(--ink-bae6fd)', background: 'var(--surface-243448)', border: '1px solid var(--line-475569)', borderRadius: 3, cursor: 'pointer', fontSize: 10 }}>{t('关闭')}</button>
       </div>
-      <div style={{ color: 'var(--ink-94a3b8)', fontSize: 10 }}>点击消息选择整条，点击“查看”跳转。</div>
+      <div style={{ color: 'var(--ink-94a3b8)', fontSize: 10 }}>{t('点击消息选择整条，点击“查看”跳转。')}</div>
       <div ref={rowsRef} style={{ overflowY: 'auto', minHeight: 0, overscrollBehavior: 'contain', display: 'grid', gap: 6 }}>
       {directions.filter(group => group.sections.length).map(({ direction, sections }) => <div key={direction}
-        role="group" aria-label={direction === 'outgoing' ? '发出的关联' : '指向本消息的关联'}
+        role="group" aria-label={direction === 'outgoing' ? t('发出的关联') : t('指向本消息的关联')}
         style={{ display: 'grid', gap: 4, marginTop: 4 }}>
-        {!summaryLabel && <div style={{ color: 'var(--ink-94a3b8)' }}>{direction === 'outgoing' ? '发出的关联' : '指向本消息的关联'}</div>}
+        {!summaryLabel && <div style={{ color: 'var(--ink-94a3b8)' }}>{direction === 'outgoing' ? t('发出的关联') : t('指向本消息的关联')}</div>}
         {sections.map(({ type, key, ids }, index) => {
           const state = sectionStates[key] ?? initialSection;
           const sectionId = `${popupId}-${direction}-${index}`;
@@ -207,7 +207,7 @@ export default function CrossCanvasRelatedMessages({ groups, messages, selectedU
             {state.open && <div id={sectionId} style={{ display: 'grid', gap: 4 }}>
               {ids.slice(0, state.limit).map(id => renderRow(id, type))}
               {ids.length > state.limit && <button type="button"
-                onClick={() => setSectionStates(previous => ({ ...previous, [key]: { ...state, limit: state.limit + pageSize } }))}>显示更多相关消息</button>}
+                onClick={() => setSectionStates(previous => ({ ...previous, [key]: { ...state, limit: state.limit + pageSize } }))}>{t('显示更多相关消息')}</button>}
             </div>}
           </div>;
         })}

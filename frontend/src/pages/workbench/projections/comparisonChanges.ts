@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/messages';
 import type { DemoMessage, DemoEdge } from '../../../utils/modelBridge';
 import { projectGraphScene } from '../../../utils/graphProjection';
 import { layoutDiscussion } from '../../../utils/discussionLayout';
@@ -30,13 +31,13 @@ export function comparisonChanges(agree: Side, disagree: Side) {
   const left = index(agree), right = index(disagree);
   return [...new Set([...left.keys(), ...right.keys()])].flatMap(id => {
     const a = left.get(id), b = right.get(id), reasons: string[] = [];
-    if (!a || !b) reasons.push('显示范围');
+    if (!a || !b) reasons.push(translate('显示范围'));
     else {
-      if (a.body !== b.body) reasons.push('正文');
-      if (a.width !== b.width) reasons.push('宽度');
-      if (a.location !== b.location) reasons.push('归属');
-      if (a.order !== b.order) reasons.push('顺序或区域');
-      if (a.connections !== b.connections) reasons.push('关系或排列');
+      if (a.body !== b.body) reasons.push(translate('正文'));
+      if (a.width !== b.width) reasons.push(translate('宽度'));
+      if (a.location !== b.location) reasons.push(translate('归属'));
+      if (a.order !== b.order) reasons.push(translate('顺序或区域'));
+      if (a.connections !== b.connections) reasons.push(translate('关系或排列'));
     }
     return reasons.length ? [{ id, reasons, message: (a ?? b)!.message }] : [];
   });

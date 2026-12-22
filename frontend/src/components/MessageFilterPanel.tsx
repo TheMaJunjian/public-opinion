@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 // Saved-view compatibility: ordinary views exclude records independently of old flags.
 // JOIN records are explicitly opened through the membership labels.
 
@@ -24,6 +25,7 @@ export default function MessageFilterPanel({
   settings,
   onChange,
 }: MessageFilterPanelProps) {
+  const t = useTranslation();
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -52,7 +54,7 @@ export default function MessageFilterPanel({
       <button
         className="workbench-clean-toggle"
         onClick={() => setOpen(prev => !prev)}
-        title="清爽视图：快速屏蔽加入消息"
+        title={t('清爽视图：快速屏蔽加入消息')}
         style={{
           padding: '4px 10px',
           borderRadius: 4,
@@ -66,7 +68,7 @@ export default function MessageFilterPanel({
         aria-pressed={hasActive}
         aria-expanded={open}
       >
-        {hasActive ? <><ThemeIcon name="clean" fallback="🧹" /> 清爽</> : '清爽视图'}
+        {hasActive ? <><ThemeIcon name="clean" fallback="🧹" />{t(' 清爽')}</> : t('清爽视图')}
       </button>
 
       {/* 下拉面板 */}
@@ -84,8 +86,7 @@ export default function MessageFilterPanel({
           }}
         >
           <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10, color: 'var(--ink-e2e8f0)' }}>
-            <ThemeIcon name="clean" fallback="🧹" /> 清爽视图
-          </div>
+            <ThemeIcon name="clean" fallback="🧹" />{t(' 清爽视图')}</div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {/* 加入消息开关 */}
@@ -109,14 +110,12 @@ export default function MessageFilterPanel({
                 onChange={() => toggleFilter('hideJoin')}
                 style={{ accentColor: 'var(--ink-a78bfa)' }}
               />
-              <span>屏蔽加入消息</span>
+              <span>{t('屏蔽加入消息')}</span>
             </label>
           </div>
 
           {!hasActive && (
-            <div style={{ fontSize: 11, color: 'var(--ink-64748b)', marginTop: 8 }}>
-              未启用任何过滤
-            </div>
+            <div style={{ fontSize: 11, color: 'var(--ink-64748b)', marginTop: 8 }}>{t('未启用任何过滤')}</div>
           )}
         </div>
       )}

@@ -1,3 +1,4 @@
+import { useTranslation } from '../../i18n/useTranslation';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { TerrainBounds, TerrainPoint } from '../../utils/discussionTerrain';
 import { intersectFrameRects } from '../../utils/frameViewports';
@@ -139,6 +140,7 @@ function CardDots({card,replay,gradient}: {card:Card; replay:number; gradient:st
 export default function CardPerimeterParticles({points, viewport, mode, replay}: {
   points: readonly TerrainPoint[]; viewport: TerrainBounds; mode: FlowMode; replay: number;
 }) {
+  const t = useTranslation();
   const cards = useMemo(() => perimeterDots(points,viewport),[points,viewport]);
   const gradient = useId();
   return <g className="card-perimeter-particles" data-particle-direction={mode} data-terrain-sampled={cards.some(card => card.sampled)}
@@ -151,7 +153,7 @@ export default function CardPerimeterParticles({points, viewport, mode, replay}:
     {cards.map((card,index) => {
       const {point,extent,count,sampled,dots} = card;
       const y = point.y + (point.radiusY ?? 0) + 11;
-      const label = `后续 ${count} 条${sampled ? ' · 抽样' : ''}`;
+      const label = t('后续 {0} 条{1}', count, sampled ? t(' · 抽样') : '');
       const labelWidth = String(count).length * 8 + (sampled ? 90 : 51);
       const clipId = `${gradient}-frame-${index}`;
       return <g key={point.id} data-particle-owner={point.id} data-descendant-count={count} clipPath={point.clip ? `url(#${clipId})` : undefined}>

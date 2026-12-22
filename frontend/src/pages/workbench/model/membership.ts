@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/messages';
 import type { Relation, TargetRef } from '../../../types';
 import type { DemoEdge } from '../../../utils/modelBridge';
 import { resolveMemberships, type MembershipAction } from '@gonglun/core';
@@ -6,35 +7,35 @@ import { createSourceNavigationDeclarations } from './sourceNavigation';
 
 export type JoinStatus = 'valid' | 'rejected' | 'container-rejected' | 'superseded' | 'inactive' | 'retired';
 export const JOIN_STATUS_LABELS: Record<JoinStatus, string> = {
-  valid: '生效',
-  rejected: '被反对 · 未生效',
-  'container-rejected': '容器被反对 · 未生效',
-  superseded: '未选中 · 未生效',
-  inactive: '未生效',
-  retired: '已停用 · 历史记录',
+  get valid() { return translate('生效'); },
+  get rejected() { return translate('被反对 · 未生效'); },
+  get 'container-rejected'() { return translate('容器被反对 · 未生效'); },
+  get superseded() { return translate('未选中 · 未生效'); },
+  get inactive() { return translate('未生效'); },
+  get retired() { return translate('已停用 · 历史记录'); },
 };
 export const JOIN_STATUS_HINTS: Record<JoinStatus, string> = {
-  valid: '反对这条加入消息，将按它保存的前序归属移出。',
-  rejected: '这条记录已被反对，不参与当前用户的回退或统计选择；赞同后成为最新个人选择。',
-  'container-rejected': '请先赞同并恢复容器，再赞同这条加入消息。',
-  superseded: '赞同这条加入消息会成为你的最新选择；反对后按个人选择的前序恢复。',
-  inactive: '当前消息不由这条加入记录决定归属。',
-  retired: '这条加入记录对应的归属已停用，保留用于历史查看，不再参与当前归属。',
+  get valid() { return translate('反对这条加入消息，将按它保存的前序归属移出。'); },
+  get rejected() { return translate('这条记录已被反对，不参与当前用户的回退或统计选择；赞同后成为最新个人选择。'); },
+  get 'container-rejected'() { return translate('请先赞同并恢复容器，再赞同这条加入消息。'); },
+  get superseded() { return translate('赞同这条加入消息会成为你的最新选择；反对后按个人选择的前序恢复。'); },
+  get inactive() { return translate('当前消息不由这条加入记录决定归属。'); },
+  get retired() { return translate('这条加入记录对应的归属已停用，保留用于历史查看，不再参与当前归属。'); },
 };
 
 export function getJoinStatusPresentation(status: JoinStatus, sources?: ReadonlySet<JoinEffectSource>, perspective?: string) {
   if (perspective) {
     const personal = sources?.has('personal'), recommended = sources?.has('recommended');
     const label = status === 'valid' && (personal || recommended)
-      ? [personal && perspective + ' 的选择', recommended && '统计生效'].filter(Boolean).join(' · ') : JOIN_STATUS_LABELS[status];
-    return { label, hint: '按' + perspective + '的公开选择和公共推荐显示。切换视角不会改变发言或投票的署名。' };
+      ? [personal && perspective + translate(' 的选择'), recommended && translate('统计生效')].filter(Boolean).join(' · ') : JOIN_STATUS_LABELS[status];
+    return { label, hint: translate('按') + perspective + translate('的公开选择和公共推荐显示。切换视角不会改变发言或投票的署名。') };
   }
   if (status !== 'valid' || !sources?.size) return {label:JOIN_STATUS_LABELS[status],hint:JOIN_STATUS_HINTS[status]};
   const personal=sources.has('personal'),recommended=sources.has('recommended');
-  return {label:[...(personal?['当前用户生效']:[]),...(recommended?['统计生效']:[])].join(' · '),
-    hint:personal&&recommended?'这条记录按当前用户选择和统计结果生效。'
-      :personal?'按当前用户的最新个人选择或其前序选择生效。'
-      :'当前用户没有可用的个人赞同选择，按未被当前用户反对的加入记录中赞同押注最多的统计结果生效。'};
+  return {label:[...(personal?[translate('当前用户生效')]:[]),...(recommended?[translate('统计生效')]:[])].join(' · '),
+    hint:personal&&recommended?translate('这条记录按当前用户选择和统计结果生效。')
+      :personal?translate('按当前用户的最新个人选择或其前序选择生效。')
+      :translate('当前用户没有可用的个人赞同选择，按未被当前用户反对的加入记录中赞同押注最多的统计结果生效。')};
 }
 
 /** Status badges use the same winners as ownership, including simulated views. */

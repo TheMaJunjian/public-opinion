@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/messages';
 import { sendErrorMessage } from './sendErrors';
 import { clearBrowserSelection } from "../../../utils/graphTextSelection";
 import type {
@@ -15,7 +16,7 @@ export async function sendStanceDraft(dependencies: Pick<DraftSendDependencies, 
     try {
       const backendRel = await createRel(scopeMessageId!, { relationType: relationType.toUpperCase(), sourceMessageId: null, targetRefs: [backendTargetRef] });
       await registerCreatedRelationInCurrentClassify(backendRel);
-    } catch (e) { showAlert(`建立关系失败: ${sendErrorMessage(e)}`); }
+    } catch (e) { showAlert(translate('建立关系失败: {0}', sendErrorMessage(e))); }
   }
   setDraftUnits([]); setSourceUnits([]); setTargetUnits([]); setActiveTextSelectId(null); clearBrowserSelection();
   setRelationType(null); setSecondaryRelationType("none");

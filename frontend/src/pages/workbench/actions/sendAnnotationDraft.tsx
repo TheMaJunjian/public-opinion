@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/messages';
 import { sendErrorMessage } from './sendErrors';
 import { clearBrowserSelection, relationTypeName } from "../../../utils/graphTextSelection";
 import type {
@@ -18,7 +19,7 @@ export async function sendNotifyDraft(dependencies: Pick<DraftSendDependencies, 
     notifySources = [{ messageId: sourceMessage.id, selection: { kind: "whole" } }];
   }
   if (notifySources.length === 0) {
-    setSendError('通知需要来源消息，请输入通知内容或选择来源消息');
+    setSendError(translate('通知需要来源消息，请输入通知内容或选择来源消息'));
     return;
   }
   await handleCreateRelationWithSourcesAndTargets({
@@ -34,9 +35,9 @@ export async function sendNotifyDraft(dependencies: Pick<DraftSendDependencies, 
 export async function sendSelectedTagDraft(dependencies: Pick<DraftSendDependencies, "secondaryRelationType" | "msgMap" | "subType" | "newMessageContent" | "createRel" | "scopeMessageId" | "registerCreatedRelationInCurrentClassify" | "edgesRef" | "showAlert" | "setEdges" | "sendTagRelation" | "setDraftUnits" | "setSourceUnits" | "setTargetUnits" | "setActiveTextSelectId" | "setNewMessageContent" | "setSubType" | "setRelationType" | "setSecondaryRelationType" | "subTypeCustomBufferRef" | "setSubTypeCustomLabel" | "subTypeCustomLabel" | "sourceUnits" | "handleSendMessageOnly">, { effectiveTargets }: { effectiveTargets: UnitSelection[]; }): Promise<void> {
   const { secondaryRelationType, msgMap, subType, newMessageContent, createRel, scopeMessageId, registerCreatedRelationInCurrentClassify, edgesRef, showAlert, setEdges, sendTagRelation, setDraftUnits, setSourceUnits, setTargetUnits, setActiveTextSelectId, setNewMessageContent, setSubType, setRelationType, setSecondaryRelationType, subTypeCustomBufferRef, setSubTypeCustomLabel } = dependencies;
   const secType = secondaryRelationType;
-  if(secType==='read'||secType==='unread'){showAlert('已阅是个人查看状态，请在消息提示中标记已阅');return;}
+  if(secType==='read'||secType==='unread'){showAlert(translate('已阅是个人查看状态，请在消息提示中标记已阅'));return;}
   const newEdgesList: DemoEdge[] = [];
-  if(subType==='CUSTOM'&&!dependencies.subTypeCustomLabel.trim()){showAlert('请输入自定义标注原因');return;}
+  if(subType==='CUSTOM'&&!dependencies.subTypeCustomLabel.trim()){showAlert(translate('请输入自定义标注原因'));return;}
   let sources=mergeUnits([],dependencies.sourceUnits);
   if(newMessageContent.trim()){
     const source=await dependencies.handleSendMessageOnly(newMessageContent.trim());
@@ -68,7 +69,7 @@ export async function sendSelectedTagDraft(dependencies: Pick<DraftSendDependenc
           const anonSrcId = sources[0]?.messageId??`anon:${backendRel.id}`;
           newEdgesList.push({ id: nextId("edge"), relationMessageId: relId, relationType: secType as RelationType, from: { messageId: anonSrcId, selection: { kind: "whole" } }, to: target, relationLabel: relationTypeName(secType) } as DemoEdge);
         }
-      } catch (e) { showAlert(`建立关系失败: ${sendErrorMessage(e)}`); }
+      } catch (e) { showAlert(translate('建立关系失败: {0}', sendErrorMessage(e))); }
     }
     setEdges(prev => [...prev, ...newEdgesList]);
   } else {

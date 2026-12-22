@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { ExportData } from '../api/client';
 import { exportMeetingDelta, importMeetingDelta, MAX_MEETING_BYTES, MeetingEntryConflict } from './meetingExchange';
 import { blobBytes } from './streamJsonArchive';
@@ -82,7 +83,7 @@ export class MeetingDirectorySync {
     signal?.throwIfAborted();
     const local = await this.view(data);
     const key = meetingDirectoryName(local.delta.meetingId, local.delta.baseHash);
-    if (this.meetingKey && this.meetingKey !== key) throw new Error('共享目录连接已属于另一场会议。');
+    if (this.meetingKey && this.meetingKey !== key) throw new Error(translate('共享目录连接已属于另一场会议。'));
     this.meetingKey = key;
     signal?.throwIfAborted();
     const folder = await this.directory.getDirectoryHandle(key, { create: true }) as DirectoryEntries;
@@ -131,9 +132,9 @@ export class MeetingDirectorySync {
           emptyFiles.set(checksum, handle.name); // Visible before the first writable stream closes.
           continue;
         }
-        if (file.size > MAX_MEETING_BYTES) throw new Error('文件超过 32 MiB。');
+        if (file.size > MAX_MEETING_BYTES) throw new Error(translate('文件超过 32 MiB。'));
         const bytes = await blobBytes(file);
-        if (await digest(bytes) !== checksum) throw new Error('文件尚未写完整或校验不符。');
+        if (await digest(bytes) !== checksum) throw new Error(translate('文件尚未写完整或校验不符。'));
         const payload = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
         const next = await importMeetingDelta(merged, payload);
         merged = next.data;
@@ -150,7 +151,7 @@ export class MeetingDirectorySync {
         if (cause instanceof MeetingEntryConflict) this.conflicts.set(handle.name, cause.ids);
         if (name !== 'NotFoundError') {
           pending = true;
-          warnings.push(`${handle.name}：${cause instanceof Error ? cause.message : '文件暂不可读。'} 将自动重试。`);
+          warnings.push(translate('{0}：{1} 将自动重试。', handle.name, cause instanceof Error ? cause.message : translate('文件暂不可读。')));
         }
       }
     }
@@ -170,7 +171,7 @@ export class MeetingDirectorySync {
         if (size + bytesUsed > MAX_MEETING_BYTES) {
           pending = true;
           if (entries.length) break;
-          warnings.push('一条发言超过单个会议文件的 32 MiB 上限。');
+          warnings.push(translate('一条发言超过单个会议文件的 32 MiB 上限。'));
           continue;
         }
         entries.push(entry);
@@ -183,7 +184,7 @@ export class MeetingDirectorySync {
         // Even an interrupted or foreign file with this exact name stays intact.
         try {
           await folder.getFileHandle(name);
-          throw new Error('生成的批次文件名已存在，下次同步时将重试。');
+          throw new Error(translate('生成的批次文件名已存在，下次同步时将重试。'));
         } catch (cause) { if (errorName(cause) !== 'NotFoundError') throw cause; }
         const handle = await folder.getFileHandle(name, { create: true });
         this.unfinishedWrites.set(name, handle);
@@ -206,7 +207,7 @@ export class MeetingDirectorySync {
       }
     }
     for (const [checksum, name] of emptyFiles) if (!completeDigests.has(checksum)) {
-      pending = true; warnings.push(`正在等待文件写入完成：${name}`);
+      pending = true; warnings.push(translate('正在等待文件写入完成：{0}', name));
     }
     signal?.throwIfAborted();
     // Only a fully matched, read-only scan can certify an idle listing.

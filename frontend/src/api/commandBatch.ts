@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { Message, Relation, User } from '../types';
 import type { WorkbenchSnapshot } from '../data/workbench';
 import {reviewContextPart,sameReviewContext,type Part,type ReviewContext} from '@gonglun/core';
@@ -18,20 +19,20 @@ function currentUser(): User {
 }
 function captureContext(options?: CommandBatchContext): CapturedContext {
   const user = currentUser(), owner = String(user.id || 'anonymous');
-  if (options?.expectedOwner && owner !== options.expectedOwner) throw new Error('账户已切换，请重新登录后确认');
+  if (options?.expectedOwner && owner !== options.expectedOwner) throw new Error(translate('账户已切换，请重新登录后确认'));
   const page = typeof location === 'undefined' ? 'http://localhost/' : location.href;
   const api = new URL(options?.apiBase ?? import.meta.env.VITE_API_BASE_URL ?? '/api', page).href.replace(/\/$/, '');
   return { owner, api, user, ...(options?.reviewContext?{reviewContext:options.reviewContext}:{}), key: `gonglun:pending-send:v2:${JSON.stringify([api, owner])}` };
 }
 function assertOwner(context: CapturedContext) {
-  if (String(currentUser().id || 'anonymous') !== context.owner) throw new DOMException('账户已切换，请重新操作', 'AbortError');
+  if (String(currentUser().id || 'anonymous') !== context.owner) throw new DOMException(translate('账户已切换，请重新操作'), 'AbortError');
 }
 function pending(context: CapturedContext, checkStorage = true): CommandEnvelope | null {
   const raw = sessionStorage.getItem(context.key);
   if (!raw) return null;
   const value = JSON.parse(raw) as CommandEnvelope;
   if (!value || typeof value.requestId !== 'string' || !Array.isArray(value.commands) || !value.commands.length)
-    throw new Error('待确认的发送记录无效，请先核对已有消息');
+    throw new Error(translate('待确认的发送记录无效，请先核对已有消息'));
   if (checkStorage) sessionStorage.setItem(context.key, raw);
   return value;
 }
@@ -89,15 +90,15 @@ export function isCapturingPreview() { return current?.preview === true; }
 
 /** Capture every operation without sending, persisting a pending request, or holding the send lock. */
 export async function prepareCommandBatch(work: () => Promise<unknown>, options?: CommandBatchContext, previous?: PreparedCommandBatch): Promise<PreparedCommandBatch | null> {
-  if (active) throw new Error('上一条消息正在发送，请稍候');
+  if (active) throw new Error(translate('上一条消息正在发送，请稍候'));
   active = true;
   try {
     const context = captureContext(options);
     if (previous) {
       assertOwner(previous.context);
-      if (previous.context.api !== context.api) throw new Error('发送环境已切换，请重新预览');
+      if (previous.context.api !== context.api) throw new Error(translate('发送环境已切换，请重新预览'));
     }
-    if (pending(context)) throw new Error('上一笔发送尚未确认，请先点击发送核对结果');
+    if (pending(context)) throw new Error(translate('上一笔发送尚未确认，请先点击发送核对结果'));
     const batch: Batch = { requestId: crypto.randomUUID(), commands: [], provisional: new Map(), context, previous: previous?.envelope ?? null, preview: true };
     current = batch;
     await work();
@@ -109,19 +110,19 @@ export async function prepareCommandBatch(work: () => Promise<unknown>, options?
 
 /** Confirm the very same identities and bodies that were rehearsed. */
 export async function commitPreparedBatch(prepared: PreparedCommandBatch, commit: (input: CommandEnvelope) => Promise<CommandCommit>) {
-  if (active) throw new Error('上一条消息正在发送，请稍候');
+  if (active) throw new Error(translate('上一条消息正在发送，请稍候'));
   active = true;
   const { context, envelope } = prepared;
   try {
     assertOwner(context);
     const previous = pending(context);
-    if (previous && JSON.stringify(previous) !== JSON.stringify(envelope)) throw new Error('请先核对上一笔尚未确认的发送');
+    if (previous && JSON.stringify(previous) !== JSON.stringify(envelope)) throw new Error(translate('请先核对上一笔尚未确认的发送'));
     sessionStorage.setItem(context.key, JSON.stringify(envelope));
     let committed: CommandCommit;
     try { committed = await commit(envelope); }
     catch (error) {
       if (definiteRejection(error)) sessionStorage.removeItem(context.key);
-      else throw Object.assign(new Error('发送结果尚未确认，请保留预览并再次确认同一笔发送。', { cause: error }), { unknownOutcome: true });
+      else throw Object.assign(new Error(translate('发送结果尚未确认，请保留预览并再次确认同一笔发送。'), { cause: error }), { unknownOutcome: true });
       throw error;
     }
     sessionStorage.removeItem(context.key);
@@ -166,7 +167,7 @@ export function queueCommand(path: string, options: RequestInit): Message | Rela
 }
 
 export async function runCommandBatch<T>(work: () => Promise<T>, commit: (input: CommandEnvelope) => Promise<unknown>, onCommitted?: (commandCount: number) => void, options?: CommandBatchContext): Promise<T> {
-  if (active) throw new Error('上一条消息正在发送，请稍候');
+  if (active) throw new Error(translate('上一条消息正在发送，请稍候'));
   active = true;
   try {
     const context = captureContext(options), previous = pending(context);
@@ -183,9 +184,9 @@ export async function runCommandBatch<T>(work: () => Promise<T>, commit: (input:
     const matching = !preparationError && sameIntent(batch, envelope);
     if (previous && !matching) {
       if (isDiscussion(previous)) throw Object.assign(
-        new Error('还有一笔不同的发送尚未确认，请先在首页或原讨论核对。当前草稿已保留。'),
+        new Error(translate('还有一笔不同的发送尚未确认，请先在首页或原讨论核对。当前草稿已保留。')),
         { code: 'PENDING_DISCUSSION' });
-      if (options?.expectedOwner) throw new Error('工作台还有一笔不同的发送尚未确认，请先回工作台核对。当前草稿已保留。');
+      if (options?.expectedOwner) throw new Error(translate('工作台还有一笔不同的发送尚未确认，请先回工作台核对。当前草稿已保留。'));
     }
     sessionStorage.setItem(context.key, JSON.stringify(envelope));
     let committed: CommandCommit | undefined;
@@ -195,7 +196,7 @@ export async function runCommandBatch<T>(work: () => Promise<T>, commit: (input:
       if (definite) sessionStorage.removeItem(context.key);
       if (String(currentUser().id || 'anonymous') === context.owner) window.dispatchEvent(new Event('gonglun:reload'));
       if (!definite) {
-        const uncertain = new Error('发送结果尚未确认。请查看消息列表；再次发送时会先核对同一笔发送。', { cause: error });
+        const uncertain = new Error(translate('发送结果尚未确认。请查看消息列表；再次发送时会先核对同一笔发送。'), { cause: error });
         throw Object.assign(uncertain, { unknownOutcome: true, requestId: envelope.requestId });
       }
       throw error;
@@ -204,7 +205,7 @@ export async function runCommandBatch<T>(work: () => Promise<T>, commit: (input:
     sessionStorage.removeItem(context.key);
     assertOwner(context);
     publishCommit(committed);
-    if (previous && !matching) throw new Error('上一笔发送已确认；当前输入与上一笔不同，已保留，请检查后再发送');
+    if (previous && !matching) throw new Error(translate('上一笔发送已确认；当前输入与上一笔不同，已保留，请检查后再发送'));
     onCommitted?.(envelope.commands.length);
     return result;
   } finally { current = null; active = false; }

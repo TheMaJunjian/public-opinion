@@ -1,3 +1,6 @@
+import { relationDisplayName } from '../i18n/relations';
+import { delegationFields } from './workbench/model/delegationFields';
+import { useTranslation } from '../i18n/useTranslation';
 import {useReadingViewportAnchor} from '../hooks/useReadingViewportAnchor';
 import { currentDiscussionPath } from '../utils/authReturnPath';
 import DiscussionReplies, { DiscussionRepliesContext } from '../components/DiscussionReplies';
@@ -198,6 +201,7 @@ export default function MessageWorkbenchPage() {
 }
 
 function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
+  const t = useTranslation();
   const location = useLocation();
   const mailIdentity = useMailIdentity();
   const captureMailPost = useRef<((id: string, text: string) => void)>();
@@ -275,7 +279,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   }, [baseMessages, overlay, readerPreview]);
   const loadedEdges = useMemo(() => overlay ? [...baseEdges, ...overlay.edges] : baseEdges, [baseEdges, overlay]);
   const loadedRelations = useMemo(() => overlay ? [...baseRelations, ...overlay.relations] : baseRelations, [baseRelations, overlay]);
-  const [currentRecordCategory,setRecordCategory]=useState<{targetId:string;label:string;recordIds:string[];revision?:number}|null>(null);
+  const [currentRecordCategory,setRecordCategory]=useState<{targetId:string;label:string;recordIds:string[];revision?:number;relationType?:string}|null>(null);
   // Preview the destination without changing the draft's sending scope or the
   // browsing state that must return when the rehearsal is cancelled.
   const previewReviewContext=useMemo(()=>{
@@ -383,7 +387,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
       setLastClickedMessageId(unit.messageId);
       setDraftUnits(previous => {
         if (sourceUnits.some(source => source.messageId === unit.messageId)) {
-          setSendError('消息已在来源集合中，不能同时加入候选暂存区');
+          setSendError(t('消息已在来源集合中，不能同时加入候选暂存区'));
           return previous;
         }
         return previous.some(candidate => unitEquals(candidate, unit)) ? previous.filter(candidate => !unitEquals(candidate, unit)) : [...previous, unit];
@@ -402,13 +406,13 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     const describe = (units: UnitSelection[]) => units.map(unit => {
       const selection = unit.selection;
       const detail = selection.kind === 'whole'
-        ? '整条'
+        ? t('整条')
         : selection.kind === 'text'
-          ? `字符${selection.start}-${selection.start + selection.len}`
-          : `边${selection.edgeId}`;
+          ? t('字符{0}-{1}', selection.start, selection.start + selection.len)
+          : t('边{0}', selection.edgeId);
       return `${unit.messageId}[${detail}]`;
-    }).join(',') || '空';
-    operationLog('选择变化', `暂存区=${describe(draftUnits)} 来源集合=${describe(sourceUnits)} 目标集合=${describe(targetUnits)}`);
+    }).join(',') || t('空');
+    operationLog(t('选择变化'), t('暂存区={0} 来源集合={1} 目标集合={2}', describe(draftUnits), describe(sourceUnits), describe(targetUnits)));
   }, [draftUnits, sourceUnits, targetUnits]);
   const [traceEntries, setTraceEntries] = useState<TraceEntry[]>([]);
   const [traceExpandedFrameIds, setTraceExpandedFrameIds] = useState<Set<string>>(new Set());
@@ -692,7 +696,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
 
   useEffect(() => () => {
     pendingScrollCompletionRef.current?.(false,true);
-    pendingReadingLoadRef.current?.reject(new DOMException('消息页面已关闭','AbortError'));
+    pendingReadingLoadRef.current?.reject(new DOMException(t('消息页面已关闭'),'AbortError'));
     cancelPulseExpiryRef.current?.();
     if (messagePulseRafRef.current) cancelAnimationFrame(messagePulseRafRef.current);
   }, []);
@@ -731,7 +735,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   } | null>(null);
   // Popup state for tag badge double-click (shows who tagged)
   const [tagPopup, setTagPopup] = useState<{
-    messageId: string; tagLabel: string; relMsgIds: string[];
+    messageId: string; tagLabel: string; relationType?: string; relMsgIds: string[];
     x: number; y: number;
     subDetails?: Array<{ subType: string; customLabel?: string; count: number }>;
   } | null>(null);
@@ -886,7 +890,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
         scrollRequestIdRef.current++;
         cancelScrollRafs();
         cancelViewNavigation();
-        setSendError('消息已发送，但绘制或定位尚未完成，请核对消息记录，勿重复发送。');
+        setSendError(t('消息已发送，但绘制或定位尚未完成，请核对消息记录，勿重复发送。'));
       });
     } else {
       sentMessagePlacementRef.current?.complete();
@@ -949,13 +953,13 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                   setSentMessageTargets(queue => [...queue]);
                 } else {
                   advance();
-                  setSendError('消息已发送，暂时未能完成定位，可通过消息 ID 查看。');
+                  setSendError(t('消息已发送，暂时未能完成定位，可通过消息 ID 查看。'));
                 }
               });
               return;
             }
             advance();
-            setSendError('消息已发送，暂时未能完成定位，可通过消息 ID 查看。');
+            setSendError(t('消息已发送，暂时未能完成定位，可通过消息 ID 查看。'));
             return;
           }
           // Placement JOINs can arrive in a later snapshot. Keep this target
@@ -1080,7 +1084,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
       // The refreshed page and send confirmation may commit together.
       if (!sentDiscussionTarget || appliedScopeKey === requestedViewerScopeKey) return;
     }
-    void loadViewerScope(requestedViewerScope).catch(error => showAlert(error instanceof Error ? error.message : '分类加载失败'));
+    void loadViewerScope(requestedViewerScope).catch(error => showAlert(error instanceof Error ? error.message : t('分类加载失败')));
   }, [loadedExport, viewerStructure, requestedViewerScopeKey, loadViewerScope, showAlert]);
 
   function renderAlertMessage(message: string): React.ReactNode {
@@ -1398,10 +1402,10 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     const targetMsgs = allTargetIds.map(id => msgMap.get(id)).filter(Boolean) as DemoMessage[];
     const hasContainer = targetMsgs.some(m => m.kind === 'relation' && ['classify', 'summary', 'merge', 'arrange'].includes(m.relationType ?? ''));
     if (hasContainer) return targetMsgs.some(m => m.relationType === 'summary')
-      ? '反对总结将取消覆盖并恢复原消息；总结及其关联记录仍可查看和投票。'
-      : '反对组织将按当前规则恢复成员消息的显示；组织消息及关联记录仍可查看和投票。';
+      ? t('反对总结将取消覆盖并恢复原消息；总结及其关联记录仍可查看和投票。')
+      : t('反对组织将按当前规则恢复成员消息的显示；组织消息及关联记录仍可查看和投票。');
     return null;
-  }, [relationType, targetUnits, draftUnits, msgMap]);
+  }, [t, relationType, targetUnits, draftUnits, msgMap]);
   const appendCreatedRelation = useCallback((incoming: Relation) => {
     const facts=reviewDecisionFacts(incoming);
     const backendRel:Relation=facts?{...incoming,...facts}:incoming;
@@ -1461,7 +1465,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   }, [scopeMessageId, mergeStakeSnapshot, isPreloaded]);
 
   const createRel = useCallback(async (scopeMessageId: string, data: Parameters<typeof api.createRelation>[1]) => {
-    if ((isViewerRoute || preloadedData) && !localMessageData) throw new Error('阅览文件只能在本地调整关系');
+    if ((isViewerRoute || preloadedData) && !localMessageData) throw new Error(t('阅览文件只能在本地调整关系'));
     const type = data.relationType.toLowerCase();
     const join=contributionRef.current('JOIN');
     const currentMessages = new Map(messagesRef.current.map(message => [message.id, message]));
@@ -1476,7 +1480,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
         : unitSelectionToReference(targetRefToUnit(ref), currentMessages),
     }).map(ref=>({...ref,reference:bindViewedReference(ref.reference!,type,currentMessages.get(ref.reference!.messageId),viewedCorrectionsRef.current.get(ref.reference!.messageId)?.current)}));
     const effectiveType=targetRefs.length===1?contributionTypeAtReference(type,targetRefs[0]!.reference!,currentMessages,voteModels):type.toUpperCase();
-    if(['READ','UNREAD'].includes(effectiveType))throw new Error('已阅是个人查看状态，请在消息提示中标记已阅');
+    if(['READ','UNREAD'].includes(effectiveType))throw new Error(t('已阅是个人查看状态，请在消息提示中标记已阅'));
     const investment=contributionRef.current(effectiveType);
     const explicit=!sendInFlightRef.current?{[effectiveType]:{truth:data.wager??data.stakeAmount??investment.truth,value:data.recommendation??investment.value}}:undefined;
     const normalizedInvestment=contributionFor(effectiveType,explicit,investment);
@@ -1643,7 +1647,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
         if (ref.kind === 'relation') targetIds.add(ref.relationId);
         else targetIds.add(ref.messageId);
       }
-      const title = getRelationTitle(relation.payload) || `总结（${targetIds.size}）`;
+      const title = getRelationTitle(relation.payload) || t('总结（{0}）', targetIds.size);
       for (const targetId of targetIds) {
         const existing = map.get(targetId) ?? [];
         existing.push({ summaryId: relation.id, title });
@@ -1651,7 +1655,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
       }
     }
     return map;
-  }, [relations]);
+  }, [t, relations]);
 
   // Expand classify/summary ownership text IDs to include text messages that have
   // CORRECT (更正) relations with any already-owned message. This ensures that when
@@ -1778,7 +1782,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   function cancelViewNavigation(): void {
     const pendingReading=pendingReadingLoadRef.current;
     pendingReadingLoadRef.current=null;
-    pendingReading?.reject(new DOMException('已取消消息加载','AbortError'));
+    pendingReading?.reject(new DOMException(t('已取消消息加载'),'AbortError'));
     navigationTaskRef.current?.cancel();
     navigationTaskRef.current = null;
     if (viewNavigationTimerRef.current !== null) clearTimeout(viewNavigationTimerRef.current);
@@ -1819,9 +1823,9 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
 
   // Check auth before sending: redirect to login if not logged in
   function requireAuth(): boolean {
-    if (sendDestination === 'feishu') { if (user?.username) return true; setSendError('请先登录公论后再向飞书会议发言。'); return false; }
-    if (sendDestination === 'github' && !viewerUser) { setSendError('请在“会议交换”中连接 GitHub 账号后发言。'); return false; }
-    if (localMessageData) { if (viewerUser?.username.trim()) return true; setSendError('请先输入本地发言人'); return false; }
+    if (sendDestination === 'feishu') { if (user?.username) return true; setSendError(t('请先登录公论后再向飞书会议发言。')); return false; }
+    if (sendDestination === 'github' && !viewerUser) { setSendError(t('请在“会议交换”中连接 GitHub 账号后发言。')); return false; }
+    if (localMessageData) { if (viewerUser?.username.trim()) return true; setSendError(t('请先输入本地发言人')); return false; }
     if (isViewerRoute || preloadedData) return false;
     return runRequireAuth({ user, logout, navigate });
   }
@@ -2242,7 +2246,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
         try {
           const context = await loadRelatedTraceContext(messageId, messages, edges, async ids => {
             if (viewerStructure) return viewerStructure.readContext(ids);
-            if (isPreloaded) throw new Error('导出的数据不包含关联消息的另一端');
+            if (isPreloaded) throw new Error(t('导出的数据不包含关联消息的另一端'));
             return api.getMessageContext(ids, controller.signal);
           });
           if (controller.signal.aborted) { resolve(false); return; }
@@ -2265,7 +2269,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
           setTraceKey(key => key + 1);
           resolve(true);
         } catch (error) {
-          if (!controller.signal.aborted) showAlert(error instanceof Error ? error.message : '关联消息加载失败，请重试');
+          if (!controller.signal.aborted) showAlert(error instanceof Error ? error.message : t('关联消息加载失败，请重试'));
           resolve(false);
         } finally { controller.signal.removeEventListener('abort', cancel); }
       }, () => {
@@ -2362,16 +2366,16 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
       if (localRelationType === 'agree' || localRelationType === 'disagree') {
         const localMessages = new Map(zhihuData.messages.map(message => [message.id, message]));
         if (draftUnits.some(unit => !zhihuStanceReference(zhihuData, unit, localMessages))) {
-          showAlert('请选择当前文档中的有效消息、片段或关系。'); return;
+          showAlert(t('请选择当前文档中的有效消息、片段或关系。')); return;
         }
         return runCommitDraftTo({ draftUnits, targetUnits, sourceUnits, setSendError, setSourceUnits, setTargetUnits, setDraftUnits, setActiveTextSelectId }, role);
       }
       if (ids.some(id => !msgMap.has(id) || localInactiveRelationIds.has(id)) || draftUnits.some(unit => !zhihuWholeMessageUnit(zhihuData, unit))) {
-        showAlert('请选择当前文档中仍可见的完整消息或关系类型。'); return;
+        showAlert(t('请选择当前文档中仍可见的完整消息或关系类型。')); return;
       }
       const opposite = role === 'source' ? targetUnits : sourceUnits;
       if (ids.some(id => opposite.some(unit => unit.messageId === id))) {
-        showAlert('同一条消息不能同时放入来源集合和目标集合。'); return;
+        showAlert(t('同一条消息不能同时放入来源集合和目标集合。')); return;
       }
       const update = (previous: UnitSelection[]): UnitSelection[] => [...new Set([...previous.map(unit => unit.messageId), ...ids])]
         .map(messageId => ({ messageId, selection: { kind: 'whole' } }));
@@ -2704,8 +2708,8 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   }, [attentionUsersByTarget, relations]);
   const hasAttentionNotifyTarget = localMessageData ? notifyTargets.length > 0 : isPreloaded ? notifyTargets.length > 0 && notifyTargets.every(target => attentionTargetMessageIds.has(target.messageId))
     : notificationRecipients.users.length>0&&!notificationRecipients.loading;
-  const notifyRecipientLabel = notificationRecipients.loading ? '正在确认通知接收者…' : notificationRecipients.error ? `接收者加载失败：${notificationRecipients.error}`
-    : notificationRecipients.users.length ? `发送通知（${notificationRecipients.users.slice(0,3).map(user=>user.username).join('、')}${notificationRecipients.users.length>3?'等':''}，共 ${notificationRecipients.users.length} 人）` : undefined;
+  const notifyRecipientLabel = notificationRecipients.loading ? t('正在确认通知接收者…') : notificationRecipients.error ? t('接收者加载失败：{0}', notificationRecipients.error)
+    : notificationRecipients.users.length ? t('发送通知（{0}{1}，共 {2} 人）', notificationRecipients.users.slice(0,3).map(user=>user.username).join('、'), notificationRecipients.users.length>3?t('等'):'', notificationRecipients.users.length) : undefined;
 
   // Whether any draft unit points to a relation message (vs. text message or fragment)
   const draftHasRelationTarget = draftUnits.some(u => msgMap.get(u.messageId)?.kind === 'relation' && !msgMap.get(u.messageId)?.parts);
@@ -2755,7 +2759,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     : [];
   const hasInvalidJoinTarget = dependentDisplayTargets.length > 0;
   const invalidJoinTargetMessage = dependentDisplayTargets.length > 0
-    ? `消息 ${dependentDisplayTargets[0].messageId} 依赖消息 ${dependentDisplayTargets[0].dependencyId} 显示，不能作为容器目标`
+    ? t('消息 {0} 依赖消息 {1} 显示，不能作为容器目标', dependentDisplayTargets[0].messageId, dependentDisplayTargets[0].dependencyId)
     : null;
   const targetTextIdsForValidation = joinOnlyAction
     ? processedTargetUnits
@@ -2793,21 +2797,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   const hasInvalidDelegationFormat = relationType === 'delegation' && (() => {
     const content = newMessageContent.trim();
     const isFulfill = secondaryRelationType === 'fulfill';
-    const readField = (labels: string[]): string | null => {
-      for (const field of labels) {
-        const match = content.match(new RegExp(`${field}\\s*[=:：]\\s*([^\\n;；]+)`, 'i'));
-        if (match?.[1]?.trim()) return match[1].trim();
-      }
-      return null;
-    };
-    const amountText = readField(['报酬数量', '数量']);
-    const ratioText = readField(['报酬比例', '比例']);
-    const description = readField([isFulfill ? '完成说明' : '委托内容']);
-    const amount = amountText ? Number(amountText) : undefined;
-    const ratio = ratioText ? Number(ratioText.replace(/%$/, '')) : undefined;
-    const validReward = isFulfill
-      ? amount === undefined && ratio === undefined
-      : amount !== undefined && Number.isInteger(amount) && amount > 0 && ratio === undefined;
+    const { description, validReward } = delegationFields(content, isFulfill);
     const selectedTargets = effectiveTargetUnits.filter(target => msgMap.get(target.messageId)?.kind === 'relation');
     const targetRelation = selectedTargets.length === 1
       ? relations.find(rel => rel.id === selectedTargets[0].messageId)
@@ -2963,13 +2953,13 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     },
     [currentClassifyRelMsg]
   );
-  const classifyKindLabel = currentClassifyRelType === "summary" ? "总结" : currentClassifyRelType === "classify" ? "分类" : "分类";
-  const classifyExitLabel = currentClassifyRelType === "summary" ? "退出总结" : currentClassifyRelType === "classify" ? "退出分类" : "退出分类";
+  const classifyKindLabel = currentClassifyRelType === "summary" ? t('总结') : currentClassifyRelType === "classify" ? t('分类') : t('分类');
+  const classifyExitLabel = currentClassifyRelType === "summary" ? t('退出总结') : currentClassifyRelType === "classify" ? t('退出分类') : t('退出分类');
   const currentSourceMeta = currentClassifyRelMsg ? zhihuData?.zhihu.byMessageId[currentClassifyRelMsg.id] : undefined;
   const currentZhihuQuestion = currentSourceMeta?.kind === 'question' ? currentSourceMeta : undefined;
   const currentQuestionFields = currentZhihuQuestion && zhihuData && currentClassifyRelMsg ? getZhihuDisplayFields(zhihuData, currentClassifyRelMsg.id) : undefined;
   const classificationTitle = currentClassifyRelMsg
-    ? currentZhihuQuestion ? currentQuestionFields?.title || currentZhihuQuestion.questionTitle || (currentZhihuQuestion.titleCompleteness === 'complete' ? '（空标题）' : '问题标题未取得')
+    ? currentZhihuQuestion ? currentQuestionFields?.title || currentZhihuQuestion.questionTitle || (currentZhihuQuestion.titleCompleteness === 'complete' ? t('（空标题）') : t('问题标题未取得'))
       : (correctionVersions.get(currentClassifyRelMsg.id)?.current?.content ?? getRelationTitle(currentClassifyRelMsg.relationPayload) ?? `${classifyKindLabel}（${classifyTargetCount}）`)
     : "";
   const isTemporaryJoinCategory = joinFilterTargetId !== null;
@@ -3060,7 +3050,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     e.stopPropagation();
     const recordIds=[...new Set(displayStanceEdges.filter(edge=>edge.relationType===kind&&isWholeMessageSelection(edge.to,messageId)
       &&(!homeFilterResult||homeFilterResult.displayIds.has(edge.relationMessageId))).map(edge=>edge.relationMessageId))];
-    openRecordCategory(messageId,relationTypeName(kind),recordIds);
+    openRecordCategory(messageId,relationTypeName(kind),recordIds,undefined,kind);
   }
 
   function handleTagBodyClick(e: React.MouseEvent, messageId: string, _tagLabel: string, relMsgIds: string[]): void {
@@ -3071,12 +3061,12 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     e.stopPropagation();openRecordCategory(messageId,tagLabel,relMsgIds);
   }
 
-  function openRecordCategory(targetId:string,label:string,recordIds:string[],revision?:number):void{
+  function openRecordCategory(targetId:string,label:string,recordIds:string[],revision?:number,relationType?:string):void{
     if(!recordIds.length&&label!=='审核')return;
     recordBrowsingNavigation();enterTemporaryCategory(true,targetId);
     setJoinFilterTargetId(null);setCorrectionFilterTargetId(null);setContainerPreviewId(null);
     setComparisonMode(false);setComparisonReviewed(false);setComparisonPopup(null);setTagPopup(null);setDecorationPopup(null);
-    closeSettlement();setRecordCategory({targetId,label,recordIds:[...new Set(recordIds)],revision});
+    closeSettlement();setRecordCategory({targetId,label,recordIds:[...new Set(recordIds)],revision,relationType});
     if(label!=='审核')setViewMode('list');
     setLastClickedMessageId(recordIds[0]??targetId);
   }
@@ -3101,8 +3091,8 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     const returnToParent=rejected&&currentRecordCategory?.label==='审核'&&currentRecordCategory.targetId===summary.messageId
       &&(!currentRecordCategory.revision||currentRecordCategory.revision===summary.revision);
     if(returnToParent)exitTemporaryCategory({recordHistory:false});
-    showAlert(rejected?`审核不通过，已完成结算并限制传播。${returnToParent?'已返回上一级。':''}作者可从审核入口申请复核。`
-      :summary.status==='approved'?'审核通过，已完成结算。':'审核结果未定，已退还双方押注本金并结清审核参与报酬。');
+    showAlert(rejected?t('审核不通过，已完成结算并限制传播。{0}作者可从审核入口申请复核。', returnToParent?t('已返回上一级。'):'')
+      :summary.status==='approved'?t('审核通过，已完成结算。'):t('审核结果未定，已退还双方押注本金并结清审核参与报酬。'));
   }
   useEffect(()=>{
     const update=(event:Event)=>{const data=(event as CustomEvent<{messageId:string;summary:import('@gonglun/core').ModerationSummary}>).detail;
@@ -3168,7 +3158,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
         pendingScrollCompletionRef.current=undefined;
         setAutoClassify(null);
         options?.onComplete?.(false);
-        showAlert('这条结算记录没有保存目标消息，请从原消息的结算入口查看');return;
+        showAlert(t('这条结算记录没有保存目标消息，请从原消息的结算入口查看'));return;
       }
       messageId=settlement.settlementTargetId;
       if(typeof settlement.roundPayload?.roundId==='string')sessionStorage.setItem('settlementHighlightRound',settlement.roundPayload.roundId);
@@ -3217,21 +3207,21 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
         requestAnimationFrame(() => {
           if (pendingRemoteNavigationRef.current === request && !messagesRef.current.some(message => message.id === messageId)) {
             pendingRemoteNavigationRef.current = null;
-            showAlert('未找到该消息，消息可能已删除或不在当前可访问范围内');
+            showAlert(t('未找到该消息，消息可能已删除或不在当前可访问范围内'));
             options?.onComplete?.(false);
           }
         });
       }).catch(error => {
         if (pendingRemoteNavigationRef.current === request) {
           pendingRemoteNavigationRef.current = null;
-          showAlert(`消息 ${messageId} 加载失败：${error instanceof Error ? error.message : '请重试'}`);
+          showAlert(t('消息 {0} 加载失败：{1}', messageId, error instanceof Error ? error.message : t('请重试')));
           options?.onComplete?.(false);
         }
       }).finally(task.complete);
       return;
     }
     if (!messagesRef.current.some(message => message.id === messageId)) {
-      showAlert('未找到该消息，消息可能已删除或不在当前可访问范围内');
+      showAlert(t('未找到该消息，消息可能已删除或不在当前可访问范围内'));
       options?.onComplete?.(false);
       return;
     }
@@ -3240,7 +3230,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     recordLocation();
     const joinMessage=messagesRef.current.find(message=>message.id===messageId);
     if(isReviewDiscussion(joinMessage)){
-      if(!openReviewRecords(messageId,options)){showAlert('这条审核记录没有保存目标消息');options?.onComplete?.(false);}
+      if(!openReviewRecords(messageId,options)){showAlert(t('这条审核记录没有保存目标消息'));options?.onComplete?.(false);}
       return;
     }
     if(joinMessage?.kind==='join'){
@@ -3251,7 +3241,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
       const inJoinCategory=joinFilterTargetId!==null&&(joinFilterDirection==='outgoing'?joinFilterTargetId===parent:members.includes(joinFilterTargetId));
       if(!inRecordCategory&&!inJoinCategory){
         const anchor=members[0]??parent;
-        if(!anchor){showAlert('这条加入记录没有保存目标或容器消息');return;}
+        if(!anchor){showAlert(t('这条加入记录没有保存目标或容器消息'));return;}
         handleJoinRecords(anchor,members.length?'incoming':'outgoing');
       }
       scrollRequestIdRef.current++;
@@ -3369,7 +3359,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   }
 
   async function runLocalBatch(work: () => Promise<void>, onCommitted: (count: number) => void) {
-    if (!localMessageData || localDraftRef.current) throw new Error('本地文件正在保存，请稍候');
+    if (!localMessageData || localDraftRef.current) throw new Error(t('本地文件正在保存，请稍候'));
     const speaker = sendDestination === 'github' ? viewerUser : speakerName;
     const draft = new LocalDiscussion(localMessageData, speaker ?? '', speakerTitle.title || undefined);
     localDraftRef.current = draft;
@@ -3407,7 +3397,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     captureMailPost.current = (id, text) => { if (text.trim() === invitedText) archivedId = id; };
     try { await handleSendClick(); }
     finally { captureMailPost.current = undefined; }
-    if (!archivedId) throw new Error('发言尚未归档，请核对编辑器中的正文和回复对象。');
+    if (!archivedId) throw new Error(t('发言尚未归档，请核对编辑器中的正文和回复对象。'));
     return archivedId;
   }
 
@@ -3441,7 +3431,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     if(edge&&getPresentationSpec(edge.relationType).kind==='inline-badge'){
       e.stopPropagation();
       const ids=detail?.relMsgIds??[...new Set(edgesRef.current.filter(value=>value.relationType===edge.relationType&&isWholeMessageSelection(value.to,edge.to.messageId)).map(value=>value.relationMessageId))];
-      openRecordCategory(edge.to.messageId,relationTypeName(edge.relationType),ids);return;
+      openRecordCategory(edge.to.messageId,relationTypeName(edge.relationType),ids,undefined,edge.relationType);return;
     }
     return runHandleInlineBadgeDoubleClick({ edges, setTagPopup, enterTemporaryCategory, setJoinFilterTargetId, setCorrectionFilterTargetId, setViewMode, setComparisonPopup }, e, relMsgId, detail);
   }
@@ -3682,19 +3672,19 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     }
   }
   async function navigateReading(id:string,tasks:ReadingTask[]=[],forceTrace=false,groupIds=[id]):Promise<void>{
-    pendingReadingLoadRef.current?.reject(new DOMException('已切换到其他消息','AbortError'));
+    pendingReadingLoadRef.current?.reject(new DOMException(t('已切换到其他消息'),'AbortError'));
     pendingReadingLoadRef.current=null;
     const missing=groupIds.filter(id=>!messagesRef.current.some(message=>message.id===id));
     if(missing.length&&(viewerStructure||!isPreloaded&&onDemand)){
       return new Promise<void>((resolve,reject)=>{
         const request={id,ids:[...groupIds],tasks,force:forceTrace,loaded:false,resolve,reject};pendingReadingLoadRef.current=request;
         const task=beginLoading();
-        task.onCancel(()=>{if(pendingReadingLoadRef.current===request){pendingReadingLoadRef.current=null;reject(new DOMException('已取消消息加载','AbortError'));}});
+        task.onCancel(()=>{if(pendingReadingLoadRef.current===request){pendingReadingLoadRef.current=null;reject(new DOMException(t('已取消消息加载'),'AbortError'));}});
         void ensureMessages(missing).then(()=>{if(pendingReadingLoadRef.current===request){request.loaded=true;setScrollKey(key=>key+1);}})
           .catch(error=>{if(pendingReadingLoadRef.current===request){pendingReadingLoadRef.current=null;reject(error);}}).finally(task.complete);
       });
     }
-    if(groupIds.some(id=>!messagesRef.current.some(message=>message.id===id)))throw new Error('目标消息暂未加载，请重试');
+    if(groupIds.some(id=>!messagesRef.current.some(message=>message.id===id)))throw new Error(t('目标消息暂未加载，请重试'));
     const roots=new Set(traceEntries.at(-1)?.ids??[]);
     const sameTraceGroup=traceEntries.at(-1)?.mode!=='scope'&&roots.size===groupIds.length&&groupIds.every(id=>roots.has(id));
     const sameReadingGroup=readingMessageIds.length===groupIds.length&&groupIds.every(id=>readingMessageIds.includes(id));
@@ -3707,18 +3697,18 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
       return new Promise<void>((resolve,reject)=>{
         const opened=openReviewRecords(id,{select:false,onComplete:(located,cancelled)=>{
           if(located){setReadingAnchorId(id);resolve();}
-          else reject(cancelled?new DOMException('已取消消息定位','AbortError'):new Error('目标审核记录未能定位，请重试'));
+          else reject(cancelled?new DOMException(t('已取消消息定位'),'AbortError'):new Error(t('目标审核记录未能定位，请重试')));
         }});
-        if(!opened)reject(new Error('未找到审核记录的目标'));
+        if(!opened)reject(new Error(t('未找到审核记录的目标')));
       });
     }
     if(groupIds.length===1&&messagesRef.current.find(message=>message.id===id)?.relationType==='correct'){
       return new Promise<void>((resolve,reject)=>{
         const opened=openCorrectionRecords(id,{readingContext:tasks,onComplete:(located,cancelled)=>{
           if(located){setReadingAnchorId(id);resolve();}
-          else reject(cancelled?new DOMException('已取消消息定位','AbortError'):new Error('目标消息未能定位，请重试'));
+          else reject(cancelled?new DOMException(t('已取消消息定位'),'AbortError'):new Error(t('目标消息未能定位，请重试')));
         }});
-        if(!opened)reject(new Error('未找到更正消息的目标'));
+        if(!opened)reject(new Error(t('未找到更正消息的目标')));
       });
     }
     if(correctionFilterTargetId!==null){
@@ -3741,7 +3731,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     pendingScrollDependencyIdsRef.current=[];
     return new Promise<void>((resolve,reject)=>{
       pendingScrollMsgRef.current=id;
-      pendingScrollCompletionRef.current=(located,cancelled)=>{if(located){setReadingAnchorId(id);resolve();}else reject(cancelled?new DOMException('已取消消息定位','AbortError'):new Error('目标消息未能定位，请重试'));};
+      pendingScrollCompletionRef.current=(located,cancelled)=>{if(located){setReadingAnchorId(id);resolve();}else reject(cancelled?new DOMException(t('已取消消息定位'),'AbortError'):new Error(t('目标消息未能定位，请重试')));};
       setScrollKey(key=>key+1);
     });
   }
@@ -3755,7 +3745,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     if(pending.ids.every(id=>messages.some(message=>message.id===id))){
       pendingReadingLoadRef.current=null;
       void navigateReading(pending.id,pending.tasks,pending.force,pending.ids).then(pending.resolve,pending.reject);
-    }else if(pending.loaded){pendingReadingLoadRef.current=null;pending.reject(new Error('未找到目标消息'));}
+    }else if(pending.loaded){pendingReadingLoadRef.current=null;pending.reject(new Error(t('未找到目标消息')));}
   },[messages,scrollKey]);
   function jumpWithinTrace(id:string):void{void navigateReading(id).catch(error=>{if(error.name!=='AbortError')showAlert(error.message);});}
   function returnReadingTrace(){
@@ -3830,12 +3820,12 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   if (loadError) {
     return (
       <div style={{ padding: 16, background: "var(--surface-101010)", color: "var(--ink-eee)", height: "100%" }}>
-        <div style={{ fontWeight: 700, marginBottom: 8 }}>加载失败</div>
+        <div style={{ fontWeight: 700, marginBottom: 8 }}>{t('加载失败')}</div>
         <pre style={{ whiteSpace: "pre-wrap", color: "var(--ink-ff8080)" }}>{loadError}</pre>
-        {readerTrip && <button type="button" onClick={returnToReader}>返回讨论</button>}
-        {discussionPage && <div style={{display:'flex',gap:12}}><button disabled={discussionPage.loading} onClick={() => void refreshDiscussion().catch(() => {})}>重试讨论</button>
-          <button onClick={() => navigate(fullWorkbenchPath(location, discussionPage.focusId))}>打开完整工作台</button></div>}
-        {isViewerRoute && <button onClick={() => window.dispatchEvent(new Event('open-export-viewer'))}>选择阅览文件</button>}
+        {readerTrip && <button type="button" onClick={returnToReader}>{t('返回讨论')}</button>}
+        {discussionPage && <div style={{display:'flex',gap:12}}><button disabled={discussionPage.loading} onClick={() => void refreshDiscussion().catch(() => {})}>{t('重试讨论')}</button>
+          <button onClick={() => navigate(fullWorkbenchPath(location, discussionPage.focusId))}>{t('打开完整工作台')}</button></div>}
+        {isViewerRoute && <button onClick={() => window.dispatchEvent(new Event('open-export-viewer'))}>{t('选择阅览文件')}</button>}
       </div>
     );
   }
@@ -3853,23 +3843,21 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
       if (!parent || seen.has(parent)) break;
       seen.add(parent);
       personalClassificationPath.unshift({ id: msgMap.get(parent)?.restricted ? '' : parent,
-        title: (correctionVersions.get(parent)?.current?.content ?? msgMap.get(parent)?.content ?? '分类').replace(/\s+/g, ' ').slice(0, 100) });
+        title: (correctionVersions.get(parent)?.current?.content ?? msgMap.get(parent)?.content ?? t('分类')).replace(/\s+/g, ' ').slice(0, 100) });
       member = parent;
     }
   }
-  const classificationHeader = (recordCategory||isInsideClassify||isRouteScope||isTemporaryJoinCategory||correctionFilterTargetId!==null||comparisonMode)?<DeferredWorkbench label="分类标题" blocksDrawing><ClassificationHeader recordCategory={recordCategory} reviewFolder={!!reviewFolderIds} isTemporaryFrameCategory={isTemporaryFrameCategory} isInsideClassify={isInsideClassify || isRouteScope} isRouteScope={isRouteScope} isTemporaryJoinCategory={isTemporaryJoinCategory} correctionFilterTargetId={correctionFilterTargetId} comparisonMode={comparisonMode}
+  const classificationHeader = (recordCategory||isInsideClassify||isRouteScope||isTemporaryJoinCategory||correctionFilterTargetId!==null||comparisonMode)?<DeferredWorkbench label={t('分类标题')} blocksDrawing><ClassificationHeader recordCategory={recordCategory} reviewFolder={!!reviewFolderIds} isTemporaryFrameCategory={isTemporaryFrameCategory} isInsideClassify={isInsideClassify || isRouteScope} isRouteScope={isRouteScope} isTemporaryJoinCategory={isTemporaryJoinCategory} correctionFilterTargetId={correctionFilterTargetId} comparisonMode={comparisonMode}
                 zhihuQuestion={currentZhihuQuestion ? { description: currentQuestionFields?.body ?? currentClassifyRelMsg?.content ?? '', known: currentZhihuQuestion.descriptionKnown === true,
                   completeness: currentZhihuQuestion.descriptionCompleteness ?? 'unknown', createdAt: currentZhihuQuestion.createdAt, createdAtText: currentZhihuQuestion.createdAtText,
                   locallyCorrectedBody: Boolean(currentQuestionFields?.bodyCorrectionId), locallyCorrectedTitle: Boolean(currentQuestionFields?.titleCorrectionId) } : undefined}
                 correctionRecords={currentClassifyRelMsg&&correctionVersions.get(currentClassifyRelMsg.id)?.versions.length?<span>
-                  <span role="button" tabIndex={0} title="双击查看更正记录" style={{color:'var(--ink-fbbf24)',fontSize:10,cursor:'pointer'}}
+                  <span role="button" tabIndex={0} title={t('双击查看更正记录')} style={{color:'var(--ink-fbbf24)',fontSize:10,cursor:'pointer'}}
                     onClick={event=>handleInlineBadgeClick(event,correctionVersions.get(currentClassifyRelMsg.id)!.versions[0].correctionId)}
                     onDoubleClick={event=>handleInlineBadgeDoubleClick(event,correctionVersions.get(currentClassifyRelMsg.id)!.versions[0].correctionId)}
-                    onKeyDown={event=>{if(event.key==='Enter')handleInlineBadgeDoubleClick(event as unknown as React.MouseEvent,correctionVersions.get(currentClassifyRelMsg.id)!.versions[0].correctionId);}}>
-                    ✏更正 {correctionVersions.get(currentClassifyRelMsg.id)!.versions.length}
-                  </span>
+                    onKeyDown={event=>{if(event.key==='Enter')handleInlineBadgeDoubleClick(event as unknown as React.MouseEvent,correctionVersions.get(currentClassifyRelMsg.id)!.versions[0].correctionId);}}>{t('✏更正 {0}', correctionVersions.get(currentClassifyRelMsg.id)!.versions.length)}</span>
                 </span>:undefined}
-                comparisonTargetCount={comparisonViewIds?.size ?? 0} correctionCount={correctionTemporaryViewIds?.size ?? 0} temporaryJoinCount={temporaryJoinCount} classificationTitle={isRouteScope ? (correctionVersions.get(scopeMessageId)?.current?.content ?? scope?.title ?? '分类') : classificationTitle} classifyKindLabel={classifyKindLabel}
+                comparisonTargetCount={comparisonViewIds?.size ?? 0} correctionCount={correctionTemporaryViewIds?.size ?? 0} temporaryJoinCount={temporaryJoinCount} classificationTitle={isRouteScope ? (correctionVersions.get(scopeMessageId)?.current?.content ?? scope?.title ?? t('分类')) : classificationTitle} classifyKindLabel={classifyKindLabel}
                 comparisonTargetId={comparisonTargetId} joinFilterTargetId={joinFilterTargetId} joinFilterDirection={joinFilterDirection} currentClassifyRelMsg={isRouteScope ? msgMap.get(scopeMessageId) : currentClassifyRelMsg}
                 classifyTargetCount={isRouteScope ? messages.filter(message => message.kind !== 'relation').length : classifyTargetCount} classifyExitLabel={classifyExitLabel} onExitTemporary={comparisonMode?exitComparison:exitTemporaryCategory} onExitClassify={isRouteScope ? () => navigate('/messages') : handleExitClassification} /></DeferredWorkbench>:null;
 
@@ -3885,7 +3873,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
       &&settlementReviewTarget?.messageId===target?.messageId&&settlementReviewTarget?.revision===target?.revision
       ?closeSettlement():openSettlement(cardId,'REVIEW',target),
     onSettled:handleReviewSettled,activeId:settlementOpenType==='REVIEW'?settlementOpenMsgId??undefined:undefined,activeTarget:settlementReviewTarget}}>
-    <DeferredWorkbench label="显示提示" blocksDrawing>
+    <DeferredWorkbench label={t('显示提示')} blocksDrawing>
     <CardWidthContext.Provider value={cardWidthContext}>
     <SpeakerSignatureMode.Provider value={!allowSpeakerTitle ? 'off' : speakerTitle.hidden ? 'name' : 'full'}>
     <WorkbenchInvitations rows={messageWindow.messages} owner={!isViewerRoute && !isPreloaded && !sendPreview.active ? user?.id : undefined}>
@@ -3897,19 +3885,19 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
       <ErrorBoundary onError={reportDrawingFailure}>
         <div className="workbench-shell" data-compact-reader={compactReader ? showReaderDraft ? 'editor' : 'canvas' : undefined}
           style={{ flex: "1 0 auto", width: readerMode ? availableWidth : effectiveContainerWidth, minWidth: compactReader ? 0 : MIN_LEFT_PX + MIN_RIGHT_PX + 12, margin: 0, display: "flex", flexDirection: "column", background: "var(--surface-101010)", color: "var(--ink-eee)", fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, sans-serif", overflowX: "visible" }}>
-          <DeferredWorkbench label="关系工具栏" blocksDrawing><RelationToolbar barRef={relationBarRef} leftControlsRef={relationLeftControlsRef} rightControlsRef={relationRightControlsRef}
+          <DeferredWorkbench label={t('关系工具栏')} blocksDrawing><RelationToolbar barRef={relationBarRef} leftControlsRef={relationLeftControlsRef} rightControlsRef={relationRightControlsRef}
             top={0} springWidth={relationSpringWidth} rightOffset={relationControlsRightOffset} viewer={isPreloaded && !localMessageData}
             localMode={localRelationMode}
             knownIds={knownMessageIds} onJump={confirmMessageIdNavigation}
             composer={{ meeting: replyOnlyMeeting, relationType, secondaryRelationType, newMessageContent, subType, setRelationType, setSecondaryRelationType, setNewMessageContent, lastTagSecondaryRef, lastDelegationSecondaryRef, savedTextOnTypeSwitchRef, subTypeCustomBufferRef, guideTargetIdRef }} /></DeferredWorkbench>
 
           {readerTrip && <div className="reader-graph-bar" style={{ maxWidth: availableWidth }}>
-            <button type="button" onClick={returnToReader}><span aria-hidden="true">← </span>返回讨论</button>
-            {readerPreview && <span role="status">{overlay ? compactReader ? '尚未发布' : '预览中 · 尚未发布' : '原文版本或可见范围已变，请刷新讨论'}</span>}
+            <button type="button" onClick={returnToReader}><span aria-hidden="true">← </span>{t('返回讨论')}</button>
+            {readerPreview && <span role="status">{overlay ? compactReader ? t('尚未发布') : t('预览中 · 尚未发布') : t('原文版本或可见范围已变，请刷新讨论')}</span>}
             {compactReader && <button type="button" className="reader-switch-pane" onClick={() => setShowReaderDraft(value => !value)}>
-              {showReaderDraft ? '查看消息图' : '查看草稿'}</button>}
+              {showReaderDraft ? t('查看消息图') : t('查看草稿')}</button>}
             {(!compactReader || showReaderDraft) && <button type="button" disabled={sendPreview.phase !== 'idle' || !readerMode && sendPreview.active}
-              onClick={() => setReaderMode(value => !value)}>{readerMode ? '使用工作台编辑器' : '参与原讨论'}</button>}
+              onClick={() => setReaderMode(value => !value)}>{readerMode ? t('使用工作台编辑器') : t('参与原讨论')}</button>}
           </div>}
 
           {/* 两侧内容必须自然展开，不得给内容层添加 height/maxHeight 等高度上限。
@@ -3918,7 +3906,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
               保留页面边界传递和快捷符入口。 */}
           <div ref={panelContainerRef} className="workbench-panels" style={{ display: compactReader ? 'grid' : 'flex', flex: "1 0 auto", width: "100%", minWidth: 0 }}>
             <div className="workbench-message-pane" data-workbench-panel-surface="true" style={{ flex: leftFlex, display: "flex", flexDirection: "column", minWidth: compactReader ? 0 : MIN_LEFT_PX, alignSelf: 'flex-start', position: 'sticky', top: panelStickyTop, overflow: "visible", paddingBottom: 8 }}>
-              <DeferredWorkbench label="视图工具栏" blocksDrawing><WorkbenchViewToolbar top={panelStickyTop}
+              <DeferredWorkbench label={t('视图工具栏')} blocksDrawing><WorkbenchViewToolbar top={panelStickyTop}
                 perspective={isPreloaded || user ? { model: perspective, users: fileReaders,
                   speaker: sendDestination === 'feishu' ? user?.username ?? null : undefined,
                   disabled: sendInFlight || sendPreview.active || !!readerPreview || !!comparisonMode || !!comparisonReviewed } : undefined}
@@ -3955,12 +3943,12 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                   setTerrainMode(mode); saveTerrainMode(mode); setBranchSelection(null);
                 }, onInterval: setTerrainInterval, onReplay: () => setTerrainReplay(count => count + 1) }}
                 onLocalExport={localMessageData ? view => {
-                  downloadExport(new Blob([JSON.stringify({ ...localMessageData, view, exportedAt: new Date().toISOString() }, null, 2)], { type: 'application/json' }), `${localMessageData.scope.title || '本地讨论'}.json`);
+                  downloadExport(new Blob([JSON.stringify({ ...localMessageData, view, exportedAt: new Date().toISOString() }, null, 2)], { type: 'application/json' }), `${localMessageData.scope.title || t('本地讨论')}.json`);
                 } : zhihuData && !nativeZhihuData ? view => {
                   try {
                     const content = serializeGonglunZhihuViewingData({ ...zhihuData, view });
-                    downloadExport(new Blob([content], { type: 'application/json' }), '知乎阅览.json');
-                  } catch (error) { showAlert(error instanceof Error ? error.message : '下载失败'); }
+                    downloadExport(new Blob([content], { type: 'application/json' }), t('知乎阅览.json'));
+                  } catch (error) { showAlert(error instanceof Error ? error.message : t('下载失败')); }
                 } : undefined}
                 home={{ mode: homeFilterMode, onChange: setHomeFilterMode }}
                 clean={{ pending: globalFilterPending || (onDemand && !isPreloaded && !catalogReady), active: cleanMode, filters: cleanFilters, matchCount: cleanMatchCount, totalCount: contentMsgCount, onAdd: addCleanFilter, onRemove: removeCleanFilter, onUpdate: updateCleanFilter, onClear: clearCleanView }}
@@ -3992,21 +3980,21 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                 }}>
                 <ReadingCanvasPresentation viewport={leftPanelRef} active={readingPresentationActive} />
                 {messagePulse && <MessageJumpOverlay messageId={messagePulse.messageId} targetElement={messagePulse.element} targetRect={messagePulse.rect} />}
-                {!isPreloaded&&recordCategory?.label==='审核'&&(review.error||!review.detail)&&<p role={review.error?'alert':'status'} style={{padding:8}}>{review.error||'正在加载审核记录…'}</p>}
-                {!isPreloaded&&recordCategory?.label==='审核'&&review.detail&&!review.error&&!review.records.length&&<p role="status" style={{padding:8}}>暂无审核消息</p>}
+                {!isPreloaded&&recordCategory?.label==='审核'&&(review.error||!review.detail)&&<p role={review.error?'alert':'status'} style={{padding:8}}>{review.error||t('正在加载审核记录…')}</p>}
+                {!isPreloaded&&recordCategory?.label==='审核'&&review.detail&&!review.error&&!review.records.length&&<p role="status" style={{padding:8}}>{t('暂无审核消息')}</p>}
                 <RecentWorkbenchViews key={recentViewOwner} ownerKey={recentViewOwner} viewKey={recentViewKey}
                   pending={!!viewerStructure && appliedScopeKey !== requestedViewerScopeKey}>
                 {globalFilterPending ? (
                   <div role="status" style={{ padding: 48, textAlign: 'center', color: 'var(--ink-94a3b8)' }}>
-                    {globalFilters.error ?? '正在准备全局筛选结果…'}
-                    {globalFilters.error && <button onClick={globalFilters.retry}>重试筛选</button>}
+                    {globalFilters.error ?? t('正在准备全局筛选结果…')}
+                    {globalFilters.error && <button onClick={globalFilters.retry}>{t('重试筛选')}</button>}
                   </div>
                 ) : (previewMessages??messagesToRenderFiltered).length === 0 && !containerPreview && !comparisonReviewed ? (
                   <div style={{ padding: 48, textAlign: "center", color: "var(--ink-666)", fontSize: 14, display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
                     <div style={{ fontSize: 36, opacity: 0.3 }}>📭</div>
-                    <div>{comparisonMode ? "没有可对比的消息" : isInsideClassify ? `当前${classifyKindLabel}中暂无消息` : traceEntries.length > 0 ? "追溯范围内没有可见消息" : isPreloaded ? "当前文档中暂无可见记录" : "暂无消息，请先发送一条消息或创建关系"}</div>
+                    <div>{comparisonMode ? t('没有可对比的消息') : isInsideClassify ? t('当前{0}中暂无消息', classifyKindLabel) : traceEntries.length > 0 ? t('追溯范围内没有可见消息') : isPreloaded ? t('当前文档中暂无可见记录') : t('暂无消息，请先发送一条消息或创建关系')}</div>
                     <div style={{ fontSize: 12, opacity: 0.7, maxWidth: 360, lineHeight: 1.6 }}>
-                      {comparisonMode ? "仅列出当前视图内已有赞同或反对记录、且会改变显示效果的关系消息。" : isPreloaded ? "当前阅览范围内没有匹配的记录。可以调整筛选、退出分类或追溯；文件在本机阅览。" : isInsideClassify ? "该分类下还没有消息。你可以退出分类视图，在完整画布中发送消息。" : traceEntries.length > 0 ? "当前追溯范围内没有匹配的消息。尝试退出追溯或调整追溯距离。" : "发送消息需支付协议费，真假和价值至少一项大于 0，也可以同时投入。选中消息或正文片段后，选择关系并发送，即可继续讨论。"}
+                      {comparisonMode ? t('仅列出当前视图内已有赞同或反对记录、且会改变显示效果的关系消息。') : isPreloaded ? t('当前阅览范围内没有匹配的记录。可以调整筛选、退出分类或追溯；文件在本机阅览。') : isInsideClassify ? t('该分类下还没有消息。你可以退出分类视图，在完整画布中发送消息。') : traceEntries.length > 0 ? t('当前追溯范围内没有匹配的消息。尝试退出追溯或调整追溯距离。') : t('发送消息需支付协议费，真假和价值至少一项大于 0，也可以同时投入。选中消息或正文片段后，选择关系并发送，即可继续讨论。')}
                     </div>
                     {isInsideClassify && (
                       <button className="workbench-scope-exit" onClick={handleExitClassification} style={{ marginTop: 8, padding: "4px 16px", borderRadius: 6, border: "1px solid var(--line-555)", background: "var(--surface-333)", color: "var(--ink-ccc)", cursor: "pointer", fontSize: 13 }}>
@@ -4015,7 +4003,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                     )}
                   </div>
                 ) : viewMode === "list" ? (
-                  <DeferredWorkbench label="消息列表" blocksDrawing>
+                  <DeferredWorkbench label={t('消息列表')} blocksDrawing>
                   <WorkbenchMessageList
                     bulkSelection={bulkSelection}
                     pendingMessageIds={overlay?.pins ?? (sendPreview.active ? sendPreview.ids : undefined)}
@@ -4039,7 +4027,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                   />
                   </DeferredWorkbench>
                 ) : (
-                  <DeferredWorkbench label="消息画布" blocksDrawing>
+                  <DeferredWorkbench label={t('消息画布')} blocksDrawing>
                   <GraphView
                     bulkSelection={bulkSelection}
                     terrainMode={terrainMode} terrainInterval={terrainInterval} terrainReplay={terrainReplay}
@@ -4142,8 +4130,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
               {!isPreloaded && onDemand && <div style={{ position: 'absolute', bottom: 16, right: 16, maxWidth: 'calc(100% - 32px)', zIndex: 26, pointerEvents: 'none' }}>
                 <React.Suspense fallback={null}>
                   {catalog && <CatalogStatus client={catalog} inline />}
-                  {globalFilters.error && !globalFilterPending && <div role="alert" style={{ padding: '6px 10px', background: 'var(--surface-141414)', color: 'var(--ink-94a3b8)', fontSize: 12, pointerEvents: 'auto' }}>
-                    筛选结果更新失败：{globalFilters.error} <button type="button" onClick={globalFilters.retry}>重试筛选</button>
+                  {globalFilters.error && !globalFilterPending && <div role="alert" style={{ padding: '6px 10px', background: 'var(--surface-141414)', color: 'var(--ink-94a3b8)', fontSize: 12, pointerEvents: 'auto' }}>{t('筛选结果更新失败：{0} ', globalFilters.error)}<button type="button" onClick={globalFilters.retry}>{t('重试筛选')}</button>
                   </div>}
                 </React.Suspense>
               </div>}
@@ -4156,11 +4143,11 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
               data-workbench-scroll-panel="true" data-workbench-panel-surface="true"
               style={{ flex: TOTAL_FLEX - leftFlex, minWidth: compactReader ? 0 : MIN_RIGHT_PX, maxWidth: MAX_RIGHT_PX,
                 alignSelf: 'flex-start', position: 'sticky', top: panelStickyTop }}>
-              <DeferredWorkbench label="讨论草稿" blocksDrawing>
+              <DeferredWorkbench label={t('讨论草稿')} blocksDrawing>
                 <GraphEditor trip={readerTrip} onPreview={previewReaderDraft} mismatch={!!readerPreview && !overlay}
                   refresh={() => void refreshDiscussion().catch(error => showAlert(error.message))} />
               </DeferredWorkbench>
-            </WorkbenchScrollViewport> : <DeferredWorkbench label="发言操作" blocksDrawing><WorkbenchPanel
+            </WorkbenchScrollViewport> : <DeferredWorkbench label={t('发言操作')} blocksDrawing><WorkbenchPanel
               relationChoices={<RelationChoices placement="desk" localMode={localRelationMode} composer={{ meeting: replyOnlyMeeting, relationType, secondaryRelationType, newMessageContent, subType, setRelationType, setSecondaryRelationType, setNewMessageContent, lastTagSecondaryRef, lastDelegationSecondaryRef, savedTextOnTypeSwitchRef, subTypeCustomBufferRef, guideTargetIdRef }} />}
               rightPanelRef={rightPanelRef}
               leftPanelRef={leftPanelRef}
@@ -4171,14 +4158,14 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
               stickyTop={panelStickyTop}
               isPreviewMode={isPreviewMode}
               singleSideReview={containerPreview ? {
-                title: correctionPreviewId?'更正后的正文':getRelationTitle(containerPreview.target.relationPayload) || containerPreview.target.id,
+                title: correctionPreviewId?t('更正后的正文'):getRelationTitle(containerPreview.target.relationPayload) || containerPreview.target.id,
                 kind: correctionPreviewId?'correction':isContainerType(containerPreview.target.relationType)?'container':'relation',
                 onExit: exitContainerPreview,
               } : undefined}
               isViewerMode={isPreloaded}
               localEditing={!!localMessageData}
               hideViewerUser={isNativeZhihuView(loadedExport)}
-              localReplyEditor={zhihuData ? renderSendControls => <DeferredWorkbench label="本地消息整理" blocksDrawing><ZhihuReplyEditor data={zhihuData} sourceUnits={sourceUnits} targetUnits={targetUnits} draftUnits={draftUnits}
+              localReplyEditor={zhihuData ? renderSendControls => <DeferredWorkbench label={t('本地消息整理')} blocksDrawing><ZhihuReplyEditor data={zhihuData} sourceUnits={sourceUnits} targetUnits={targetUnits} draftUnits={draftUnits}
                 nativeDocument={!!nativeZhihuData} buildRelation={nativeZhihuData ? input => sendPagedZhihuRelation(nativeZhihuData, input) : undefined}
                 relationType={localRelationType} renderSendControls={renderSendControls} onBusyChange={setLocalSending}
                 correctionMode={secondaryRelationType === 'width-adjustment' ? 'width-adjustment' : 'text-correction'}
@@ -4230,7 +4217,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
               describeUnit={describeUnit}
               traceDistance={traceDistance}
               traceDepths={traceDepths} onTraceDepthChange={changeTraceDepth}
-              traceReadingControls={traceEntries.length>0?<DeferredWorkbench label="追溯阅读" blocksDrawing><TraceReadingController scopeKey={readingScopeKey} scopeIds={readingScope} allowedIds={readingAllowed}
+              traceReadingControls={traceEntries.length>0?<DeferredWorkbench label={t('追溯阅读')} blocksDrawing><TraceReadingController scopeKey={readingScopeKey} scopeIds={readingScope} allowedIds={readingAllowed}
                 direction={traceDirection} order={readingOrder} onOrder={setReadingOrder} placementOrder={messageWindow.structureOrder}
                 path={traceEntries.map(entry=>entry.ids)} focusId={readingFocusId} focusLocated={!!readingFocusId&&readingAnchorId===readingFocusId} incoming={currentTraceEntry?.readingContext??[]}
                 onNavigationChange={changeReadingNavigation}
@@ -4283,7 +4270,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
               newMessageContent={newMessageContent}
               setNewMessageContent={setNewMessageContent}
               composerRefreshKey={composerRefreshKey}
-              contributionGroups={totalConsumption?totalConsumption.groups:[{type:primaryContributionType(relationType,secondaryRelationType),label:relationType?relationTypeName(relationType):'文本',count:0,...contributionRef.current(primaryContributionType(relationType,secondaryRelationType)),total:0}]}
+              contributionGroups={totalConsumption?totalConsumption.groups:[{type:primaryContributionType(relationType,secondaryRelationType),label:relationType?relationDisplayName(relationType):t('文本'),count:0,...contributionRef.current(primaryContributionType(relationType,secondaryRelationType)),total:0}]}
               onContributionChange={composer.setContribution}
               recommendationAmount={recommendationAmount}
               setRecommendationAmount={setRecommendationAmount}
@@ -4349,27 +4336,27 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
         }}/>
       <PromptModal
         open={showUnauthenticatedNotice}
-        title="当前未登录"
-        message={'当前未登录，只能查看消息，无法发送消息。\n登录、注册按钮在右上角。\n登录后可参与讨论。'}
-        confirmText="已阅"
+        title={t('当前未登录')}
+        message={t('当前未登录，只能查看消息，无法发送消息。\n登录、注册按钮在右上角。\n登录后可参与讨论。')}
+        confirmText={t('已阅')}
         onConfirm={() => setShowUnauthenticatedNotice(false)}
       />
-      {showRegistrationGuide && <DeferredWorkbench label="新手提示"><RegistrationGuideHint
+      {showRegistrationGuide && <DeferredWorkbench label={t('新手提示')}><RegistrationGuideHint
         open={showRegistrationGuide}
         onClose={() => setShowRegistrationGuide(false)}
       /></DeferredWorkbench>}
 
       <PromptModal
         open={confirmStandaloneSend}
-        title="确认发送文本消息"
-        message="候选区、来源集合或目标集合中已有消息，但尚未选择关系类型。继续发送将只发布文本消息，不会建立关系。"
-        confirmText="仍然发送"
+        title={t('确认发送文本消息')}
+        message={t('候选区、来源集合或目标集合中已有消息，但尚未选择关系类型。继续发送将只发布文本消息，不会建立关系。')}
+        confirmText={t('仍然发送')}
         onConfirm={() => { setConfirmStandaloneSend(false); void handleSendClick(true); }}
         onCancel={() => setConfirmStandaloneSend(false)}
       />
 
       <LeaderboardController ref={leaderboardRef}
-        scopeLabel={discussionPage ? '已加载的消息' : undefined}
+        scopeLabel={discussionPage ? t('已加载的消息') : undefined}
         catalogVersion={catalogVersion} useCatalogRows={catalogComputationsCurrent}
         catalog={catalog} globalReady={!onDemand || isPreloaded || catalogReady} globalRows={onDemand && !isPreloaded ? globalRows : undefined}
         onRefresh={refreshLeaderboard}
@@ -4383,18 +4370,18 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
 
       <PromptModal
         open={alertMessage !== null}
-        title="提示"
+        title={t('提示')}
         message={renderAlertMessage(alertMessage ?? '')}
-        confirmText="已阅"
+        confirmText={t('已阅')}
         onConfirm={() => setAlertMessage(null)}
       />
 
-      {(decorationPopup || tagPopup || mergeInfoPopup) && <DeferredWorkbench label="关系记录">
+      {(decorationPopup || tagPopup || mergeInfoPopup) && <DeferredWorkbench label={t('关系记录')}>
         <RelationRecordPopups messages={messages} edges={displayStanceEdges} decorationPopup={decorationPopup} tagPopup={tagPopup} mergeInfoPopup={mergeInfoPopup}
           onCloseDecoration={() => setDecorationPopup(null)} onCloseTag={() => setTagPopup(null)} onCloseMerge={() => setMergeInfoPopup(null)} />
       </DeferredWorkbench>}
       {comparisonPopup && (
-        <DeferredWorkbench label="更正对比">
+        <DeferredWorkbench label={t('更正对比')}>
         <CorrectionComparisonPopup
           popup={comparisonPopup}
           messages={messages}

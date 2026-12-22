@@ -1,12 +1,14 @@
+import { useTranslation } from '../../i18n/useTranslation';
 import React,{useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import type {Box,FrameViewSize} from '../../utils/frameLayout';
 import {FRAME_SCROLLBAR,type FrameScroll} from '../../utils/frameViewports';
 
 const stop=(event:React.SyntheticEvent)=>event.stopPropagation();
 function FrameSizeGrip({id,size,mode,direction=1,onSize,label,style,children}:{id:string;size:FrameViewSize;mode:'width'|'height'|'both';direction?:1|-1;onSize:(size:FrameViewSize)=>void;label:string;style:React.CSSProperties;children?:ReactNode}){
+  const t = useTranslation();
   const drag=useRef<{x:number;y:number;width:number;height:number;scaleX:number;scaleY:number}|null>(null);
-  const title=mode==='width'?(direction===-1?'向左拖动加宽，向右拖动缩小；固定左上角':'横向拖动调整宽度；左右键微调'):mode==='height'?(direction===-1?'向上拖动增高，向下拖动缩小；固定左上角':'纵向拖动调整高度；上下键微调'):'拖动调整宽高；方向键微调';
-  return <button type="button" data-frame-resize={id} aria-label={`${label} ${id}`} title={title}
+  const title=mode==='width'?(direction===-1?t('向左拖动加宽，向右拖动缩小；固定左上角'):t('横向拖动调整宽度；左右键微调')):mode==='height'?(direction===-1?t('向上拖动增高，向下拖动缩小；固定左上角'):t('纵向拖动调整高度；上下键微调')):t('拖动调整宽高；方向键微调');
+  return <button type="button" data-frame-resize={id} data-resize-mode={mode} aria-label={`${label} ${id}`} title={title}
     onClick={stop} onDoubleClick={stop} onMouseDown={stop} onMouseUp={stop}
     onPointerDown={event=>{event.stopPropagation();const canvas=event.currentTarget.closest<HTMLElement>('[data-jump-canvas]'),bounds=canvas?.getBoundingClientRect();
       drag.current={x:event.clientX,y:event.clientY,width:size.width,height:size.height,scaleX:canvas?.offsetWidth&&bounds?.width?bounds.width/canvas.offsetWidth:1,scaleY:canvas?.offsetHeight&&bounds?.height?bounds.height/canvas.offsetHeight:1};event.currentTarget.setPointerCapture?.(event.pointerId);}}
@@ -24,47 +26,49 @@ function FrameDimension({label,value,min,onChange}:{label:string;value:number;mi
     style={{width:66,padding:'2px 3px',border:'1px solid var(--line-475569)',borderRadius:3,background:'var(--surface-111827)',color:'var(--ink-e2e8f0)'}}/>;
 }
 export function FrameViewportTools({id,size,natural,onChange,full=false,onToggleFull,collapsed=false,onToggleCollapsed,headerHidden=false,onToggleHeader,compactTitle}:{id:string;size?:FrameViewSize;natural:FrameViewSize;onChange:(value:FrameViewSize|undefined)=>void;full?:boolean;onToggleFull?:()=>void;collapsed?:boolean;onToggleCollapsed?:()=>void;headerHidden?:boolean;onToggleHeader?:()=>void;compactTitle?:string}){
+  const t = useTranslation();
   const value=size??natural;
   return <div data-frame-size-controls={id} data-frame-compact-toolbar={headerHidden||undefined} onClick={stop} onDoubleClick={stop} onMouseDown={stop} onMouseUp={stop} onKeyDown={stop} style={{fontSize:11,color:'var(--ink-cbd5e1)',cursor:'default',display:'flex',gap:6,alignItems:'center',flexWrap:'wrap',
     ...(headerHidden?{padding:'5px 8px',minHeight:36,boxSizing:'border-box',border:'1px solid var(--line-444)',borderRadius:6,background:'var(--surface-1f1f1f)'}:{})}}>
-    {headerHidden&&<span data-frame-compact-title="true" title={`${compactTitle??'框架'}\n${id}`} style={{flex:'1 1 100px',minWidth:0,maxWidth:'28ch',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',fontWeight:600}}>{compactTitle??'框架'}</span>}
-    {onToggleHeader&&<button type="button" aria-label={`${headerHidden?'显示':'隐藏'}上方消息卡 ${id}`} aria-pressed={headerHidden} onClick={onToggleHeader}>{headerHidden?'显示上方消息卡':'隐藏上方消息卡'}</button>}
-    {onToggleCollapsed&&<button type="button" aria-label={`${collapsed?'展开':'收起'}下方框架 ${id}`} aria-expanded={!collapsed} onClick={onToggleCollapsed}>{collapsed?'展开下方框架':'收起下方框架'}</button>}
-    {!collapsed&&onToggleFull&&<button type="button" aria-label={`${full?'还原尺寸':'完全展开'} ${id}`} aria-pressed={full}
-      title={full?'恢复展开前的框架尺寸和滚动位置':'按全部内容的大小显示框架，不限制宽高'} onClick={onToggleFull}>{full?'还原尺寸':'完全展开'}</button>}
-    {!collapsed&&<button type="button" aria-label={`自适应尺寸 ${id}`} disabled={!size&&!full} title="清除自定宽高，按当前视图空间自动安排框架尺寸"
-      onClick={()=>{if(full)onToggleFull?.();onChange(undefined);}}>自适应尺寸</button>}
-    {!collapsed&&!full&&!headerHidden&&<div role="group" aria-label={`框架尺寸 ${id}`} style={{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap',flexBasis:'100%',paddingTop:4}}>
-      <label>宽 <FrameDimension label={`框架宽度 ${id}`} min={240} value={value.width} onChange={width=>onChange({...value,width})}/></label>
-      <label>高 <FrameDimension label={`框架高度 ${id}`} min={120} value={value.height} onChange={height=>onChange({...value,height})}/></label>
-      <span title="也可以拖动框架边缘调整宽高">仅本次查看</span>
+    {headerHidden&&<span data-frame-compact-title="true" title={`${compactTitle??t('框架')}\n${id}`} style={{flex:'1 1 100px',minWidth:0,maxWidth:'28ch',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',fontWeight:600}}>{compactTitle??t('框架')}</span>}
+    {onToggleHeader&&<button type="button" aria-label={t('{0}上方消息卡 {1}', headerHidden?t('显示'):t('隐藏'), id)} aria-pressed={headerHidden} onClick={onToggleHeader}>{headerHidden?t('显示上方消息卡'):t('隐藏上方消息卡')}</button>}
+    {onToggleCollapsed&&<button type="button" aria-label={t('{0}下方框架 {1}', collapsed?t('展开'):t('收起'), id)} aria-expanded={!collapsed} onClick={onToggleCollapsed}>{collapsed?t('展开下方框架'):t('收起下方框架')}</button>}
+    {!collapsed&&onToggleFull&&<button type="button" aria-label={`${full?t('还原尺寸'):t('完全展开')} ${id}`} aria-pressed={full}
+      title={full?t('恢复展开前的框架尺寸和滚动位置'):t('按全部内容的大小显示框架，不限制宽高')} onClick={onToggleFull}>{full?t('还原尺寸'):t('完全展开')}</button>}
+    {!collapsed&&<button type="button" aria-label={t('自适应尺寸 {0}', id)} disabled={!size&&!full} title={t('清除自定宽高，按当前视图空间自动安排框架尺寸')}
+      onClick={()=>{if(full)onToggleFull?.();onChange(undefined);}}>{t('自适应尺寸')}</button>}
+    {!collapsed&&!full&&!headerHidden&&<div role="group" aria-label={t('框架尺寸 {0}', id)} style={{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap',flexBasis:'100%',paddingTop:4}}>
+      <label>{t('宽 ')}<FrameDimension label={t('框架宽度 {0}', id)} min={240} value={value.width} onChange={width=>onChange({...value,width})}/></label>
+      <label>{t('高 ')}<FrameDimension label={t('框架高度 {0}', id)} min={120} value={value.height} onChange={height=>onChange({...value,height})}/></label>
+      <span title={t('也可以拖动框架边缘调整宽高')}>{t('仅本次查看')}</span>
     </div>}
   </div>;
 }
 
 export function FrameViewportScrollbars({id,rect,content,scroll,onScroll,onSize,resized}:{id:string;rect:Box;content:FrameViewSize;scroll:FrameScroll;onScroll:(scroll:FrameScroll)=>void;onSize:(size:FrameViewSize)=>void;resized:boolean}){
+  const t = useTranslation();
   const horizontal=useRef<HTMLDivElement>(null),vertical=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{if(horizontal.current)horizontal.current.scrollLeft=scroll.left;if(vertical.current)vertical.current.scrollTop=scroll.top;},[scroll.left,scroll.top,rect.width,rect.height]);
   const common:React.CSSProperties={position:'absolute',zIndex:20,pointerEvents:'auto',background:'var(--surface-18212e)',overscrollBehavior:'contain',scrollbarColor:'var(--ink-64748b) var(--ink-18212e)'};
   return <>
-    {resized&&<><div ref={horizontal} data-frame-scrollbar={id} aria-label={`框架水平滚动条 ${id}`} tabIndex={0}
+    {resized&&<><div ref={horizontal} data-frame-scrollbar={id} aria-label={t('框架水平滚动条 {0}', id)} tabIndex={0}
       onScroll={event=>onScroll({...scroll,left:event.currentTarget.scrollLeft})}
       style={{...common,left:rect.x,top:rect.y+rect.height-FRAME_SCROLLBAR,width:rect.width-FRAME_SCROLLBAR,height:FRAME_SCROLLBAR,overflowX:'scroll',overflowY:'hidden'}}>
       <div style={{width:content.width,height:1}}/>
-    </div><div ref={vertical} data-frame-scrollbar={id} aria-label={`框架垂直滚动条 ${id}`} tabIndex={0}
+    </div><div ref={vertical} data-frame-scrollbar={id} aria-label={t('框架垂直滚动条 {0}', id)} tabIndex={0}
       onScroll={event=>onScroll({...scroll,top:event.currentTarget.scrollTop})}
       style={{...common,left:rect.x+rect.width-FRAME_SCROLLBAR,top:rect.y,width:FRAME_SCROLLBAR,height:rect.height-FRAME_SCROLLBAR,overflowY:'scroll',overflowX:'hidden'}}>
       <div style={{height:content.height,width:1}}/>
     </div></>}
-    <FrameSizeGrip id={id} size={rect} mode="width" onSize={onSize} label="从右边缘调整框架宽度"
+    <FrameSizeGrip id={id} size={rect} mode="width" onSize={onSize} label={t('从右边缘调整框架宽度')}
       style={{...common,left:rect.x+rect.width+1,top:rect.y+8,width:8,height:Math.max(20,rect.height-24),border:0,background:'transparent',cursor:'col-resize'}}/>
-    <FrameSizeGrip id={id} size={rect} mode="width" direction={-1} onSize={onSize} label="从左边缘调整框架宽度"
+    <FrameSizeGrip id={id} size={rect} mode="width" direction={-1} onSize={onSize} label={t('从左边缘调整框架宽度')}
       style={{...common,left:rect.x-5,top:rect.y+8,width:8,height:Math.max(20,rect.height-24),border:0,background:'transparent',cursor:'col-resize'}}/>
-    <FrameSizeGrip id={id} size={rect} mode="height" onSize={onSize} label="从下边缘调整框架高度"
+    <FrameSizeGrip id={id} size={rect} mode="height" onSize={onSize} label={t('从下边缘调整框架高度')}
       style={{...common,left:rect.x+8,top:rect.y+rect.height+1,width:Math.max(20,rect.width-24),height:8,border:0,background:'transparent',cursor:'row-resize'}}/>
-    <FrameSizeGrip id={id} size={rect} mode="height" direction={-1} onSize={onSize} label="从上边缘调整框架高度"
+    <FrameSizeGrip id={id} size={rect} mode="height" direction={-1} onSize={onSize} label={t('从上边缘调整框架高度')}
       style={{...common,left:rect.x+8,top:rect.y-5,width:Math.max(20,rect.width-24),height:8,border:0,background:'transparent',cursor:'row-resize'}}/>
-    <FrameSizeGrip id={id} size={rect} mode="both" onSize={onSize} label="拖动调整框架大小"
+    <FrameSizeGrip id={id} size={rect} mode="both" onSize={onSize} label={t('拖动调整框架大小')}
       style={{...common,left:rect.x+rect.width-16,top:rect.y+rect.height-16,width:16,height:16,cursor:'nwse-resize'}}>◢</FrameSizeGrip>
   </>;
 }

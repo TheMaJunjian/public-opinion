@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { WorkbenchSnapshot } from '@gonglun/core';
 import { WorkbenchStore, type SnapshotQuery } from './workbench';
 
@@ -136,7 +137,7 @@ export function syncGlobalCatalog(options: {
         await options.idle(abort.signal);
         const page = await request({ after: checkpoint.after, regionId: checkpoint.snapshot.regionId });
         if (stopped || resetRequested) return;
-        if (page.sequence < checkpoint.after || (page.hasMore && page.sequence === checkpoint.after)) throw new Error('全局消息同步进度无效');
+        if (page.sequence < checkpoint.after || (page.hasMore && page.sequence === checkpoint.after)) throw new Error(translate('全局消息同步进度无效'));
         const unchanged = checkpoint.complete && page.sequence === checkpoint.after && !page.messages.length
           && !page.relations.length && !page.removedMessageIds?.length;
         rememberChanges(page); store.apply(page);
@@ -190,14 +191,14 @@ export function syncGlobalCatalog(options: {
       schedule();
     },
     refresh: () => new Promise<boolean>((resolve, reject) => {
-      if (stopped) { reject(new Error('讨论同步已停止')); return; }
+      if (stopped) { reject(new Error(translate('讨论同步已停止'))); return; }
       waiters.add({ resolve, reject });
       if (timer) { clearTimeout(timer); timer = undefined; }
       schedule();
     }),
     stop() {
       stopped = true; abort.abort(); if (timer) clearTimeout(timer);
-      for (const waiter of waiters) waiter.reject(new Error('讨论同步已停止'));
+      for (const waiter of waiters) waiter.reject(new Error(translate('讨论同步已停止')));
       waiters.clear();
     },
   };

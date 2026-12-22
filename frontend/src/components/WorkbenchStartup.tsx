@@ -1,8 +1,10 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { Suspense, useLayoutEffect, useState, type ReactNode } from 'react';
 import PromptModal from './PromptModal';
 
 export function PageLoadingPrompt() {
-  return <PromptModal open title="正在加载" message="正在加载界面，请稍候…" hideActions lockScroll={false} onConfirm={() => undefined} />;
+  const t = useTranslation();
+  return <PromptModal open title={t('正在加载')} message={t('正在加载界面，请稍候…')} hideActions lockScroll={false} onConfirm={() => undefined} />;
 }
 
 /** Commit and paint the prompt before even starting the expensive route import. */

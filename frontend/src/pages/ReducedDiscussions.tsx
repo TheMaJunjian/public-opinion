@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { FeedPreview } from '@gonglun/core';
@@ -10,6 +11,7 @@ interface Props {
 }
 
 function ReducedList({ saving, restore }: Props) {
+  const t = useTranslation();
   const [rows, setRows] = useState<FeedPreview[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -29,7 +31,7 @@ function ReducedList({ saving, restore }: Props) {
         .map(row => [row.id, row])).values()]);
       setCursor(result.nextCursor);
     } catch (failure) {
-      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : '列表暂时无法读取');
+      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : t('列表暂时无法读取'));
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
@@ -56,20 +58,21 @@ function ReducedList({ saving, restore }: Props) {
     }
   }
   return <div className="feed-reduced-list">
-    <p>只有你能查看这份列表。恢复展示免费，已有关注和投入保持不变。</p>
-    {restored && <p role="status">已恢复展示，关注状态不变。</p>}
+    <p>{t('只有你能查看这份列表。恢复展示免费，已有关注和投入保持不变。')}</p>
+    {restored && <p role="status">{t('已恢复展示，关注状态不变。')}</p>}
     {rows.map(item => <div key={item.id} className="feed-reduced-item">
       <Link to={discussionPath(item.id)} state={{ fromFeed: true }}>{item.excerpt}</Link>
-      <button type="button" disabled={loading || saving} onClick={() => void show(item)}>恢复展示</button>
+      <button type="button" disabled={loading || saving} onClick={() => void show(item)}>{t('恢复展示')}</button>
     </div>)}
-    {error ? <p role="alert">{error} <button type="button" onClick={() => void load(cursor ?? undefined)}>重试</button></p>
-      : loading ? <p role="status">正在读取…</p>
-        : cursor ? <button type="button" disabled={saving} onClick={() => void load(cursor)}>查看更多已减少的讨论</button>
-          : !rows.length && <p>这里没有可恢复的讨论。</p>}
+    {error ? <p role="alert">{error} <button type="button" onClick={() => void load(cursor ?? undefined)}>{t('重试')}</button></p>
+      : loading ? <p role="status">{t('正在读取…')}</p>
+        : cursor ? <button type="button" disabled={saving} onClick={() => void load(cursor)}>{t('查看更多已减少的讨论')}</button>
+          : !rows.length && <p>{t('这里没有可恢复的讨论。')}</p>}
   </div>;
 }
 
 export default function ReducedDiscussions(props: Props) {
+  const t = useTranslation();
   const [params, setParams] = useSearchParams();
   const open = params.get('reduced') === '1';
   function toggle() {
@@ -79,7 +82,7 @@ export default function ReducedDiscussions(props: Props) {
     setParams(next, { replace: true });
   }
   return <div className="feed-reduced">
-    <button type="button" aria-expanded={open} onClick={toggle}>管理已减少的讨论</button>
+    <button type="button" aria-expanded={open} onClick={toggle}>{t('管理已减少的讨论')}</button>
     {open && <ReducedList {...props} />}
   </div>;
 }

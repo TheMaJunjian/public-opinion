@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { DemoEdge, DemoMessage } from './modelBridge';
 import type { RelationTargetLayout } from '../types';
 import { CARD_W, MIN_CARD_H, GRID_LEFT, GRID_TOP, COL_GAP, ROW_GAP, FRAME_PAD, MERGE_CARD_H, CANVAS_BOTTOM_PAD, COMPACT_FRAME_HEADER_HEIGHT } from './layout';
@@ -109,7 +110,7 @@ class Frontier {
 /** Measure each organization once, then place immutable blocks and emit their cards once. */
 export type DiscussionLayoutComputer = typeof layoutDiscussion;
 export function computeFrameSceneLayout(input: SceneLayoutInput, discussionComputer?: DiscussionLayoutComputer): SceneLayoutResult {
-  if(input.discussionLayout&&!discussionComputer)throw new Error('讨论布局需要提供计算器');
+  if(input.discussionLayout&&!discussionComputer)throw new Error(translate('讨论布局需要提供计算器'));
   const messages = new Map(input.allMessages.map(message => [message.id, message]));
   const textIds = new Set(input.allMessages.filter(hasDiscussionText).map(message => message.id));
   const regionsByTarget = new Map<string, DiscussionRegionInput[]>();

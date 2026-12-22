@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { DemoEdge, DemoMessage } from './modelBridge';
 import type { DiscussionTextCounts } from './discussionRegionStats';
 import { isDiscussionType, isReviewDiscussionType, type DiscussionType } from './discussionTypes';
@@ -53,11 +54,11 @@ export function layoutDiscussion(items: readonly DiscussionLayoutItem[], edges: 
     regions?: readonly DiscussionRegionInput[];
     textIds?: ReadonlySet<string>;
     relationCatalog?: ReadonlyMap<string, Pick<DemoMessage, 'createdAt' | 'sequence'>> } = {}) {
-  if (!Number.isFinite(columnGap) || columnGap < 0 || !Number.isFinite(rowGap) || rowGap < 0) throw new Error('讨论布局间距无效');
+  if (!Number.isFinite(columnGap) || columnGap < 0 || !Number.isFinite(rowGap) || rowGap < 0) throw new Error(translate('讨论布局间距无效'));
   const byId = new Map<string, DiscussionLayoutItem>();
   for (const item of items) {
-    if (byId.has(item.id)) throw new Error('讨论布局包含重复消息');
-    if (!Number.isFinite(item.width) || item.width <= 0 || !Number.isFinite(item.height) || item.height <= 0) throw new Error('讨论布局尺寸无效');
+    if (byId.has(item.id)) throw new Error(translate('讨论布局包含重复消息'));
+    if (!Number.isFinite(item.width) || item.width <= 0 || !Number.isFinite(item.height) || item.height <= 0) throw new Error(translate('讨论布局尺寸无效'));
     byId.set(item.id, item);
   }
   const regionsByTarget = new Map<string, Partial<Record<DiscussionRegionInput['type'], DiscussionRegionInput>>>();

@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 /** Read a JSON object's large message arrays one record at a time. Offsets are
  * UTF-8 byte positions, so later Blob.slice reads never need the whole string. */
 export type JsonRange = [start: number, end: number];
@@ -19,7 +20,7 @@ export async function scanJsonArchive(blob: Blob, record: (field: 'messages' | '
   let fragments: Uint8Array[] = [];
   const metadata: Record<string, unknown> = {}, keys = new Set<string>(), decoder = new TextDecoder('utf-8', { fatal: true });
   const whitespace = (byte: number) => byte === 32 || byte === 9 || byte === 10 || byte === 13;
-  const invalid = () => { throw new Error('JSON 文件结构不完整或格式无效'); };
+  const invalid = () => { throw new Error(translate('JSON 文件结构不完整或格式无效')); };
   const finish = (bytes: Uint8Array, end: number, absolute: number) => {
     fragments.push(bytes.subarray(segment, end));
     let content: Uint8Array;

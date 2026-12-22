@@ -1,8 +1,9 @@
+import { translate } from '../../../i18n/messages';
 import type {Relation} from '../../../types';
 import type {ContainerEffect} from './containerEffect';
 
 export type JoinTargetLocation='container'|'nested'|'outside';
-export const JOIN_TARGET_LOCATION_LABELS:Record<JoinTargetLocation,string>={container:'本容器',nested:'嵌套容器中',outside:'范围外'};
+export const JOIN_TARGET_LOCATION_LABELS:Record<JoinTargetLocation,string>={get container() { return translate('本容器'); },get nested() { return translate('嵌套容器中'); },get outside() { return translate('范围外'); }};
 export type JoinRecordEntry={id:string;adopted:boolean;targets:{id:string;adopted:boolean;location:JoinTargetLocation}[]};
 
 /** Record adoption and target location are separate facts, both from current ownership. */

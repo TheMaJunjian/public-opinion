@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { useEffect, useState } from 'react';
 import PromptModal from './PromptModal';
 
@@ -5,6 +6,7 @@ import { currentBuildId } from '../utils/buildId';
 
 export default function AppUpdateNotice({ buildId = currentBuildId, enabled = import.meta.env.PROD,
   onRefresh = () => window.location.reload() }: { buildId?: string; enabled?: boolean; onRefresh?: () => void }) {
+  const t = useTranslation();
   const [available, setAvailable] = useState<string | null>(null);
   const [deferred, setDeferred] = useState<string | null>(null);
   useEffect(() => {
@@ -40,7 +42,7 @@ export default function AppUpdateNotice({ buildId = currentBuildId, enabled = im
       window.removeEventListener('vite:preloadError', checkNow);
     };
   }, [buildId, enabled]);
-  return <PromptModal open={!!available && available !== deferred} title="版本更新"
-    message="发现新版本，刷新后即可使用新功能。请先保存正在编辑的内容。"
-    confirmText="立即刷新" cancelText="稍后处理" onConfirm={onRefresh} onCancel={() => setDeferred(available)} />;
+  return <PromptModal open={!!available && available !== deferred} title={t('版本更新')}
+    message={t('发现新版本，刷新后即可使用新功能。请先保存正在编辑的内容。')}
+    confirmText={t('立即刷新')} cancelText={t('稍后处理')} onConfirm={onRefresh} onCancel={() => setDeferred(available)} />;
 }

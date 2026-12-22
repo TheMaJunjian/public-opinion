@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { useContext, useEffect, useRef, useState, type RefObject } from 'react';
 import { WorkbenchDrawingContext } from '../context/WorkbenchDrawingContext';
 
@@ -14,6 +15,7 @@ interface Props {
 
 /** Follow the last mounted message, even when the graph reserves more canvas below it. */
 export default function MessagePagination({ parent, loadedCount, hasMore, loading, showLoadingNotice = true, panelRef, onMore, onError }: Props) {
+  const t = useTranslation();
   const tasks = useContext(WorkbenchDrawingContext);
   const footerRef = useRef<HTMLDivElement>(null);
   const inFlight = useRef<Promise<void> | null>(null);
@@ -40,7 +42,7 @@ export default function MessagePagination({ parent, loadedCount, hasMore, loadin
       void promise.catch(error => {
         // Loading/row-count updates replace the observer effect while a body
         // request is pending. Its error still belongs to this mounted scope.
-        if (mounted.current && scope.current === requestedScope) { failed.current = true; const message = error instanceof Error ? error.message : '消息加载失败'; setError(message); onError(message); }
+        if (mounted.current && scope.current === requestedScope) { failed.current = true; const message = error instanceof Error ? error.message : t('消息加载失败'); setError(message); onError(message); }
       }).finally(() => { if (inFlight.current === promise) inFlight.current = null; });
     };
     const check = () => {
@@ -72,14 +74,12 @@ export default function MessagePagination({ parent, loadedCount, hasMore, loadin
     };
   }, [parent, loadedCount, hasMore, loading, panelRef, onMore, onError, retry, tasks]);
   return <>
-    <div ref={footerRef} style={{ padding: 16, textAlign: 'center', color: 'var(--ink-94a3b8)', fontSize: 12 }}>
-      当前已显示 {loadedCount} 条消息。{hasMore ? '继续浏览将按时间显示后续消息。' : loading ? '' : '当前范围已全部显示。'}
-    </div>
+    <div ref={footerRef} style={{ padding: 16, textAlign: 'center', color: 'var(--ink-94a3b8)', fontSize: 12 }}>{t('当前已显示 {0} 条消息。{1}', loadedCount, hasMore ? t('继续浏览将按时间显示后续消息。') : loading ? '' : t('当前范围已全部显示。'))}</div>
     {(loading && showLoadingNotice || error) && <div data-message-loading-notice style={{ position: 'sticky', bottom: 8, height: 0, zIndex: 26, pointerEvents: 'none' }}>
       <div role={error ? 'alert' : 'status'} aria-live="polite" style={{ position: 'absolute', bottom: 0, left: 12, maxWidth: 'calc(100% - 24px)', padding: '6px 10px',
         borderRadius: 4, background: 'var(--surface-141414)', color: 'var(--ink-94a3b8)', fontSize: 12, pointerEvents: error ? 'auto' : 'none' }}>
-        {error ? `消息加载失败：${error}` : '正在加载消息…'}
-        {error && <button type="button" onClick={() => { failed.current = false; setError(null); setRetry(value => value + 1); }} style={{ marginLeft: 8 }}>重试加载消息</button>}
+        {error ? t('消息加载失败：{0}', error) : t('正在加载消息…')}
+        {error && <button type="button" onClick={() => { failed.current = false; setError(null); setRetry(value => value + 1); }} style={{ marginLeft: 8 }}>{t('重试加载消息')}</button>}
       </div>
     </div>}
   </>;

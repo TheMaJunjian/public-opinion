@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { isReviewAudit, type WorkbenchSnapshot } from '@gonglun/core';
 export type { WorkbenchSnapshot } from '@gonglun/core';
 import type { Message, Relation, ScopeView, User, MessageStakes } from '../types';
@@ -74,7 +75,7 @@ export class WorkbenchStore {
     this.sequence = Math.max(this.sequence, page.sequence);
   }
   snapshot(): WorkbenchSnapshot {
-    if (!this.scope) throw new Error('尚未载入讨论');
+    if (!this.scope) throw new Error(translate('尚未载入讨论'));
     return {
       ...(this.regionId ? { regionId: this.regionId } : {}),
       ...(this.windowed ? { windowed: true } : {}),
@@ -194,9 +195,9 @@ export function syncWorkbench(options: SyncOptions) {
           ...(demand.kind === 'ids' ? { ids: demand.ids } : {}),
         });
         if (stopped) return;
-        if (demand.ids?.some(id => !page.messages.some(message => message.id === id))) throw new Error(`未找到消息 ${demand.ids.join('、')}`);
+        if (demand.ids?.some(id => !page.messages.some(message => message.id === id))) throw new Error(translate('未找到消息 {0}', demand.ids.join('、')));
         if (demand.kind !== 'ids') {
-          if (next && demand.kind === 'more' && page.nextCursor === next) throw new Error('消息分页游标未前进');
+          if (next && demand.kind === 'more' && page.nextCursor === next) throw new Error(translate('消息分页游标未前进'));
           pageCursors.set(demand.parent, page.nextCursor ?? null); viewParent = demand.parent;
         }
         store.apply({ ...page, scope: store.snapshot().scope }); pendingSnapshot = true;
@@ -205,7 +206,7 @@ export function syncWorkbench(options: SyncOptions) {
       do {
         const page = await request({ parent: options.parent, ...(viewParent.startsWith('related:') ? { relatedTo: viewParent.slice(8) } : { viewParent }), after: cursor, knownIds: store.snapshot().messages.map(message => message.id), ...(regionId ? { regionId } : {}) });
         if (stopped) return;
-        if (page.sequence < cursor || (page.hasMore && page.sequence === cursor)) throw new Error('同步游标未前进');
+        if (page.sequence < cursor || (page.hasMore && page.sequence === cursor)) throw new Error(translate('同步游标未前进'));
         pendingSnapshot ||= page.sequence!==cursor || page.messages.length>0 || !!page.removedMessageIds?.length;
         store.apply(page); cursor = page.sequence; more = !!page.hasMore;
         if (page.nextCursor) pageCursors.set(viewParent, page.nextCursor);
@@ -255,7 +256,7 @@ export function syncWorkbench(options: SyncOptions) {
   }
   void refresh();
   const demand = (kind: Demand['kind'], parent: string, ids?: string[]) => new Promise<void>((resolve, reject) => {
-    if (stopped) { reject(new Error('同步已停止')); return; }
+    if (stopped) { reject(new Error(translate('同步已停止'))); return; }
     demands.push({ kind, parent, ids, resolve, reject }); loadingParents.add(parent); reportPages(); schedule();
   });
   return {
@@ -275,7 +276,7 @@ export function syncWorkbench(options: SyncOptions) {
     reload() { reset = true; schedule(); },
     catchUp() { schedule(); },
     refresh(): Promise<boolean> {
-      if (stopped) return Promise.reject(new Error('同步已停止'));
+      if (stopped) return Promise.reject(new Error(translate('同步已停止')));
       return new Promise((resolve, reject) => { waitingRefreshes.add({ resolve, reject }); schedule(); });
     },
     stop() {
@@ -287,10 +288,10 @@ export function syncWorkbench(options: SyncOptions) {
         window.removeEventListener('focus', wake);
       }
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', wake);
-      for (const waiter of waitingRefreshes) waiter.reject(new Error('同步已停止'));
+      for (const waiter of waitingRefreshes) waiter.reject(new Error(translate('同步已停止')));
       waitingRefreshes.clear();
-      for (const demand of demands.splice(0)) demand.reject(new Error('同步已停止'));
-      for (const demand of activeDemands) demand.reject(new Error('同步已停止'));
+      for (const demand of demands.splice(0)) demand.reject(new Error(translate('同步已停止')));
+      for (const demand of activeDemands) demand.reject(new Error(translate('同步已停止')));
     },
   };
 }

@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { DemoMessage } from './modelBridge';
 import { relationLabelPart } from '@gonglun/core';
 
@@ -5,8 +6,8 @@ import { relationLabelPart } from '@gonglun/core';
 export type DiscussionType = 'agree' | 'disagree' | 'recommend' | 'archive' | 'reply' | 'review-pass' | 'review-reject';
 export const discussionTypes: readonly DiscussionType[] = ['agree', 'disagree', 'recommend', 'archive', 'reply', 'review-pass', 'review-reject'];
 export const discussionLabels: Record<DiscussionType, string> = {
-  agree: '支持', disagree: '反驳', recommend: '推荐', archive: '冷藏', reply: '回复',
-  'review-pass': '审核通过', 'review-reject': '审核不通过',
+  get agree() { return translate('支持'); }, get disagree() { return translate('反驳'); }, get recommend() { return translate('推荐'); }, get archive() { return translate('冷藏'); }, get reply() { return translate('回复'); },
+  get 'review-pass'() { return translate('审核通过'); }, get 'review-reject'() { return translate('审核不通过'); },
 };
 export const isDiscussionType = (value: string): value is DiscussionType => discussionTypes.includes(value as DiscussionType);
 export const isReviewDiscussionType = (value: string | undefined) => value === 'review-pass' || value === 'review-reject';

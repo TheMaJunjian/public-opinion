@@ -1,3 +1,4 @@
+import { useTranslation } from '../../i18n/useTranslation';
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { DemoMessage, UnitSelection } from '../../utils/modelBridge';
 import type { DiscussionSummary } from '../../utils/discussionSummaries';
@@ -18,6 +19,7 @@ export default function DiscussionSummaries({ summaries, boxes, labelObstacles =
   onView?: (id: string) => void; clipFor: (id: string) => Box | undefined; width: number; height: number;
   hiddenRelationIds?: ReadonlySet<string>; onToggleRelationVisibility?: (id: string) => void;
 }) {
+  const t = useTranslation();
   const theme = useTheme(), textRefs = useRef<Record<string, SVGTextElement | null>>({});
   const [metrics, setMetrics] = useState<SummaryLabelMetrics>({});
   const [expandedSummaries, setExpandedSummaries] = useState<ReadonlySet<string>>(() => new Set());
@@ -27,7 +29,8 @@ export default function DiscussionSummaries({ summaries, boxes, labelObstacles =
     if (expanded) next.add(key); else next.delete(key);
     return next;
   });
-  const connectors = useMemo(() => layoutDiscussionSummaryEdges(summaries, boxes, labelObstacles, metrics), [summaries, boxes, labelObstacles, metrics]);
+  const connectors = useMemo(() => layoutDiscussionSummaryEdges(summaries, boxes, labelObstacles, metrics, t),
+    [summaries, boxes, labelObstacles, metrics, t]);
   useLayoutEffect(() => {
     const measured: Record<string, { width: number; height: number }> = {};
     for (const { region } of connectors) {
@@ -67,7 +70,7 @@ export default function DiscussionSummaries({ summaries, boxes, labelObstacles =
     {connectors.map(({ region, recordIds, labelBox, text }) => clipFrameScene(
       <div key={region.key} data-jump-visual-msgids={region.targetId} data-discussion-summary-label={region.key} data-system-summary="true" data-rel-overlay="true"
         data-label-selection={expandedSummaries.has(region.key) ? 'whole' : undefined}
-        title={`${text}：${recordIds.length}条关系；点击查看原关系`}
+        title={t('{0}：{1}条关系；点击查看原关系', text, recordIds.length)}
         style={{ position: 'absolute', left: labelBox.x - 8, top: labelBox.y - 6, width: labelBox.width + 16, height: labelBox.height + 12,
           zIndex: 13, pointerEvents: 'auto' }}>
         <CrossCanvasRelatedMessages groups={{ outgoing: {}, incoming: { [discussionLabels[region.type]]: recordIds } }} messages={messages}

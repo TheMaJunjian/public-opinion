@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { ExportData } from '../api/client';
 import { prepareZhihuForViewing, type ZhihuViewingData } from './zhihuArchive';
 
@@ -37,23 +38,23 @@ function includesAll(before: unknown[], after: unknown[]): boolean {
 
 /** Match the exporter's evidence-retention rule; an older/partial export cannot erase history. */
 export function assertZhihuSourceUpdate(previous: ZhihuViewingData, incoming: ZhihuViewingData): void {
-  if (zhihuDocumentIdentity(previous) !== zhihuDocumentIdentity(incoming)) throw new Error('更新文件属于不同用户或资料范围，原阅览与整理记录未修改。');
+  if (zhihuDocumentIdentity(previous) !== zhihuDocumentIdentity(incoming)) throw new Error(translate('更新文件属于不同用户或资料范围，原阅览与整理记录未修改。'));
   const before = previous.zhihu.archive, after = incoming.zhihu.archive;
   const check = (older: Record<string, unknown>[], newer: Record<string, unknown>[], key: (record: Record<string, unknown>) => unknown) => {
     const records = new Map(newer.map(record => [key(record), record]));
     for (const record of older) {
       const next = records.get(key(record));
-      if (!next || !includesAll(observations(record), observations(next))) throw new Error('导出文件缺少已有原文或历史版本，已保留当前阅览。请核对导出目录及采集结果。');
+      if (!next || !includesAll(observations(record), observations(next))) throw new Error(translate('导出文件缺少已有原文或历史版本，已保留当前阅览。请核对导出目录及采集结果。'));
     }
   };
   check(before.items, after.items, r => `${r.type}:${r.id}`);
   check(before.comments, after.comments, r => `${r.threadId}:${r.sourceId || r.id}`);
   check(before.questions || [], after.questions || [], r => r.id);
-  for (const field of ['captures', 'issues']) if (!includesAll((before[field] || []) as unknown[], (after[field] || []) as unknown[])) throw new Error('导出文件缺少已有采集历史，已保留当前阅览。');
+  for (const field of ['captures', 'issues']) if (!includesAll((before[field] || []) as unknown[], (after[field] || []) as unknown[])) throw new Error(translate('导出文件缺少已有采集历史，已保留当前阅览。'));
   if (before.activitySource && after.activitySource) {
     check(before.activitySource.events as unknown as Record<string, unknown>[], after.activitySource.events as unknown as Record<string, unknown>[], r => r.id);
     check(before.activitySource.folders as unknown as Record<string, unknown>[], after.activitySource.folders as unknown as Record<string, unknown>[], r => r.id);
-    if (!includesAll(before.activitySource.unparsedRecords, after.activitySource.unparsedRecords)) throw new Error('导出文件缺少已有收藏／动态证据，已保留当前阅览。');
+    if (!includesAll(before.activitySource.unparsedRecords, after.activitySource.unparsedRecords)) throw new Error(translate('导出文件缺少已有收藏／动态证据，已保留当前阅览。'));
   }
 }
 
@@ -66,7 +67,7 @@ export function mergeZhihuLocalHistory(previous: ZhihuViewingData, incoming: Zhi
   const newest = <T,>(left: T, right: T, arrays: (value: T) => unknown[][]): T => {
     if (arrays(right).every((entries, i) => zhihuHistoryPrefix(entries, arrays(left)[i]))) return left;
     if (arrays(left).every((entries, i) => zhihuHistoryPrefix(entries, arrays(right)[i]))) return right;
-    throw new Error('两份本地整理历史存在分叉，已停止更新并保留双方记录。请先核对使用的目录。');
+    throw new Error(translate('两份本地整理历史存在分叉，已停止更新并保留双方记录。请先核对使用的目录。'));
   };
   const overrides = newest(previous.zhihu.overrides, incoming.zhihu.overrides, value => [value.revisions]);
   const localOperations = newest(previous.zhihu.localOperations, incoming.zhihu.localOperations, value => [value.operations, value.messages, value.replyDefinitions]);

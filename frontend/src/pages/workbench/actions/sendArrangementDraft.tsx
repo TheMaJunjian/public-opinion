@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/messages';
 import { sendErrorMessage } from './sendErrors';
 import { clearBrowserSelection } from "../../../utils/graphTextSelection";
 import type { TargetRef } from "../../../types";
@@ -57,7 +58,7 @@ export async function sendArrangeDraft(dependencies: Pick<DraftSendDependencies,
           return [...prev, ...filtered];
         });
       } catch (e) {
-        showAlert(`追加到排列框架失败: ${sendErrorMessage(e)}`);
+        showAlert(translate('追加到排列框架失败: {0}', sendErrorMessage(e)));
       }
     }
     setDraftUnits([]); setSourceUnits([]); setTargetUnits([]); setActiveTextSelectId(null); clearBrowserSelection();
@@ -98,7 +99,7 @@ export async function sendArrangeDraft(dependencies: Pick<DraftSendDependencies,
         relationLabel: edgeLabel,
       } as DemoEdge);
     }
-  } catch (e) { showAlert(`建立排列关系失败: ${sendErrorMessage(e)}`); }
+  } catch (e) { showAlert(translate('建立排列关系失败: {0}', sendErrorMessage(e))); }
   setEdges(prev => [...prev, ...newEdgesList]);
   setDraftUnits([]); setSourceUnits([]); setTargetUnits([]); setActiveTextSelectId(null); clearBrowserSelection();
   setNewMessageContent("");

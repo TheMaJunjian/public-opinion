@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { useEffect, useRef } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { markNotificationsSeen } from '../api/client';
@@ -29,11 +30,11 @@ export function useNotificationNavigation(options:Options) {
     const visit = entry?.id === id ? entry : undefined;
     current.current.navigate(round&&target?target:source,{select:false,...(visit?.reader && { recordHistory: false }),onComplete:(located,cancelled)=>{
       if(active.current!==key||cancelled)return;
-      if(!located){current.current.onError('尚未定位到通知消息，通知保留未查看状态，可重新打开重试');return;}
+      if(!located){current.current.onError(translate('尚未定位到通知消息，通知保留未查看状态，可重新打开重试'));return;}
       current.current.onLocated?.(source,target);
       if(target&&Number.isSafeInteger(reviewRevision)&&reviewRevision>0)current.current.openReview?.(target,reviewRevision);
       if(round&&target){sessionStorage.setItem('settlementHighlightRound',round);current.current.openSettlement(target,type==='VALUE'?'VALUE':'TRUTH');}
-      if (!visit?.seen) void markNotificationsSeen({through:id,ids:[id]}).then(refreshNotifications).catch(error=>current.current.onError(error instanceof Error?error.message:'通知查看状态保存失败，请在通知面板重试'));
+      if (!visit?.seen) void markNotificationsSeen({through:id,ids:[id]}).then(refreshNotifications).catch(error=>current.current.onError(error instanceof Error?error.message:translate('通知查看状态保存失败，请在通知面板重试')));
       setParams(previous=>{
         if(previous.get('notification')!==request||previous.get('notificationRequest')!==nonce)return previous;
         const next=new URLSearchParams(previous);

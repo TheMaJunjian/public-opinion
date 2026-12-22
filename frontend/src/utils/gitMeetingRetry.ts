@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { GitMeetingDelta } from './gitMeetingTransport';
 import { parseEntry } from './meetingExchange';
 import { mapMeetingPartReferences, type Part } from '@gonglun/core';
@@ -9,21 +10,21 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 const invalid = '待确认的云端发言记录无效。';
 
 function validatedDelta(value: unknown): GitMeetingDelta {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(invalid);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(translate(invalid));
   const row = value as Record<string, unknown>;
   if (Object.keys(row).some(key => !['format', 'version', 'meetingId', 'baseHash', 'entries', 'receipts'].includes(key))
     || row.format !== 'gonglun-meeting-delta' || row.version !== 1
     || typeof row.meetingId !== 'string' || !uuid.test(row.meetingId)
     || typeof row.baseHash !== 'string' || !/^[0-9a-f]{64}$/.test(row.baseHash)
-    || !Array.isArray(row.entries) || !row.entries.length) throw new Error(invalid);
+    || !Array.isArray(row.entries) || !row.entries.length) throw new Error(translate(invalid));
   const entries = row.entries.map(parseEntry);
   const byId = new Map(entries.map(entry => [entry.id, entry]));
-  if (byId.size !== entries.length) throw new Error(invalid);
+  if (byId.size !== entries.length) throw new Error(translate(invalid));
   const authors = new Map<string, string>();
   for (const entry of entries) {
-    if (authors.has(entry.speakerId) && authors.get(entry.speakerId) !== entry.speaker) throw new Error(invalid);
+    if (authors.has(entry.speakerId) && authors.get(entry.speakerId) !== entry.speaker) throw new Error(translate(invalid));
     authors.set(entry.speakerId, entry.speaker);
-    if (entry.type === 'reply' && [entry.source, ...entry.targets].some(id => byId.get(id)?.type === 'reply')) throw new Error(invalid);
+    if (entry.type === 'reply' && [entry.source, ...entry.targets].some(id => byId.get(id)?.type === 'reply')) throw new Error(translate(invalid));
   }
   return { format: row.format, version: row.version, meetingId: row.meetingId, baseHash: row.baseHash, entries,
     ...(Array.isArray(row.receipts) && { receipts: row.receipts }) };
@@ -116,7 +117,7 @@ export async function settlePendingGitDeltas(archiveKey: string, delta: GitMeeti
 }
 
 export function rememberPendingGitDelta(key: string, delta: GitMeetingDelta) {
-  if (!keyPattern.test(key)) throw new Error(invalid);
+  if (!keyPattern.test(key)) throw new Error(translate(invalid));
   const raw = JSON.stringify({ key, delta: validatedDelta(delta) });
   try {
     sessionStorage.setItem(key, raw);

@@ -1,3 +1,4 @@
+import { translate, UiError } from '../i18n/messages';
 import { prepareExportForViewing } from './exportArchive';
 import { attachPagedArchive, indexNativeZhihuBlob, PAGED_ARCHIVE_MIN_BYTES, type PagedArchiveDescriptor } from './pagedZhihuArchive';
 import { blobBytes } from './streamJsonArchive';
@@ -15,10 +16,10 @@ export async function readViewerFile(file: Blob, signal?: AbortSignal) {
       const indexed = worker ? await new Promise<{ data: NativeZhihuView; descriptor: PagedArchiveDescriptor } | null>((resolve, reject) => {
         const active = worker!;
         const stop = () => { active.terminate(); signal?.removeEventListener('abort', cancel); };
-        const cancel = () => { stop(); reject(signal?.reason ?? new DOMException('读取已取消', 'AbortError')); };
+        const cancel = () => { stop(); reject(signal?.reason ?? new DOMException(translate('读取已取消'), 'AbortError')); };
         active.onmessage = ({ data }) => { stop(); if (data.error) reject(new Error(data.error)); else resolve(data.result); };
-        active.onerror = () => { stop(); reject(new Error('文件索引建立失败，请重新选择文件')); };
-        active.onmessageerror = () => { stop(); reject(new Error('文件索引读取失败')); };
+        active.onerror = () => { stop(); reject(new UiError('文件索引建立失败，请重新选择文件')); };
+        active.onmessageerror = () => { stop(); reject(new UiError('文件索引读取失败')); };
         signal?.addEventListener('abort', cancel, { once: true });
         if (signal?.aborted) { cancel(); return; }
         active.postMessage(file);

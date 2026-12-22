@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type {DemoEdge,DemoMessage} from './modelBridge';
 import {isTraceTextLikeMessage,isSettlementRecord} from './modelBridge';
 import {getPresentationSpec} from '../types';
@@ -6,7 +7,7 @@ export type TraceDirection='up'|'down'|'both';
 export type TraceDepths={up:number;down:number};
 export const DEFAULT_TRACE_DEPTHS:Readonly<TraceDepths>={up:1,down:2};
 export const traceDepths=(distance:number,direction:TraceDirection='both'):TraceDepths=>({up:direction==='down'?0:distance,down:direction==='up'?0:distance});
-export const TRACE_DIRECTION_LABELS:Record<TraceDirection,string>={up:'向上：前因／依据',down:'向下：后续／影响',both:'双向：前因与后续'};
+export const TRACE_DIRECTION_LABELS:Record<TraceDirection,string>={get up() { return translate('向上：前因／依据'); },get down() { return translate('向下：后续／影响'); },get both() { return translate('双向：前因与后续'); }};
 
 /** Content endpoints and arrangement membership cost a hop; pure relation records do not. */
 export function traceRange(messages:DemoMessage[],edges:DemoEdge[],starts:string[],distance:number|TraceDepths,direction:TraceDirection='both'){

@@ -1,8 +1,9 @@
+import { useTranslation } from '../i18n/useTranslation';
 import type { DemoMessage, UnitSelection } from '../utils/modelBridge';
 import DiscussionReplies from './DiscussionReplies';
 import { isContentKind } from '../utils/modelBridge';
 import HomeFilterBadge from './HomeFilterBadge';
-import { getPresentationSpec } from '../types';
+import { relationDisplayName } from '../i18n/relations';
 import { getRelationMessageLabel } from '../utils/attachedRelationLabels';
 import MessageTextPart from './MessageTextPart';
 import MessageBody from './MessageBody';
@@ -100,6 +101,7 @@ export default function MessageCard({
   relatedMessages,
   stakeCounts,
 }: MessageCardProps) {
+  const t = useTranslation();
   const {
     isWholeSelected, isActiveText, isOrganizationMessage, isRelationRecord,
     isClassification, isSummary, isMerge,
@@ -123,7 +125,7 @@ export default function MessageCard({
   const organizationBackground = isSummary ? 'var(--surface-14352a)' : isMerge ? 'var(--surface-1e293b)' : 'var(--surface-1f1f1f)';
   const relationType = relType ?? msg.relationType ?? 'relation';
   const isStructuralOrganization = relationType === 'merge' || relationType === 'arrange';
-  const baseRelationLabel = relationType.toLowerCase() === 'proposal' ? '提案' : getPresentationSpec(relationType).label;
+  const baseRelationLabel = relationType.toLowerCase() === 'proposal' ? t('提案') : relationDisplayName(relationType);
   const typeDetails = getMessageTypeDetails(msg);
   const messageTypeLabel = typeDetails.length || msg.relationType === 'reference' || msg.relationType === 'tag'
     ? getMessageTypeLabel(msg)
@@ -132,7 +134,7 @@ export default function MessageCard({
     : relType != null && msg.kind === 'relation'
       ? getRelationMessageLabel(msg) ?? baseRelationLabel
       : getMessageTypeLabel(msg);
-  const typeBadgeLabel = isClassification ? '分类' : isSummary ? '总结' : isMerge ? '归并' : messageTypeLabel;
+  const typeBadgeLabel = isClassification ? t('分类') : isSummary ? t('总结') : isMerge ? t('归并') : messageTypeLabel;
   const inlineRelationContent = !isStructuralOrganization && isRelationRecord && !isOrganizationMessage && children != null;
   const defaultHeaderLabel = msg.id;
 
@@ -154,7 +156,7 @@ export default function MessageCard({
       data-structural-card={isStructuralOrganization || undefined}
       role="group"
       tabIndex={0}
-      aria-label={msg.readerPreview ? '待发布的消息' : `消息 ${msg.id}，${isWholeSelected ? '已选中' : '未选中'}`}
+      aria-label={msg.readerPreview ? t('待发布的消息') : t('消息 {0}，{1}', msg.id, isWholeSelected ? t('已选中') : t('未选中'))}
       aria-keyshortcuts="Enter Space Shift+Enter"
       onKeyDown={activateMessageFromKeyboard}
       onClick={e => onClick?.(e, msg.id)}
@@ -210,17 +212,17 @@ export default function MessageCard({
           <MessageTypeDetails message={msg} />
           <GitCommentHistory message={msg} />
           {' '}
-          <HomeFilterBadge label={homeMatch?'命中':homeContextRole==='source'?'来源':homeContextRole==='target'?'目标':homeContextRole==='source-target'?'来源/目标':homeReason?'上下文':null} reason={homeReason}/>
+          <HomeFilterBadge label={homeMatch?t('命中'):homeContextRole==='source'?t('来源'):homeContextRole==='target'?t('目标'):homeContextRole==='source-target'?t('来源/目标'):homeReason?t('上下文'):null} reason={homeReason}/>
           <MessageCardSelfStake message={msg} />
           <WorkbenchInvitation message={msg} selectedUnits={selectedUnits} />
           <PerspectiveNote message={msg} />
           </span>
           <SpeakerTitle message={msg} withName />
           <span className="message-card-identity">
-          {msg.readerPreview ? <span className="reader-preview-badge">待发布</span>
+          {msg.readerPreview ? <span className="reader-preview-badge">{t('待发布')}</span>
             : <span className="message-card-id" title={msg.id}><bdi dir="ltr">{headerLabel ?? defaultHeaderLabel}</bdi></span>}
           {ctx.showReadStamp !== false && (readStatus === 'READ' || preserveReadingLayout) && <span className="message-read-stamp" aria-hidden={readStatus === 'READ' ? undefined : true}
-            style={{ visibility: readStatus === 'READ' ? undefined : 'hidden' }}>已阅</span>}
+            style={{ visibility: readStatus === 'READ' ? undefined : 'hidden' }}>{t('已阅')}</span>}
           {!msg.readerPreview && headerLeading === undefined && <MessageDisplayMarker messageId={msg.id} />}
           </span>
           {headerBetweenIdAuthor && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 6, verticalAlign: 'middle', maxWidth: '100%', flexWrap: 'wrap' }}>{headerBetweenIdAuthor}</span>}
@@ -250,24 +252,20 @@ export default function MessageCard({
             cursor: isActiveText ? 'text' : 'inherit',
           }}>
           <MessageTextPart message={msg} activeText={isActiveText} onMouseUp={onContentMouseUp}
-            displayedText={organizationTitle || (isClassification ? `分类（${memberCount ?? 0}）`
-              : isMerge ? `归并（${memberCount ?? 0}）`
-              : `总结（${memberCount ?? 0}）`)}
+            displayedText={organizationTitle || (isClassification ? t('分类（{0}）', memberCount ?? 0)
+              : isMerge ? t('归并（{0}）', memberCount ?? 0)
+              : t('总结（{0}）', memberCount ?? 0))}
           /></div>
           {isClassification&&<span style={{
             fontSize: 11, fontWeight: 600, padding: '1px 8px', borderRadius: 999,
             background: 'var(--surface-rgba-2-150-80-0-2)', color: 'var(--ink-86efac)',
-          }}>
-            双击进入分类
-          </span>}
+          }}>{t('双击进入分类')}</span>}
         </div>
       )}
 
       {/* Text selection mode indicator */}
       {!isStructuralOrganization && isActiveText && (isContentKind(msg.kind) || isOrganizationMessage) && (
-        <div style={{ fontSize: 11, color: 'var(--ink-0b84ff)', marginBottom: 4 }}>
-          拖选文字即可选择片段，或点击已有高亮片段
-        </div>
+        <div style={{ fontSize: 11, color: 'var(--ink-0b84ff)', marginBottom: 4 }}>{t('拖选文字即可选择片段，或点击已有高亮片段')}</div>
       )}
 
       {/* Content */}

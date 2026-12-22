@@ -1,3 +1,4 @@
+import { translate, systemLabel } from '../../../i18n/messages';
 import { clearBrowserSelection, relationTypeName } from "../../../utils/graphTextSelection";
 import { isCapturingPreview } from '../../../api/commandBatch';
 import type {
@@ -32,12 +33,12 @@ export async function handleQuickSendAndRelateFromDraftTargets(dependencies: Dra
   if (!joinOnlyAction) savedTextOnTypeSwitchRef.current = "";
 
   if (draftUnits.length > 0 && targetUnits.length > 0) {
-    setSendError('候选区和目标集合不能同时有内容，请先将候选区移入目标集合或清空其中一方');
+    setSendError(translate('候选区和目标集合不能同时有内容，请先将候选区移入目标集合或清空其中一方'));
     return;
   }
   const sourceMessageIds = new Set(sourceUnits.map(unit => unit.messageId));
   if (draftUnits.some(unit => sourceMessageIds.has(unit.messageId)) || targetUnits.some(unit => sourceMessageIds.has(unit.messageId))) {
-    setSendError('同一消息不能同时出现在来源集合和候选暂存区或目标集合中');
+    setSendError(translate('同一消息不能同时出现在来源集合和候选暂存区或目标集合中'));
     return;
   }
 
@@ -48,31 +49,31 @@ export async function handleQuickSendAndRelateFromDraftTargets(dependencies: Dra
   if (totalConsumption?.contributionError) errors.push(totalConsumption.contributionError);
   if (totalConsumption?.hasText ?? hasTextContent) {
     if (typeof stakeAmount !== 'number') {
-      errors.push('请输入真假投入');
+      errors.push(translate('请输入真假投入'));
     } else if (stakeAmount < 0) {
-      errors.push(`真假投入不能为负数（当前 ${stakeAmount}）`);
+      errors.push(translate('真假投入不能为负数（当前 {0}）', stakeAmount));
     }
   }
   if (relationType) {
     const isContainerRelation = containerRelationTypes.has(relationType.toUpperCase());
     const hasSelectedSource = sourceUnits.length > 0;
     if (isContainerRelation && hasSelectedSource && !appendContainerType) {
-      setSendError('加入消息的来源必须是当前关系类型对应的容器消息，目标消息来自当前选择');
+      setSendError(translate('加入消息的来源必须是当前关系类型对应的容器消息，目标消息来自当前选择'));
       return;
     }
     if (!joinOnlyAction && !totalConsumption?.groups && typeof relStakeAmount !== 'number') {
-      errors.push('请输入关系消息贡献点');
+      errors.push(translate('请输入关系消息贡献点'));
     }
     if (!joinOnlyAction && !totalConsumption?.groups && typeof relStakeAmount === 'number' && relStakeAmount < effectiveMinStake) {
       const subTypeNote = (subType && subTypeStakeMap.current[subType] && subTypeStakeMap.current[subType] > (relationStakeMap.current[relationType.toUpperCase()] ?? 0))
-        ? `（「${subTypeLabel(subType)}」理由要求最低 ${effectiveMinStake} 点）` : '';
-      errors.push(`关系消息最低押注 ${effectiveMinStake} 点（当前 ${relStakeAmount}）${subTypeNote}`);
+        ? translate('（「{0}」理由要求最低 {1} 点）', systemLabel(subTypeLabel(subType)), effectiveMinStake) : '';
+      errors.push(translate('关系消息最低押注 {0} 点（当前 {1}）{2}', effectiveMinStake, relStakeAmount, subTypeNote));
     }
     // Check total consumption (text stake + relation stakes × count + all burn fees) against available balance
     if (totalConsumption && totalConsumption.total > availablePoints) {
-      const parts = [`真假 ${totalConsumption.stakeTotal}`, `价值 ${totalConsumption.recommendationTotal}`, `协议费 ${totalConsumption.protocolFeeTotal}`];
-      if (totalConsumption.delegationRewardStake > 0) parts.push(`委托报酬 ${totalConsumption.delegationRewardStake}`);
-      errors.push(`贡献点余额不足（可用 ${availablePoints}，总计需要 ${totalConsumption.total} 点 = ${parts.join(' + ')}）`);
+      const parts = [translate('真假 {0}', totalConsumption.stakeTotal), translate('价值 {0}', totalConsumption.recommendationTotal), translate('协议费 {0}', totalConsumption.protocolFeeTotal)];
+      if (totalConsumption.delegationRewardStake > 0) parts.push(translate('委托报酬 {0}', totalConsumption.delegationRewardStake));
+      errors.push(translate('贡献点余额不足（可用 {0}，总计需要 {1} 点 = {2}）', availablePoints, totalConsumption.total, parts.join(' + ')));
     }
   }
   if (errors.length > 0) {
@@ -152,7 +153,7 @@ export async function handleQuickSendAndRelateFromDraftTargets(dependencies: Dra
   if (relationType === 'correct' && secondaryRelationType === 'width-adjustment') {
     const target = effectiveTargets[0], width = dependencies.correctionWidth ?? CARD_W;
     if (sourceUnits.length || effectiveTargets.length !== 1 || !target || !isWholeMessageSelection(target, target.messageId) || target.reference?.revision !== undefined || !isCardWidth(width)) {
-      setSendError('宽度调整需要选择一条当前完整消息，宽度须为 320–2400 的整数');
+      setSendError(translate('宽度调整需要选择一条当前完整消息，宽度须为 320–2400 的整数'));
       return;
     }
     const backendRel = await dependencies.createRel(dependencies.scopeMessageId, {
@@ -181,7 +182,7 @@ export async function handleQuickSendAndRelateFromDraftTargets(dependencies: Dra
   // Legacy exported messages retain their original correction preview.
   const hasRelationTarget = effectiveTargets.some(u => msgMap.get(u.messageId)?.kind === 'relation' && !isCorrectableCorrectionTarget(msgMap.get(u.messageId)));
   if (relationType === 'correct' && hasRelationTarget) {
-    setSendError('关系消息不能更正，请选择普通文本消息');
+    setSendError(translate('关系消息不能更正，请选择普通文本消息'));
     return;
   }
   if (relationType === 'correct' && !hasRelationTarget && effectiveTargets.length === 1) {

@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import { appendFeishuMeeting, openFeishuMeeting, readFeishuMeeting, type ExportData, type FeishuOpenOptions } from '../api/client';
 import type { FeishuMeetingSource } from './feishuMeetingSource';
 import { emptyMeetingIdentity, parseEntry, type exportMeetingDelta } from './meetingExchange';
@@ -10,7 +11,7 @@ export async function readFeishuMeetingStart(source: FeishuMeetingSource, invite
   const identity = await openFeishuMeeting(source, invite, signal, options);
   const meeting = await emptyMeetingIdentity(identity.meetingId);
   signal?.throwIfAborted();
-  if (meeting.baseHash !== identity.baseHash) throw new Error('飞书返回的会议起始指纹不符。');
+  if (meeting.baseHash !== identity.baseHash) throw new Error(translate('飞书返回的会议起始指纹不符。'));
   const exportedAt = new Date().toISOString();
   return { format: 'gonglun-view-3', formatVersion: 5, exportedAt, meeting,
     scope: { messageId: null, title: '飞书云文档 · ' + source.tableId },
@@ -20,7 +21,7 @@ export async function readFeishuMeetingStart(source: FeishuMeetingSource, invite
 
 function checkedEntries(delta: FeishuMeetingDelta, meeting: Pick<Meeting, 'id' | 'baseHash'>) {
   if (delta?.format !== 'gonglun-meeting-delta' || delta.version !== 1 || delta.meetingId !== meeting.id ||
-    delta.baseHash !== meeting.baseHash || !Array.isArray(delta.entries)) throw new Error('飞书返回的记录与当前会议不符。');
+    delta.baseHash !== meeting.baseHash || !Array.isArray(delta.entries)) throw new Error(translate('飞书返回的记录与当前会议不符。'));
   return delta.entries.map(parseEntry);
 }
 
@@ -34,13 +35,13 @@ export async function readFeishuMeetingDelta(source: FeishuMeetingSource, invite
     signal.throwIfAborted();
     const page = await readFeishuMeeting(source, invite, cursor, signal);
     signal.throwIfAborted();
-    if (!Array.isArray(page?.deltas)) throw new Error('飞书返回的会议页无效。');
+    if (!Array.isArray(page?.deltas)) throw new Error(translate('飞书返回的会议页无效。'));
     for (const delta of page.deltas) {
       entries.push(...checkedEntries(delta, meeting));
       modified.push(...delta.modified ?? []);
     }
     if (page.nextCursor === null) break;
-    if (typeof page.nextCursor !== 'string' || !page.nextCursor || seen.has(page.nextCursor)) throw new Error('飞书返回的分页标记无效。');
+    if (typeof page.nextCursor !== 'string' || !page.nextCursor || seen.has(page.nextCursor)) throw new Error(translate('飞书返回的分页标记无效。'));
     seen.add(page.nextCursor);
     cursor = page.nextCursor;
   }
@@ -52,5 +53,5 @@ export async function appendConfirmedFeishuDelta(source: FeishuMeetingSource, in
   const response = await appendFeishuMeeting(source, invite, delta, signal);
   signal.throwIfAborted();
   const entries = checkedEntries(response?.delta, { id: delta.meetingId, baseHash: delta.baseHash });
-  if (JSON.stringify(entries) !== JSON.stringify(delta.entries.map(parseEntry))) throw new Error('飞书返回的记录与提交内容不同，请同步后核对。');
+  if (JSON.stringify(entries) !== JSON.stringify(delta.entries.map(parseEntry))) throw new Error(translate('飞书返回的记录与提交内容不同，请同步后核对。'));
 }

@@ -1,9 +1,10 @@
+import { systemLabel, translate } from '../../i18n/messages';
 import { discussionParts, type DiscussionMatch } from '@gonglun/core';
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 
 export function discussionText(raw: string, author: string, kind: string) {
   const { title, body } = discussionParts(raw, kind);
-  return { title: title ?? `${author} 的${kind}`, body, hasTitle: title !== undefined };
+  return { title: title ?? translate('{0} 的{1}', author, systemLabel(kind)), body, hasTitle: title !== undefined };
 }
 
 /** Use actual wrapping, paragraph spacing and font size, also after rotation. */

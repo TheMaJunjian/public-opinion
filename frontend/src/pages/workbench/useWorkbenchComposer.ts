@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/messages';
 import { useEffect, useMemo, useReducer, useRef, type Dispatch, type SetStateAction } from 'react';
 import type { RelationType, UnitSelection } from '../../utils/modelBridge';
 import {primaryContributionType,type ContributionDraft,type ContributionDrafts} from './model/contributions';
@@ -108,8 +109,8 @@ export function useWorkbenchComposer() {
     const wasDelegation = previousMode.startsWith('delegation::');
     if (relationType === 'proposal') {
       if (secondaryRelationType === '终止结算' || secondaryRelationType === '分配收入') setters.setNewMessageContent('');
-      else if (secondaryRelationType === '充值分账') setters.setNewMessageContent('充值总额=1000\n收入池分成=100\n指定与会者=user-id');
-      else if (secondaryRelationType === '运营收入注入') setters.setNewMessageContent('收入金额=1000\n来源=服务收入');
+      else if (secondaryRelationType === '充值分账') setters.setNewMessageContent(translate('充值总额=1000\n收入池分成=100\n指定与会者=user-id'));
+      else if (secondaryRelationType === '运营收入注入') setters.setNewMessageContent(translate('收入金额=1000\n来源=服务收入'));
     }
     if (relationType === 'delegation' && !wasDelegation) savedTextBeforeDelegationRef.current = content;
     if (wasDelegation) {
@@ -120,7 +121,7 @@ export function useWorkbenchComposer() {
       if (secondaryRelationType === 'create' || secondaryRelationType === 'fulfill') {
         lastDelegationSecondaryRef.current = secondaryRelationType;
         setters.setNewMessageContent(delegationContentBufferRef.current[secondaryRelationType]
-          || (secondaryRelationType === 'create' ? '报酬数量=100\n委托内容=' : '完成说明='));
+          || (secondaryRelationType === 'create' ? translate('报酬数量=100\n委托内容=') : translate('完成说明=')));
       } else setters.setSecondaryRelationType(lastDelegationSecondaryRef.current);
     } else if (wasDelegation) setters.setNewMessageContent(savedTextBeforeDelegationRef.current);
     previousComposerModeRef.current = mode;

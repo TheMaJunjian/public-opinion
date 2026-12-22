@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n/useTranslation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useLocation, useMatch, useNavigate } from 'react-router-dom';
@@ -8,6 +9,7 @@ import { signOutGitHubHostedAuth } from '../utils/githubHostedAuth';
 import PromptModal from './PromptModal';
 
 export default function CloudMeetingLogout({ closeViewers }: { closeViewers: (resetActive: boolean) => void }) {
+  const t = useTranslation();
   const navigate = useNavigate(), location = useLocation();
   const { user, logout } = useAuth();
   const [stage, setStage] = useState<'confirm' | 'working' | 'done' | 'error' | null>(null);
@@ -74,7 +76,7 @@ export default function CloudMeetingLogout({ closeViewers }: { closeViewers: (re
         finishLegacyCleanup(verifiedId);
         pendingLegacy.current = undefined;
         setStage(null);
-      } catch { setError('本标签页未能清除云端讨论的登录状态，请重试。'); setStage('error'); }
+      } catch { setError(t('本标签页未能清除云端讨论的登录状态，请重试。')); setStage('error'); }
     };
     const storage = (event: StorageEvent) => { if (event.key === CLOUD_LOGOUT_KEY) void receive(); };
     window.addEventListener(CLOUD_LOGOUT_REQUEST, request);
@@ -117,27 +119,25 @@ export default function CloudMeetingLogout({ closeViewers }: { closeViewers: (re
       if (wpsAccountAction === 'visit') window.location.assign('https://account.wps.cn/usercenter/');
       setStage('done');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '清除登录状态失败，请重试。');
+      setError(cause instanceof Error ? cause.message : t('清除登录状态失败，请重试。'));
       setStage('error');
     } finally { busy.current = false; }
   }
 
   if (!stage) return null;
-  if (stage === 'done') return <PromptModal open title="已退出云端讨论" confirmText="完成"
-    onConfirm={() => setStage(null)} message={<>
-      本浏览器已停止同步云端讨论，并已清除讨论缓存、邀请码和访问令牌。
-      {wpsAccountAction !== null && <> <a href="https://account.wps.cn/usercenter/">前往 WPS 账号中心退出或切换账号</a></>}
+  if (stage === 'done') return <PromptModal open title={t('已退出云端讨论')} confirmText={t('完成')}
+    onConfirm={() => setStage(null)} message={<>{t('本浏览器已停止同步云端讨论，并已清除讨论缓存、邀请码和访问令牌。')}{wpsAccountAction !== null && <> <a href="https://account.wps.cn/usercenter/">{t('前往 WPS 账号中心退出或切换账号')}</a></>}
     </>} />;
-  return <PromptModal open title={includeGonglun ? '退出登录并清除云端讨论' : '退出云端讨论'}
-    confirmText={stage === 'working' ? '正在清除…' : stage === 'error' ? '重新清除' : '退出并清除'}
+  return <PromptModal open title={includeGonglun ? t('退出登录并清除云端讨论') : t('退出云端讨论')}
+    confirmText={stage === 'working' ? t('正在清除…') : stage === 'error' ? t('重新清除') : t('退出并清除')}
     confirmDisabled={stage === 'working'} onConfirm={() => void signOut()}
     onCancel={stage === 'working' ? undefined : () => setStage(null)}
     message={<div style={{ display: 'grid', gap: 10 }}>
-      <p>退出后，公论会清除本浏览器中所有云端讨论的缓存、仓库贡献点恢复凭据、发言人信息、邀请码和访问令牌，并停止其他公论标签页的讨论同步。已保存到云端的发言和回复会保留。</p>
+      <p>{t('退出后，公论会清除本浏览器中所有云端讨论的缓存、仓库贡献点恢复凭据、发言人信息、邀请码和访问令牌，并停止其他公论标签页的讨论同步。已保存到云端的发言和回复会保留。')}</p>
       {wpsAccountAction !== null && <>
         <label><input type="checkbox" checked={wpsAccountAction === 'visit'} disabled={stage === 'working'}
-          onChange={event => setWpsAccountAction(event.target.checked ? 'visit' : 'stay')} /> 同时前往 WPS 账号中心</label>
-        <small>要退出 WPS 的网页登录，请在账号中心顶部选择「退出账号」。</small>
+          onChange={event => setWpsAccountAction(event.target.checked ? 'visit' : 'stay')} />{t(' 同时前往 WPS 账号中心')}</label>
+        <small>{t('要退出 WPS 的网页登录，请在账号中心顶部选择「退出账号」。')}</small>
       </>}
       {stage === 'error' && <span role="alert">{error}</span>}
     </div>} />;

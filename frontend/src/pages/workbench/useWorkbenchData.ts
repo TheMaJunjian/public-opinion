@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/messages';
 import { useWorkbenchRecords } from './useWorkbenchRecords';
 import { useWorkbenchPerspective } from './useWorkbenchPerspective';
 import { filePerspectives, type ReadingIdentity } from '../../utils/readingIdentity';
@@ -79,7 +80,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
     }
   });
   useEffect(() => () => {
-    for (const request of sourceWaiters.current) request.reject(new DOMException('工作台已关闭', 'AbortError'));
+    for (const request of sourceWaiters.current) request.reject(new DOMException(translate('工作台已关闭'), 'AbortError'));
     sourceWaiters.current.clear();
   }, []);
   const [showUnauthenticatedNotice, setShowUnauthenticatedNotice] = useState(false);
@@ -109,7 +110,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
     // transition the previous viewer closure may still exist with an empty index.
     while (sourceLoadingRef.current) await new Promise<void>((resolve, reject) => { sourceWaiters.current.add({ resolve, reject }); });
     return discussionRef.current?.ensure(ids) ?? viewerEnsure.current?.(ids)
-      ?? syncRef.current?.ensureMessages(ids) ?? Promise.reject(new Error('讨论尚未载入'));
+      ?? syncRef.current?.ensureMessages(ids) ?? Promise.reject(new Error(translate('讨论尚未载入')));
   }, []);
   const [isPreloaded, setIsPreloaded] = useState(false);
   const [localViewerUser, setViewerUser] = useState<User | null>(() => {
@@ -178,7 +179,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
         : routeExport && isZhihuViewingData(routeExport) ? await loadCachedExport(routeExport.zhihu.archiveId, { sourceOnly: true })
         : await loadLastExport({ sourceOnly: true, paged: true });
       const source = cached ?? routeExport;
-      if (!source) throw new Error('没有可恢复的阅览文件，请从“阅览”入口选择 JSON 文件');
+      if (!source) throw new Error(translate('没有可恢复的阅览文件，请从“阅览”入口选择 JSON 文件'));
       // A bare /viewer can resolve through a cross-tab pointer. Verify this exact
       // Feishu archive and account before any of its cached messages are displayed.
       if (routeCacheReference === undefined) {
@@ -193,14 +194,14 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
       const navigation = await loadExportNavigation(data).catch(() => null);
       if (!cancelled) setRestoredViewer({ key: location.key, data, navigation });
     })().catch(error => {
-      if (!cancelled) { setLoadError(`恢复阅览失败：${error instanceof Error ? error.message : String(error)}`); setLoading(false); }
+      if (!cancelled) { setLoadError(translate('恢复阅览失败：{0}', error instanceof Error ? error.message : String(error))); setLoading(false); }
     });
     return () => { cancelled = true; };
   }, [needsCacheRestore, location.key, routeExport, routeCacheReference]);
   const refreshLeaderboard = useCallback(() => {
     if (preloadedData) return Promise.resolve(false);
     if (discussionRef.current) return discussionRef.current.refresh().then(() => true);
-    return catalogRef.current?.refresh() ?? syncRef.current?.refresh() ?? Promise.reject(new Error('讨论尚未载入'));
+    return catalogRef.current?.refresh() ?? syncRef.current?.refresh() ?? Promise.reject(new Error(translate('讨论尚未载入')));
   }, [preloadedData]);
   const [loadedExport, setLoadedExport] = useState<ExportData | null>(null);
   useEffect(() => { if (loadedExport) releaseDurableExportMemory(); }, [loadedExport]);
@@ -328,14 +329,14 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
     if (page?.hasMore) await loadViewerScope(viewerScope.current, page.limit + 50);
   }, [loadViewerScope]);
   viewerEnsure.current = viewerStructure ? async ids => {
-    if (ids.some(id => !viewerIndex.current?.has(id))) throw new Error(isViewerRoute ? '这份阅览文件中没有该消息' : '未找到该消息，消息可能已删除或不在当前可访问范围内');
+    if (ids.some(id => !viewerIndex.current?.has(id))) throw new Error(isViewerRoute ? translate('这份阅览文件中没有该消息') : translate('未找到该消息，消息可能已删除或不在当前可访问范围内'));
     await loadViewerScope({ ...viewerScope.current, extraIds: [...new Set([...viewerScope.current.extraIds ?? [], ...ids])] });
   } : null;
   useEffect(() => () => { viewerScopeGeneration.current++; cancelViewerScope.current?.(); }, []);
 
   /** Publish only after the source or incremental local edit is durable. */
   const persistPreloadedExport = useCallback(async (next: ExportData, options?: { sourceUpdate?: boolean }, expected?: ExportData, assertActive?: () => void) => {
-    if (!preloadedData) throw new Error('当前未打开阅览文件');
+    if (!preloadedData) throw new Error(translate('当前未打开阅览文件'));
     const origin = locationRef.current;
     const baseline = expected ?? loadedExport ?? preloadedData;
     let preparedScopeKey = structuralScopeKey(viewerScope.current), preparedIdentity = projectionIdentity.current;
@@ -346,7 +347,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
     assertActive?.();
     if (!mounted.current || locationRef.current.key !== origin.key || locationRef.current.pathname !== origin.pathname
       || locationRef.current.state?.exportData !== origin.state?.exportData) {
-      throw new Error('文件已保存；阅览页面已切换，请重新打开上次阅览');
+      throw new Error(translate('文件已保存；阅览页面已切换，请重新打开上次阅览'));
     }
     // Synchronization can finish after category navigation. Publish the new
     // revision in the latest requested layer, never the layer at save start.
@@ -355,7 +356,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
       projection = await projectViewer(next, viewerScope.current, projectionIdentity.current);
       assertActive?.();
       if (!mounted.current || locationRef.current.key !== origin.key || locationRef.current.pathname !== origin.pathname)
-        throw new Error('文件已保存；阅览页面已切换，请重新打开上次阅览');
+        throw new Error(translate('文件已保存；阅览页面已切换，请重新打开上次阅览'));
     }
     preloadedLoaded.current = next;
     viewerScopeGeneration.current++;
@@ -379,13 +380,13 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
     const viewer = activeViewer.current;
     const assertActive = () => {
       if (!viewer || viewer !== activeViewer.current || locationRef.current.key !== location.key)
-        throw new Error('阅览页面已切换，请重新打开会议。');
+        throw new Error(translate('阅览页面已切换，请重新打开会议。'));
     };
     const save = async () => {
       const { persistMeetingRevision } = await import('../../utils/persistMeetingRevision');
       assertActive();
       const active = preloadedLoaded.current;
-      if (!active) throw new Error('请先打开会议文件。');
+      if (!active) throw new Error(translate('请先打开会议文件。'));
       let confirmedBy: string | undefined;
       let receipt: MeetingEditConfirmation | false = false;
       try {
@@ -435,7 +436,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
           }
         });
       } catch (error) {
-        if (confirmedBy) throw new Error(`${confirmedBy} 已收到发言，本机未完成保存。请重新打开会议查看。`, { cause: error });
+        if (confirmedBy) throw new Error(translate('{0} 已收到发言，本机未完成保存。请重新打开会议查看。', confirmedBy), { cause: error });
         throw error;
       }
     };
@@ -479,7 +480,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
             setLoadedExport(preloadedData);
           } catch (error) {
             if (controller.signal.aborted) return;
-            setLoadError(`阅览文件失败：${error instanceof Error ? error.message : String(error)}`);
+            setLoadError(translate('阅览文件失败：{0}', error instanceof Error ? error.message : String(error)));
             setLoading(false);
           } finally {
             task.complete();
@@ -548,7 +549,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
             const params = new URLSearchParams(locationRef.current.search);
             if (userIdRef.current !== user.id || locationRef.current.pathname !== pathname
               || params.get('catalog') !== 'full' || params.get('msg') !== targetId)
-              throw new DOMException('工作台已切换', 'AbortError');
+              throw new DOMException(translate('工作台已切换'), 'AbortError');
             await ensureMessages([targetId, ...query.extraIds ?? []]);
           },
           status: status => { if (!cancelled) { setDiscussionPage(status); if ((!hasPage || status.restricted) && status.error) { setLoadError(status.error); setLoading(false); } } },

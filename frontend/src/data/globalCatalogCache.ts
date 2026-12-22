@@ -1,3 +1,4 @@
+import { translate } from '../i18n/messages';
 import type { WorkbenchSnapshot } from '@gonglun/core';
 import { WorkbenchStore } from './workbench';
 import type { CatalogCache, CatalogCheckpoint, CatalogPosition } from './globalCatalog';
@@ -37,7 +38,7 @@ export function createGlobalCatalogCache(key: string): CatalogCache {
       for (const name of stores) if (!opening.result.objectStoreNames.contains(name)) opening.result.createObjectStore(name);
     };
     opening.onerror = () => reject(opening.error);
-    opening.onblocked = () => { blocked = true; reject(new Error('缓存暂时不可用')); };
+    opening.onblocked = () => { blocked = true; reject(new Error(translate('缓存暂时不可用'))); };
     opening.onsuccess = () => {
       const db = opening.result;
       if (blocked) { db.close(); return; }

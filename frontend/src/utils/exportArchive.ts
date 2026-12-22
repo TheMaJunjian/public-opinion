@@ -1,3 +1,4 @@
+import { translate, UiError } from '../i18n/messages';
 import { archiveChangeFingerprint, replayArchive, textOf, type Message, type Archive, type ArchiveCheckpoint } from '@gonglun/core';
 import type { ExportData, ExportUpdateData } from '../api/client';
 import {isHomeFilterMode} from '../pages/workbench/model/homeFilter';
@@ -17,7 +18,7 @@ export async function prepareExportForViewing(input:unknown){
     const { restoreMeetingDocument } = await import('./meetingExchange');
     return { ...prepared, data: await restoreMeetingDocument(prepared.data) };
   }
-  if(archive&&archive.formatVersion>5)throw new Error('文件版本比当前程序更新，请更新程序后再打开');
+  if(archive&&archive.formatVersion>5)throw new UiError('文件版本比当前程序更新，请更新程序后再打开');
   const historical=archive&&typeof archive==='object'&&(archive.formatVersion<5
     ||archive.format==='gonglun-2'&&!Array.isArray(archive.messages)&&Array.isArray((archive as unknown as Archive).changes)
     ||Array.isArray(archive.messages)&&archive.messages.some(message=>!Array.isArray(message.parts)||!Number.isSafeInteger(message.revision)
@@ -32,24 +33,24 @@ export async function prepareExportForViewing(input:unknown){
 
 /** Accept the current view contract; historical conversion belongs to the standalone migrator. */
 export function validateExportForViewing(input: unknown): { data: ExportData; verification: string | null } {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('导出文件格式无效');
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new UiError('导出文件格式无效');
   const zhihu = isZhihuInput(input) || isZhihuViewingData(input);
   const archive = zhihu ? prepareZhihuForViewing(input) : input as ExportData;
-  let verification: string | null = zhihu ? '知乎导出文件：仅在本机阅览，回复关系调整与原文分开保存。' : null;
+  let verification: string | null = zhihu ? translate('知乎导出文件：仅在本机阅览，回复关系调整与原文分开保存。') : null;
   if (archive.format === 'gonglun-2') {
     const replay = replayArchive(archive);
-    verification = `记录连续性及资金守恒校验通过：${replay.changeCount} 次变更，${replay.messages.length} 条消息，${replay.accounts.size} 个账户。运营余额 ${replay.operating}，发行总量 ${replay.issued}。`;
+    verification = translate('记录连续性及资金守恒校验通过：{0} 次变更，{1} 条消息，{2} 个账户。运营余额 {3}，发行总量 {4}。', replay.changeCount, replay.messages.length, replay.accounts.size, replay.operating, replay.issued);
   }
   let data = archive;
   if (!data.scope || typeof data.scope.title !== 'string') {
-    throw new Error(archive.format === 'gonglun-2'
+    throw new UiError(archive.format === 'gonglun-2'
       ? '缺少阅览范围信息（scope）；仅含执行记录的文件请改用消息视图中的“导出”生成阅览文件'
       : '缺少阅览范围信息（scope），请先使用独立迁移程序转换文件');
   }
-  if (!Array.isArray(data.messages)) throw new Error('缺少消息列表（messages）');
-  if (!Array.isArray(data.relations)) throw new Error('缺少关系列表（relations）');
+  if (!Array.isArray(data.messages)) throw new UiError('缺少消息列表（messages）');
+  if (!Array.isArray(data.relations)) throw new UiError('缺少关系列表（relations）');
   if(data.messages.some(message=>!Array.isArray(message.parts)||!Number.isSafeInteger(message.revision)))
-    throw new Error('消息文件需要先使用独立迁移程序转换为最新版');
+    throw new UiError('消息文件需要先使用独立迁移程序转换为最新版');
   if (!zhihu && data.format === 'gonglun-view-3' && data.formatVersion === 5) {
     // Compact native files persist the canonical parts once. Restore the
     // display alias only in memory, leaving explicit differing content intact.
@@ -75,7 +76,7 @@ export function validateExportForViewing(input: unknown): { data: ExportData; ve
         ||!rule.from&&!rule.to||rule.from&&!Number.isFinite(Date.parse(rule.from))||rule.to&&!Number.isFinite(Date.parse(rule.to))
         ||rule.from&&rule.to&&Date.parse(rule.from)>Date.parse(rule.to)))
     || !(view.classificationId === null || typeof view.classificationId === 'string'))) {
-    throw new Error('阅览设置格式无效');
+    throw new UiError('阅览设置格式无效');
   }
   return { data, verification };
 }
@@ -85,10 +86,10 @@ export type UpdatableExportData = ExportData & Archive;
 /** Verify the selected file locally; send only a digest and cursor to the server. */
 export async function prepareExportUpdate(input: unknown): Promise<{ data: UpdatableExportData; checkpoint: ArchiveCheckpoint }> {
   const { data } = await prepareExportForViewing(input);
-  if (data.format !== 'gonglun-2') throw new Error('此阅览文件不含完整执行记录，请先完整导出一次');
+  if (data.format !== 'gonglun-2') throw new UiError('此阅览文件不含完整执行记录，请先完整导出一次');
   const archive = data as UpdatableExportData;
   if (typeof archive.regionId !== 'string' || !archive.regionId || typeof archive.ledgerId !== 'string' || !archive.ledgerId) {
-    throw new Error('文件缺少数据来源信息，请先完整导出一次');
+    throw new UiError('文件缺少数据来源信息，请先完整导出一次');
   }
   const bytes = new TextEncoder().encode(archive.changes.map(archiveChangeFingerprint).join(''));
   const digest = await crypto.subtle.digest('SHA-256', bytes);
@@ -104,9 +105,9 @@ export function mergeExportUpdate(original: UpdatableExportData, checkpoint: Arc
   if (update.format !== 'gonglun-2-update' || !base || update.regionId !== checkpoint.regionId || update.ledgerId !== checkpoint.ledgerId
     || base.hash !== checkpoint.hash || base.sequence !== checkpoint.sequence || base.entryCount !== checkpoint.entryCount
     || base.regionId !== checkpoint.regionId || base.ledgerId !== checkpoint.ledgerId || !update.journal || !Array.isArray(update.changes)) {
-    throw new Error('增量记录与所选文件不匹配');
+    throw new UiError('增量记录与所选文件不匹配');
   }
-  if ((update.scope?.messageId ?? null) !== (original.scope.messageId ?? null)) throw new Error('增量记录的阅览范围不一致');
+  if ((update.scope?.messageId ?? null) !== (original.scope.messageId ?? null)) throw new UiError('增量记录的阅览范围不一致');
   const merged: UpdatableExportData = { ...original, ...fresh, format: 'gonglun-2',
     changes: [...original.changes, ...update.changes],
     viewerUsername: original.viewerUsername, view: original.view,

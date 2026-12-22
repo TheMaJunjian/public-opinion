@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>公论产品演示 · 消息图和贡献点</title>
+  <meta name="description" content="切换同一组消息的列表和消息图，折叠分支，再看一笔投入如何经历两轮结算。">
+  <meta name="theme-color" content="#f8f7f1">
+  <link rel="alternate" hreflang="en" href="demo-en.html">
+  <link rel="icon" href="gonglun.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="gonglun-en/page.css">
+  <script defer src="gonglun-en/page.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">跳到正文</a>
+  <header class="wrap">
+    <a href="about.html" class="brand">公论 <span lang="en">Gonglun</span></a>
+    <nav aria-label="演示导航">
+      <a href="#map">消息图</a>
+      <a href="#points">贡献点</a>
+      <a href="#questions">常见问题</a>
+    </nav>
+    <div class="tools">
+      <a lang="en" hreflang="en" data-language href="demo-en.html" class="lang">English</a>
+      <a class="button" href="./?lang=zh-CN#/discussion?example=1">体验一次表态 <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+  <main id="main">
+    <section class="intro wrap" id="map" aria-labelledby="primary">
+      <div class="lead">
+        <p class="eyebrow"><span class="mark" aria-hidden="true">01</span> 产品演示 · 消息图</p>
+        <h1 id="primary">一场讨论，<br><em>多条分支。</em></h1>
+        <p>群聊里，几个问题挤在同一条时间线上。一条关键证据，可能和它回应的观点隔着几百条消息。</p>
+        <p>公论的<strong>消息图</strong>把回复连回原文，让不同问题同时展开。切换列表和消息图，看看同样的八条消息怎样串起三条思路。</p>
+        <p>想表达判断，还可以用<strong>贡献点</strong>支持或反对一个观点。</p>
+        <div class="actions">
+          <button class="button play js" type="button" id="play" aria-haspopup="dialog"><span class="triangle" aria-hidden="true"></span> 观看 20 秒演示</button>
+          <a class="line-link" href="#points">看看贡献点怎样结算 <span aria-hidden="true">↓</span></a>
+        </div>
+      </div>
+      <figure class="explorer">
+        <div class="modes js" role="group" aria-label="切换同一组消息的视图">
+          <button type="button" data-view="list" aria-pressed="false">消息列表</button>
+          <button type="button" data-view="graph" aria-pressed="true">消息图</button>
+          <button type="button" data-view="focus" aria-pressed="false">折叠分支</button>
+        </div>
+        <div class="illustration" data-mode="graph">
+          <ol class="posts" aria-label="八条模拟消息">
+            <li data-id="1"><b>01</b><span>为什么一场群聊这么难跟上？</span></li>
+            <li data-id="2"><b>02</b><span>有用的观点很快就被闲聊淹没了。</span></li>
+            <li data-id="3"><b>03</b><span>几个问题的回复混在一起，分不清在答哪条。</span></li>
+            <li data-id="4"><b>04</b><span>晚来一会儿，就要补读几百条消息。</span></li>
+            <li data-id="5"><b>05</b><span>每个问题开一条分支，回复跟着问题走。</span></li>
+            <li data-id="6"><b>06</b><span>把证据连到它支持的观点上，回头就能找到。</span></li>
+            <li data-id="7"><b>07</b><span>先读小结，再顺着待解决的问题找原文。</span></li>
+            <li data-id="8"><b>08</b><span>把回应放在它所针对的观点旁，就能同时解决信息被淹没和串话的问题。</span></li>
+          </ol>
+          <button id="unfold" type="button" hidden>展开 1 条回复</button>
+        </div>
+        <figcaption>
+          <div class="caption">
+            <span class="dot" aria-hidden="true"></span>
+            <span id="caption" aria-live="polite">三条分支分别讨论信息过载、串话和迟到。第 8 条消息同时回应第 2 和第 3 条。</span>
+          </div>
+          <div class="source">
+            <a href="gonglun-en/graph.png" id="zoom" aria-haspopup="dialog">查看工作台原图 ↗</a>
+            <span>模拟消息 · 中文界面</span>
+          </div>
+        </figcaption>
+      </figure>
+    </section>
+    <section id="points" aria-labelledby="points-title">
+      <div class="wrap block">
+        <div class="detail">
+          <p class="eyebrow"><span class="mark" aria-hidden="true">02</span> 贡献点</p>
+          <h2 id="points-title">你的判断，<br><em>值多少点？</em></h2>
+          <p>写下一句话只要几秒，核实它却可能花上几小时。在公论里，在线发言和创建消息关系都会消耗贡献点。</p>
+          <p>支持和反对都可以投入点数。结算时，投入更多的一方收回本金，再按各自的投入比例分得另一方的点数。平局退回双方投入。</p>
+          <p class="callout">这次胜出的判断，下轮可能被推翻。无论哪方领先，事实仍需证据核实。</p>
+          <a class="line-link" href="./?lang=zh-CN#/discussion?example=1">自己试投一票 ↗</a>
+        </div>
+        <div class="ledger" role="group" aria-label="两轮模拟结算">
+          <div class="sample"><span>同一笔 6 点投入</span><small>模拟数据</small></div>
+          <p class="small">起初，3 人支持共投 10 点，1 人反对投了 15 点。你再投 6 点支持，看看两轮结果。</p>
+          <div class="steps js" role="group" aria-label="选择结算轮次">
+            <button type="button" data-round="1" aria-pressed="true">第一轮</button>
+            <button type="button" data-round="2" aria-pressed="false">第二轮</button>
+          </div>
+          <div id="outcome" aria-live="polite" aria-atomic="true">
+            <div class="numbers"><span>支持 <b>16</b></span><span>反对 <b id="against">15</b></span></div>
+            <div class="bar" aria-hidden="true"><i></i></div>
+            <div class="counts small"><span>4 人</span><span id="people">1 人</span></div>
+            <div class="allocation">
+              <span>本轮分配<br><small>原投入 6 点</small></span>
+              <strong id="returned">11</strong>
+              <span class="net"><small>净变化</small><b class="change" id="change">+4</b></span>
+            </div>
+            <p class="explain" id="explain">支持方领先 1 点。你分到 11 点，扣除投入的 6 点和 1 点协议费，净增 4 点。</p>
+          </div>
+          <p class="small" id="basis">两轮只投入一次，协议费只收一次。这里的净变化包含费用，原视频展示费用扣除前的分配。</p>
+          <noscript>第二轮反对方增至 27 点，撤回上轮的 11 点后，本轮分到 0 点，累计净变化为 −7 点。</noscript>
+        </div>
+      </div>
+    </section>
+    <section class="wrap block faq" id="questions" aria-labelledby="read-title">
+      <div>
+        <p class="eyebrow"><span class="mark" aria-hidden="true">03</span> 常见问题</p>
+        <h2 id="read-title">再看细一点。</h2>
+        <a class="line-link" href="about.html">公论介绍 <span aria-hidden="true">↗</span></a>
+        <p class="download"><a href="gonglun-en/Gonglun-EN.png" download="Gonglun-EN.png" hreflang="en">下载英文单页介绍 <span aria-hidden="true">↓</span></a></p>
+      </div>
+      <div class="answers">
+        <details><summary>如何快速跟上讨论？</summary><p>可以先读发起人的小结，找出已经达成的共识和仍有分歧的问题，再顺着引用找回原文。暂时不看的分支可以折叠。</p></details>
+        <details><summary>证据没错，推理有问题怎么办？</summary><p>引用具体片段，直接质疑从证据到结论的那条关系。关系本身也是一条可以继续讨论的消息。还可以对照正文版本，核实当时的引用。</p></details>
+        <details><summary>每场讨论都要分出胜负吗？</summary><p>可以只读讨论、追踪一条分支或查看小结。表态结果用来分配贡献点，提案是否执行由参与方决定。涉及价值观或个人偏好时，理解分歧本身就有意义。</p></details>
+        <details><summary>双方投入变化后怎样结算？</summary><p>平局时双方各自取回投入。只有一方投入时，该方取回投入。新一轮结算会先撤回上轮分配，再按累计投入重算，两轮记录都保留。协议费单独收取，不退回。</p></details>
+        <details><summary>体验需要注册吗？</summary><p>本页演示和<a href="./?lang=zh-CN#/discussion?example=1">互动示例</a>都无需登录。访客也可以阅读公开讨论。要在线发言或投票，请先登录并核对费用预览。切换语言时，真实消息和草稿保留原文。</p></details>
+        <details><summary>贡献点可以提现吗？</summary><p>贡献点是公论内部的计量单位。现行规则不提供提现，也不承诺收益。<a href="docs/usage.html#投票结算与后续翻案">查看结算规则 ↗</a></p></details>
+      </div>
+    </section>
+  </main>
+  <footer><div class="wrap">
+    <div class="brand">公论 <span lang="en">Gonglun</span></div>
+    <a href="about.html">公论介绍</a>
+    <a href="https://github.com/TheMaJunjian/public-opinion">GitHub 源码 ↗</a>
+    <a lang="en" hreflang="en" data-language href="demo-en.html" class="lang">English</a>
+    <a href="./?lang=zh-CN#/messages">进入工作台 ↗</a>
+  </div></footer>
+  <dialog id="viewer" aria-labelledby="viewer-title">
+    <div class="viewer-tools">
+      <strong id="viewer-title">消息图</strong>
+      <button type="button" id="scale">原始尺寸</button>
+      <button type="button" id="close">关闭 <span aria-hidden="true">×</span></button>
+    </div>
+    <div class="media">
+      <img id="full" alt="" hidden>
+      <video id="movie" src="gonglun-en/tour.mp4" controls playsinline muted preload="none" aria-label="公论演示录屏，带中文字幕，无声" hidden>
+        <track kind="subtitles" srclang="zh-CN" label="中文" src="gonglun-en/tour.zh-CN.vtt" default>
+      </video>
+    </div>
+    <p id="media-note"></p>
+  </dialog>
+</body>
+</html>

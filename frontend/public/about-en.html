@@ -1,122 +1,163 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="opus" data-appearance="opus-paper">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Gonglun · A message graph for group discussions</title>
-  <meta name="description" content="Discuss several ideas at once without losing the evidence behind each claim. See how a message graph and contribution points work in Gonglun.">
-  <meta name="theme-color" content="#f8f7f1">
-  <link rel="alternate" hreflang="zh-CN" href="about.html">
-  <link rel="icon" href="gonglun.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="gonglun-en/page.css">
-  <script defer src="gonglun-en/page.js"></script>
+  <link rel="icon" type="image/svg+xml" href="/gonglun.svg">
+  <link rel="alternate" hreflang="zh-CN" href="/about.html">
+  <title>Gonglun · Written discussions, voting and settlement</title>
+  <meta name="description" content="Learn how to read a discussion, follow the evidence, vote with contribution points and check a settlement. Explore the workbench and help shape Gonglun.">
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="Guide for AI readers (Chinese)">
+  <link rel="stylesheet" href="/about.css">
 </head>
-<body>
-  <a class="skip" href="#main">Skip to content</a>
-  <header class="wrap">
-    <a href="#main" class="brand">Gonglun <span lang="zh-CN">公论</span></a>
-    <nav aria-label="On this page">
-      <a href="#map">Message graph</a><a href="#points">Contribution points</a><a href="#questions">FAQ</a>
-    </nav>
-    <div class="tools">
-      <a lang="zh-CN" href="about.html" class="lang">中文</a>
-      <a class="button" href="./#/messages">Open Gonglun <span aria-hidden="true">↗</span></a>
+<body class="introduction">
+  <div class="background-motto" aria-hidden="true">
+    <svg viewBox="0 0 100 400" preserveAspectRatio="none" focusable="false"><text x="50" y="88" textLength="96" lengthAdjust="spacingAndGlyphs">大</text><text x="50" y="188" textLength="96" lengthAdjust="spacingAndGlyphs">道</text><text x="50" y="288" textLength="96" lengthAdjust="spacingAndGlyphs">唯</text><text x="50" y="388" textLength="96" lengthAdjust="spacingAndGlyphs">争</text></svg>
+    <svg viewBox="0 0 100 400" preserveAspectRatio="none" focusable="false"><text x="50" y="88" textLength="96" lengthAdjust="spacingAndGlyphs">百</text><text x="50" y="188" textLength="96" lengthAdjust="spacingAndGlyphs">无</text><text x="50" y="288" textLength="96" lengthAdjust="spacingAndGlyphs">禁</text><text x="50" y="388" textLength="96" lengthAdjust="spacingAndGlyphs">忌</text></svg>
+  </div>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <nav class="site-nav" aria-label="Main"><a href="/?lang=en"><strong>Gonglun</strong></a><div class="nav-links"><a href="/about.html" lang="zh-CN" hreflang="zh-CN">中文</a><a href="#operate">Get involved</a><a href="#documents">Docs</a><a href="/?lang=en#/messages">Open workbench ↗</a></div></nav>
+  <div class="introduction-shell">
+  <aside class="introduction-sidebar document-sidebar">
+    <div class="document-menu document-desktop-menu">
+      <div class="document-menu-title">Browse the guides</div>
+      <nav aria-label="Project documents">
+        <section class="document-nav-group"><h2>Getting started</h2><a href="/about-en.html" aria-current="page">About Gonglun</a><a href="/demo-en.html">Product demo ↗</a><a href="#quick-start">Get started</a><a href="#interface-guide">Workbench guide</a><a hreflang="zh-CN" href="/docs/promotion.html">Introducing Gonglun</a></section>
+        <section class="document-nav-group"><h2>How to use Gonglun</h2><a hreflang="zh-CN" href="/docs/usage.html#发言与创建关系">Posting and linking</a><a hreflang="zh-CN" href="/docs/usage.html#投票结算与后续翻案">Voting and settlement</a><a href="#local-reading">Local files</a></section>
+        <section class="document-nav-group"><h2>Current rules</h2><a hreflang="zh-CN" href="/docs/usage.html">Fees and operating rules</a></section>
+        <section class="document-nav-group"><h2>Ideas and plans</h2><a hreflang="zh-CN" href="/docs/what-is-truman.html">What is Truman?</a><a hreflang="zh-CN" href="/docs/join-truman.html">Join the Truman Project</a><a hreflang="zh-CN" href="/docs/gonglun-for-truman.html">Designing for Truman</a><a hreflang="zh-CN" href="/docs/business-plan.html">Business plan</a></section>
+      </nav>
     </div>
-  </header>
+    <details class="document-menu document-collapsible">
+      <summary>Browse the guides</summary>
+      <nav aria-label="Project documents">
+        <section class="document-nav-group"><h2>Getting started</h2><a href="/about-en.html" aria-current="page">About Gonglun</a><a href="/demo-en.html">Product demo ↗</a><a href="#quick-start">Get started</a><a href="#interface-guide">Workbench guide</a><a hreflang="zh-CN" href="/docs/promotion.html">Introducing Gonglun</a></section>
+        <section class="document-nav-group"><h2>How to use Gonglun</h2><a hreflang="zh-CN" href="/docs/usage.html#发言与创建关系">Posting and linking</a><a hreflang="zh-CN" href="/docs/usage.html#投票结算与后续翻案">Voting and settlement</a><a href="#local-reading">Local files</a></section>
+        <section class="document-nav-group"><h2>Current rules</h2><a hreflang="zh-CN" href="/docs/usage.html">Fees and operating rules</a></section>
+        <section class="document-nav-group"><h2>Ideas and plans</h2><a hreflang="zh-CN" href="/docs/what-is-truman.html">What is Truman?</a><a hreflang="zh-CN" href="/docs/join-truman.html">Join the Truman Project</a><a hreflang="zh-CN" href="/docs/gonglun-for-truman.html">Designing for Truman</a><a hreflang="zh-CN" href="/docs/business-plan.html">Business plan</a></section>
+      </nav>
+    </details>
+  </aside>
+  <aside class="introduction-toc document-toc">
+    <div class="document-menu document-desktop-menu"><div class="document-menu-title">On this page</div><nav aria-label="On this page"><a href="#features">How it works</a><a href="#quick-start">Get started</a><a href="#interface-guide">Workbench guide</a><a href="#points">Contribution points</a><a href="#operate">Get involved</a><a href="#truman">The Truman Project</a><a href="#documents">Rules and docs</a></nav></div>
+    <details class="document-menu document-collapsible"><summary>On this page</summary><nav aria-label="On this page"><a href="#features">How it works</a><a href="#quick-start">Get started</a><a href="#interface-guide">Workbench guide</a><a href="#points">Contribution points</a><a href="#operate">Get involved</a><a href="#truman">The Truman Project</a><a href="#documents">Rules and docs</a></nav></details>
+  </aside>
   <main id="main">
-    <section class="intro wrap" id="map" aria-labelledby="primary">
-      <div class="lead">
-        <p class="eyebrow"><span class="mark" aria-hidden="true">01</span> Message graph</p>
-        <h1 id="primary">One discussion,<br><em>many branches.</em></h1>
-        <p>In busy group chats, several debates compete for one timeline. In comment sections, the evidence for a claim can end up buried hundreds of replies away.</p>
-        <p>Gonglun is a tool for discussing complex questions in writing. Its <strong>message graph</strong> lets people pursue different ideas in parallel. Follow a claim back to its sources, challenge the reasoning and pick up where others left off.</p>
-        <p>With <strong>contribution points</strong>, participants can put something at stake when they back a claim or challenge it.</p>
-        <div class="actions">
-          <button class="button play js" type="button" id="play" aria-haspopup="dialog"><span class="triangle" aria-hidden="true"></span> Watch the 20s demo</button>
-          <a class="line-link" href="#points">How points work <span aria-hidden="true">↓</span></a>
-        </div>
+    <div class="eyebrow">A public record. A judgment everyone can examine.</div>
+    <h1>Reach a conclusion.<small>Trace it back to the evidence.</small></h1>
+    <p class="manifesto">Start with a question. Read the original post, weigh the arguments and add your evidence. Gonglun shows both the number of people on each side and the points they commit. Each round records a judgment. Facts still need checking, and the group decides whether to act.</p>
+    <div class="actions" id="start">
+      <a class="button primary" href="/?lang=en#/discussion?example=1">Try a vote</a>
+      <a class="button" href="/?lang=en#/discussion?new=1">Start a discussion</a>
+      <a class="button" href="/demo-en.html">Product demo ↗</a>
+      <div class="guide-resources">
+        <a href="#operate">Get involved</a>
+        <a href="#documents">Rules and docs</a>
+        <a hreflang="zh-CN" href="/llms.txt">For AI readers (Chinese)</a>
       </div>
-      <figure class="explorer">
-        <div class="modes js" role="group" aria-label="View the same eight messages">
-          <button type="button" data-view="list" aria-pressed="false">Message list</button>
-          <button type="button" data-view="graph" aria-pressed="true">Message graph</button>
-          <button type="button" data-view="focus" aria-pressed="false">Fold a branch</button>
-        </div>
-        <div class="screens">
-          <img src="gonglun-en/list.png" id="list" width="2016" height="1500" alt="Eight messages in time order. The conversation moves from clutter to crossed replies to joining late, then back to clutter." hidden>
-          <img src="gonglun-en/graph.png" id="graph" width="2016" height="1328" alt="Three branches address clutter, crossed replies and joining late. The explanations and suggestions sit alongside each issue." fetchpriority="high">
-          <img src="gonglun-en/focus.png" id="focus" width="2016" height="1328" alt="The bottom branch is folded. The two other lines of discussion remain visible." hidden>
-          <button class="js enlarge" type="button" id="zoom" aria-label="Enlarge screenshot" aria-haspopup="dialog">
-            <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 8V2h6M12 2h6v6M18 12v6h-6M8 18H2v-6"/></svg>
-          </button>
-        </div>
-        <figcaption>
-          <span class="dot" aria-hidden="true"></span>
-          <span id="caption" aria-live="polite">Three problems, three branches. Follow the reasons and responses for each without scrolling through the rest.</span>
-        </figcaption>
-        <p class="small source">Gonglun test screens · Simulated messages · Chinese interface</p>
-      </figure>
-    </section>
-    <section id="points" aria-labelledby="points-title">
-      <div class="wrap block">
-        <div class="detail">
-          <p class="eyebrow"><span class="mark" aria-hidden="true">02</span> Contribution points</p>
-          <h2 id="points-title">Put your judgment<br><em>to the test.</em></h2>
-          <p>A claim takes seconds to post. Checking it can take hours. In online discussions, posting and adding links between messages cost points. Repeated posts add up.</p>
-          <p>Participants can also stake points for or against a claim. When a round closes, the side with fewer points at stake loses them. The other side gets its stake back and shares the lost points in proportion to each person’s stake.</p>
-          <p class="callout">A successful challenge can earn points. A later round can reverse that result. A claim still needs evidence, even when it wins.</p>
-        </div>
-        <div class="ledger" aria-label="Two settlement rounds from a test">
-          <div class="sample"><span>One 6-point stake</span><small>Test data</small></div>
-          <p class="small">A participant puts 6 points in favor. Follow that same stake across both rounds.</p>
-          <div class="steps js" role="group" aria-label="Choose settlement round">
-            <button type="button" data-round="1" aria-pressed="true">Round 1</button>
-            <button type="button" data-round="2" aria-pressed="false">Round 2</button>
-          </div>
-          <div id="outcome" aria-live="polite" aria-atomic="true">
-            <div class="numbers"><span>In favor <b>16</b></span><span>Against <b id="against">15</b></span></div>
-            <div class="bar" aria-hidden="true"><i></i></div>
-            <div class="counts small"><span>4 participants</span><span id="people">1 participant</span></div>
-            <div class="allocation"><span>Points returned<br><small>From the original 6</small></span><strong id="returned">11</strong><b class="change" id="change">+5</b></div>
-            <p class="explain" id="explain">The supporting side wins by one point. The participant receives 11 points, including the original 6.</p>
-          </div>
-          <p class="small" id="basis">Before fees. These are in-app points. This example uses a separate test from the message graph.</p>
-          <noscript>In round 2 the total against rises to 27. All 11 previously allocated points are withdrawn. The participant receives 0 and loses the original 6.</noscript>
-        </div>
+    </div>
+
+    <section class="section" aria-labelledby="features">
+      <a class="chapter-language" lang="zh-CN" hreflang="zh-CN" href="/about.html#features">中文</a>
+      <h2 id="features">What a discussion leaves behind</h2>
+      <div class="grid">
+        <article><h3>Connect claims to evidence</h3><p>Reply, quote, annotate, ask a question or give an answer. Refer to a whole message or a passage. You can also question the link between two messages.</p></article>
+        <article><h3>Organize related ideas</h3><p>Group, merge, summarize and arrange messages so several conversations can run in parallel. Switch between the message graph and a list.</p></article>
+        <article><h3>Judge truth and value separately</h3><p>Agree or oppose to take a position on a claim. Recommend or deprioritize to rate its value. Gonglun tracks the two sets of stakes separately.</p></article>
+        <article><h3>Revisit an outcome</h3><p>Each round compares the points committed to each side. A later round can reverse the result and adjust payouts. Corrections keep the original text and version history.</p></article>
       </div>
     </section>
-    <section class="wrap block faq" id="questions" aria-labelledby="read-title">
-      <div>
-        <p class="eyebrow"><span class="mark" aria-hidden="true">03</span> Frequently asked questions</p>
-        <h2 id="read-title">A closer look.</h2>
-        <a class="line-link" href="gonglun-en/Gonglun-EN.png" download="Gonglun-EN.png">Download the one-page overview <span aria-hidden="true">↓</span></a>
+
+    <section class="section" aria-labelledby="quick-start">
+      <a class="chapter-language" lang="zh-CN" hreflang="zh-CN" href="/about.html#quick-start">中文</a>
+      <h2 id="quick-start">Get started</h2>
+      <p>Anyone can read public discussions. Try a tie, a payout and a reversal in the <a href="/?lang=en#/discussion?example=1">interactive example</a>. It uses simulated points and requires no sign-in.</p>
+      <ol class="quick-start-steps">
+        <li><strong>Read the original post.</strong> Filter responses by arguments for or against, quotes and annotations. You can also read the author’s latest summary. Each account counts once per side. Total points decide the round. “Discussion value” measures whether the topic is worth discussing.</li>
+        <li><strong>Choose how to participate.</strong> Reply, add evidence, or support or oppose a proposal with a reason. To <a href="/?lang=en#/discussion?new=1">start a discussion</a>, put your question on the first line and add context below. You can write a summary later.</li>
+        <li><strong>Check the preview.</strong> Drafting and previewing are free. By default, starting a discussion costs 18 points. A vote costs at least 2 points, and attaching a reason adds 18. If you vote first, you can keep your reason as a draft. Posting it later as a separate reply costs 20 points. Check the total before you confirm.</li>
+        <li><strong>Earn points as you read.</strong> Read and accept the <a hreflang="zh-CN" href="/agreements/participation-2026-11-22-1.html" target="_blank" rel="noopener noreferrer">participation agreement (Chinese)</a> to register. If you are short of points, choose “Read discussions first” while signed in. Return to preview and confirm when you have enough. Drafts on the home page belong to this tab. <a hreflang="zh-CN" href="/docs/usage.html#找回草稿和核对发布结果">Recover drafts and check publication (Chinese)</a>.</li>
+        <li><strong>Invite others and find replies.</strong> For discussions open to visitors, share the title and link. Sign in and open <a href="/?lang=en#/?feed=mine">My posts</a> to see your discussions, written replies and recent responses at no cost. Some notifications open the full response directly.</li>
+        <li><strong>Check your settlement history.</strong> Review “Position” and “Discussion value” separately. Voting again adds to your stake. Each new settlement reverses the previous payout and recalculates the split using all stakes so far. <a hreflang="zh-CN" href="/docs/usage.html#读懂自己的结算记录">Read a two-round example (Chinese)</a>.</li>
+        <li><strong>Follow a discussion.</strong> Choose “Follow discussion” and confirm to see replies in your Following feed. Following and unfollowing each post a public annotation. Each costs 2 points by default, including 1 point for or against the discussion’s value, respectively. Showing less and restoring visibility are free and affect only your feed.</li>
+        <li><strong>Trace an argument.</strong> In the <a href="/?lang=en#/messages">message workbench</a>, explore the graph or list, quote passages and compare revisions. Open “Truth vote” or “Value vote” to see votes and settlements.</li>
+      </ol>
+      <p><a hreflang="zh-CN" href="/docs/usage.html#发言与创建关系">More on posting and linking messages (Chinese) ↗</a></p>
+    </section>
+
+    <section class="section" aria-labelledby="interface-guide">
+      <a class="chapter-language" lang="zh-CN" hreflang="zh-CN" href="/about.html#interface-guide">中文</a>
+      <h2 id="interface-guide">Workbench guide</h2>
+      <div class="grid">
+        <article><h3>Message views</h3><p>Switch between the graph and list to read messages, their connections and related records. Click a message to select or deselect it.</p><p>In the workbench or its document viewer, press Alt + Enter to toggle full screen. Press Esc to leave full screen.</p></article>
+        <article><h3 id="guide-selection">Selection</h3><p>Click messages to add them to your selection. Move selected items to Sources or Targets. If Targets is empty, the selection can serve as the target directly.</p><p>In the graph, choose “Box select” and drag from a blank area to add cards. In the list, choose “Select”, check the first item, then Shift-click the last to select a range. Switching views keeps your selection. Bulk selection skips attached records such as agreement and recommendation votes. You can still select each one individually.</p><p>Double-click a text message, then drag over a passage to add it to the selection. Use Ctrl+C or ⌘C to copy. A selection that includes helper text is ignored. In the selection panel, double-click an ID to copy it or a text preview to copy the full text. A passage copies only the selected words.</p></article>
+        <article><h3 id="guide-endpoints">Sources and targets</h3><p>A source is an existing message you use to reply or make a connection. A target is the message it points to. The selection and the target set cannot both hold items. A message cannot be both a source and a target.</p></article>
+        <article><h3 id="guide-relations">Relation type</h3><p>Choose Reply, Quote, Agree or another relation. Follow the prompts to supply the sources, targets and text that this relation needs.</p></article>
+        <article><h3 id="guide-composer">Text and settings</h3><p>Write your message, then add any extra types and notes for the selected relation. The prompt beside Send lists any missing requirements.</p></article>
+        <article><h3 id="guide-costs">Stakes and fees</h3><p>Set separate truth and value stakes for messages and relations. By default, publishing content or a custom tag reserves a 6-point review budget and a 10-point stake in approval. Each round pays 2 points to each of the first three distinct eligible reviewers. Repeat submissions earn no extra payment. Unused funds are returned.</p><p>A review requires a stake of at least 2 points plus a protocol fee. The author’s stake settles together with the review votes. Requesting another review costs 17 points by default, covering a 6-point review budget, a 10-point stake and a 1-point fee. Appealing a rejection backs approval. Challenging an approval backs rejection.</p><p>The requester’s stake counts toward the result but earns no reviewer payment. The winning side recovers its stakes and shares the other side’s stakes proportionally. A later review leaves reviewer payments intact. Parameters can change and one action may create several messages. Check the preview for the total.</p></article>
+        <article><h3>Review and visibility</h3><p>Content is readable as soon as it is posted. Sign in and choose More → Review on a discussion or Review in the workbench. Open any public version awaiting review, including your own. Submit a judgment or request settlement of existing stakes. On a message card, the review count opens the reasons and the shield opens the review panel.</p><p>After a rejection, other readers see a placeholder and related quotes are hidden. The author can still read the original and request another review. Visibility stays the same while that version is under review. Approved and undecided versions remain public.</p></article>
+        <article><h3>Voting from a message card</h3><p>Open the truth or value controls to vote and settle each question. Participants can commit points to either side. Settlement compares the total stakes.</p></article>
       </div>
-      <div class="answers">
-        <details><summary>How can I catch up without reading every post?</summary><p>Start with a summary if the organizer has written one. Pick a disputed point, trace it back to the original wording and fold branches you want to read later. Others can keep working on those branches.</p></details>
-        <details><summary>What if the source is accurate but the conclusion is shaky?</summary><p>You can quote the exact passage and challenge the link between the evidence and the conclusion. That link is itself a message people can discuss. Readers can also compare text versions to check what someone originally quoted.</p></details>
-        <details><summary>Does every discussion need a winner?</summary><p>You can read a discussion, follow a branch or review a summary without casting a vote. The result of a vote allocates points. Participants decide what action to take. For questions of values or preferences, it may be enough to understand why people disagree.</p></details>
-        <details><summary>What if the point totals change?</summary><p>A tie returns both sides’ stakes. With only one side participating, that side gets its stake back. When a new round settles, Gonglun reverses the previous allocation and recalculates using cumulative stakes. The record keeps both rounds. Protocol fees are separate and are not refunded.</p></details>
-        <details><summary>Can I try it in English?</summary><p>Yes. If the workspace opens in Chinese, select English in the top bar. Messages and drafts stay in their original language. You can read public discussions without signing in. Participating online requires an account. Check the point and fee preview before posting or voting.</p></details>
-        <details><summary>Can I turn points into cash?</summary><p>Contribution points are units used inside Gonglun. The current rules offer no cash withdrawal or guaranteed return. <a href="docs/usage.html#投票结算与后续翻案">Read the rules in Chinese ↗</a></p></details>
+      <h3 id="guide-stake-tiers">What the stake levels mean</h3>
+      <p>Each message has four visual levels based on total stakes across both sides. Truth and value stakes are counted separately. Level 1 is below 1,000 points. Level 2 runs from 1,000 to 99,999, level 3 from 100,000 to 999,999, and level 4 starts at 1,000,000. Recommendation stakes and protocol fees are excluded. Recommendations have a separate indicator.</p>
+      <p>Unknown totals stay unknown. A group displays its highest individual level, so grouping messages cannot raise their level. The level tells you how much is at stake. It says nothing about accuracy or who won.</p>
+    </section>
+
+    <section class="section" aria-labelledby="points">
+      <a class="chapter-language" lang="zh-CN" hreflang="zh-CN" href="/about.html#points">中文</a>
+      <h2 id="points">How contribution points work</h2>
+      <p>Using Gonglun, paying attention to discussions, evaluating information, designing, developing, promoting, running and funding the project all count as contributions.</p>
+      <ul>
+        <li><strong>Using Gonglun.</strong> New accounts start at zero. Stay signed in with the page open to earn points over time. No advance payment is needed.</li>
+        <li><strong>Financial support.</strong> Recorded credits determine the contribution from past top-ups.</li>
+        <li><strong>Building together.</strong> Anyone can suggest improvements to the design, software or operations and document their work and results publicly. There is currently no shared approval process for site-wide rules, top-ups or allocating operating revenue.</li>
+      </ul>
+      <p>Settlement redistributes participants’ stakes. The winning side recovers its own points and shares the other side’s points in proportion to what each winner put in.</p>
+      <p><a hreflang="zh-CN" href="/docs/usage.html">Earning points, fees and settlement rules (Chinese) ↗</a></p>
+    </section>
+
+    <section class="section" aria-labelledby="operate">
+      <a class="chapter-language" lang="zh-CN" hreflang="zh-CN" href="/about.html#operate">中文</a>
+      <h2 id="operate">Run Gonglun together</h2>
+      <p class="invitation">Anyone can become a partner.<br>Work online, with open records.<br>Vote on outcomes and share rewards by contribution.<br><span>Join the Truman Project.</span></p>
+      <p>Participants discuss operations together. You confirm your interest when you register. Specific expenses and responsibilities are agreed separately. <a hreflang="zh-CN" href="/agreements/operating-agreement-draft.html" target="_blank" rel="noopener noreferrer">Read the draft supplement on shared costs and responsibilities (Chinese)</a>.</p>
+      <p>Start with one thing you would like to do. Describe the problem, the work you can take on and the outcome you expect.</p>
+      <p><a href="/?lang=en#/messages">Open the workbench to contribute ↗</a></p>
+    </section>
+
+    <section class="section" aria-labelledby="truman">
+      <a class="chapter-language" lang="zh-CN" hreflang="zh-CN" href="/about.html#truman">中文</a>
+      <h2 id="truman">Gonglun and the Truman Project</h2>
+      <p>The Truman Project aims to lower transaction costs through transparent collaboration. Its long-term goal is to meet members’ basic living needs. Gonglun gives participants a place to keep records, discuss proposals and evaluate information.</p>
+      <p id="transparency">Gonglun currently runs as a centralized service. The project is still evaluating its long-term architecture. <a hreflang="zh-CN" href="/docs/business-plan.html#中期透明运营公开复核与架构选择">Public oversight and architecture plans (Chinese) ↗</a></p>
+    </section>
+
+    <section class="section" aria-labelledby="documents">
+      <a class="chapter-language" lang="zh-CN" hreflang="zh-CN" href="/about.html#documents">中文</a>
+      <h2 id="documents">Rules and project documents</h2>
+      <p class="note">The linked project documents and agreements are in Chinese. This guide and the demo are available in both languages.</p>
+      <h3 class="directory-heading">Getting started</h3>
+      <p class="guide-links"><a href="/demo-en.html">Product demo ↗</a> · <a href="#quick-start">Get started</a> · <a href="#interface-guide">Workbench guide</a></p>
+      <div class="grid documents">
+        <article><span class="label">Product overview</span><h3><a hreflang="zh-CN" href="/docs/promotion.html">Introducing Gonglun ↗</a></h3><p>The full introduction and an invitation to contribute.</p></article>
       </div>
+      <h3 class="directory-heading">How to use Gonglun</h3>
+      <p class="guide-links"><a hreflang="zh-CN" href="/docs/usage.html#发言与创建关系">Posting and linking messages</a> · <a hreflang="zh-CN" href="/docs/usage.html#投票结算与后续翻案">Voting, settlement and reversals</a> · <a href="#local-reading">Local files</a></p>
+      <h3 class="directory-heading">Current rules</h3>
+      <div class="grid documents">
+        <article><span class="label">Current rules</span><h3><a hreflang="zh-CN" href="/docs/usage.html">Fees and operating rules ↗</a></h3><p>How to earn and spend points, select messages and settle a round.</p></article>
+      </div>
+      <h3 class="directory-heading">Ideas and plans</h3>
+      <div class="grid documents">
+        <article><span class="label">Principles</span><h3><a hreflang="zh-CN" href="/docs/what-is-truman.html">What is the Truman Project? ↗</a></h3><p>How members might organize and provide for basic needs.</p></article>
+        <article><span class="label">Get involved</span><h3><a hreflang="zh-CN" href="/docs/join-truman.html">Join the Truman Project ↗</a></h3><p>Steps to participate and early writings about the project.</p></article>
+        <article><span class="label">Design</span><h3><a hreflang="zh-CN" href="/docs/gonglun-for-truman.html">A tool for the Truman Project ↗</a></h3><p>Message structure, organization and design choices.</p></article>
+        <article><span class="label">Roadmap</span><h3><a hreflang="zh-CN" href="/docs/business-plan.html">Gonglun business plan ↗</a></h3><p>The business model, partnerships and development plans.</p></article>
+      </div>
+      <p class="note" id="local-reading">For a meeting on a local network, choose Open → Choose shared folder on each computer and select the same writable folder. One person creates the meeting. Others select its name and enter a local display name. Messages and replies sync automatically without a Gonglun server. You can also exchange updates manually on a USB drive.</p>
     </section>
   </main>
-  <footer><div class="wrap">
-    <div class="brand">Gonglun <span lang="zh-CN">公论</span></div>
-    <a href="https://github.com/TheMaJunjian/public-opinion">Source on GitHub ↗</a>
-    <a href="about.html" lang="zh-CN">中文介绍</a>
-    <a href="./#/messages">Open workspace ↗</a>
-  </div></footer>
-  <dialog id="viewer" aria-labelledby="viewer-title">
-    <div class="viewer-tools">
-      <strong id="viewer-title">Message graph</strong>
-      <button type="button" id="scale">Actual size</button>
-      <button type="button" id="close">Close <span aria-hidden="true">×</span></button>
-    </div>
-    <div class="media">
-      <img id="full" alt="" hidden>
-      <video id="movie" src="gonglun-en/tour.mp4" controls playsinline muted preload="none" aria-label="Silent screen recording with English captions" hidden></video>
-    </div>
-    <p id="media-note"></p>
-  </dialog>
-</body></html>
+  </div>
+  <footer>Gonglun · <a href="#documents">Rules and docs</a> · <a hreflang="zh-CN" href="/llms.txt">Guide for AI readers (Chinese)</a> · <a href="https://github.com/TheMaJunjian/public-opinion">Source code</a></footer>
+</body>
+</html>

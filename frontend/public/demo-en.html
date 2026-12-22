@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gonglun demo · Message graph and contribution points</title>
+  <meta name="description" content="See the same messages in a list and a graph. Fold a branch, then follow one stake through two rounds of voting.">
+  <meta name="theme-color" content="#f8f7f1">
+  <link rel="alternate" hreflang="zh-CN" href="demo.html">
+  <link rel="icon" href="gonglun.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="gonglun-en/page.css">
+  <script defer src="gonglun-en/page.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="wrap">
+    <a href="about-en.html" class="brand">Gonglun <span lang="zh-CN">公论</span></a>
+    <nav aria-label="On this page">
+      <a href="#map">Message graph</a>
+      <a href="#points">Contribution points</a>
+      <a href="#questions">FAQ</a>
+    </nav>
+    <div class="tools">
+      <a lang="zh-CN" hreflang="zh-CN" data-language href="demo.html" class="lang">中文</a>
+      <a class="button" href="./?lang=en#/discussion?example=1">Try a vote <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+  <main id="main">
+    <section class="intro wrap" id="map" aria-labelledby="primary">
+      <div class="lead">
+        <p class="eyebrow"><span class="mark" aria-hidden="true">01</span> Product demo · Message graph</p>
+        <h1 id="primary">One discussion,<br><em>many branches.</em></h1>
+        <p>In a busy group chat, several debates compete for one timeline. The evidence for a claim can end up hundreds of replies away.</p>
+        <p>Gonglun’s <strong>message graph</strong> connects replies to the posts they address. Switch between the list and the graph to follow three lines of thought through the same eight messages.</p>
+        <p>You can also commit <strong>contribution points</strong> to support or challenge a claim.</p>
+        <div class="actions">
+          <button class="button play js" type="button" id="play" aria-haspopup="dialog"><span class="triangle" aria-hidden="true"></span> Watch the 20s demo</button>
+          <a class="line-link" href="#points">How points work <span aria-hidden="true">↓</span></a>
+        </div>
+      </div>
+      <figure class="explorer">
+        <div class="modes js" role="group" aria-label="View the same eight messages">
+          <button type="button" data-view="list" aria-pressed="false">Message list</button>
+          <button type="button" data-view="graph" aria-pressed="true">Message graph</button>
+          <button type="button" data-view="focus" aria-pressed="false">Fold a branch</button>
+        </div>
+        <div class="illustration" data-mode="graph">
+          <ol class="posts" aria-label="Eight simulated messages">
+            <li data-id="1"><b>01</b><span>Why is it so hard to follow a group discussion?</span></li>
+            <li data-id="2"><b>02</b><span>Useful points get buried in chatter.</span></li>
+            <li data-id="3"><b>03</b><span>Replies to different points get mixed together.</span></li>
+            <li data-id="4"><b>04</b><span>If I join late, I have to read hundreds of messages.</span></li>
+            <li data-id="5"><b>05</b><span>Give each point its own branch. Keep replies with it.</span></li>
+            <li data-id="6"><b>06</b><span>Attach evidence to the claim it supports so we can find it again.</span></li>
+            <li data-id="7"><b>07</b><span>Let me start with the summary, then trace open questions back to the source.</span></li>
+            <li data-id="8"><b>08</b><span>Keeping replies beside the point they address helps with both clutter and crossed conversations.</span></li>
+          </ol>
+          <button id="unfold" type="button" hidden>Show one reply</button>
+        </div>
+        <figcaption>
+          <div class="caption">
+            <span class="dot" aria-hidden="true"></span>
+            <span id="caption" aria-live="polite">Three branches follow three problems. Message 8 replies to both 2 and 3.</span>
+          </div>
+          <div class="source">
+            <a href="gonglun-en/graph.png" id="zoom" aria-haspopup="dialog">View workbench screenshot ↗</a>
+            <span>Test messages · Chinese interface</span>
+          </div>
+        </figcaption>
+      </figure>
+    </section>
+    <section id="points" aria-labelledby="points-title">
+      <div class="wrap block">
+        <div class="detail">
+          <p class="eyebrow"><span class="mark" aria-hidden="true">02</span> Contribution points</p>
+          <h2 id="points-title">Put your judgment<br><em>to the test.</em></h2>
+          <p>A claim takes seconds to post. Checking it can take hours. Posting and linking messages in online discussions cost contribution points.</p>
+          <p>Participants can stake points for or against a claim. The side with more points gets its stakes back and shares the other side’s points in proportion to each stake. A tie returns both sides’ stakes.</p>
+          <p class="callout">A later round can reverse the result. A claim still needs evidence, even when it wins.</p>
+          <a class="line-link" href="./?lang=en#/discussion?example=1">Try the vote yourself ↗</a>
+        </div>
+        <div class="ledger" role="group" aria-label="Two simulated settlements">
+          <div class="sample"><span>One 6-point stake</span><small>Test data</small></div>
+          <p class="small">Three people put 10 points in favor. One opponent stakes 15. Follow your 6-point vote in favor through two rounds.</p>
+          <div class="steps js" role="group" aria-label="Choose settlement round">
+            <button type="button" data-round="1" aria-pressed="true">Round 1</button>
+            <button type="button" data-round="2" aria-pressed="false">Round 2</button>
+          </div>
+          <div id="outcome" aria-live="polite" aria-atomic="true">
+            <div class="numbers"><span>In favor <b>16</b></span><span>Against <b id="against">15</b></span></div>
+            <div class="bar" aria-hidden="true"><i></i></div>
+            <div class="counts small"><span>4 participants</span><span id="people">1 participant</span></div>
+            <div class="allocation">
+              <span>Points returned<br><small>On a 6-point stake</small></span>
+              <strong id="returned">11</strong>
+              <span class="net"><small>Net change</small><b class="change" id="change">+4</b></span>
+            </div>
+            <p class="explain" id="explain">Support wins by one point. You receive 11 points. Subtract your 6-point stake and a 1-point protocol fee for a net gain of 4.</p>
+          </div>
+          <p class="small" id="basis">You vote once and pay one fee. Net change includes that fee. The recording shows payouts before fees.</p>
+          <noscript>In round 2 the total against rises to 27. The first 11 points are withdrawn. You receive 0, for a cumulative net change of −7.</noscript>
+        </div>
+      </div>
+    </section>
+    <section class="wrap block faq" id="questions" aria-labelledby="read-title">
+      <div>
+        <p class="eyebrow"><span class="mark" aria-hidden="true">03</span> Frequently asked questions</p>
+        <h2 id="read-title">A closer look.</h2>
+        <a class="line-link" href="about-en.html">About Gonglun <span aria-hidden="true">↗</span></a>
+        <p class="download"><a href="gonglun-en/Gonglun-EN.png" download="Gonglun-EN.png" hreflang="en">Download the one-page overview <span aria-hidden="true">↓</span></a></p>
+      </div>
+      <div class="answers">
+        <details><summary>How can I catch up without reading every post?</summary><p>Start with a summary if the organizer has written one. Pick a disputed point, trace it back to the original wording and fold branches you want to read later. Others can keep working on those branches.</p></details>
+        <details><summary>What if the source is accurate but the conclusion is shaky?</summary><p>You can quote the exact passage and challenge the link between the evidence and the conclusion. That link is itself a message people can discuss. Readers can also compare text versions to check what someone originally quoted.</p></details>
+        <details><summary>Does every discussion need a winner?</summary><p>You can read a discussion, follow a branch or review a summary without casting a vote. The result of a vote allocates points. Participants decide what action to take. For questions of values or preferences, it may be enough to understand why people disagree.</p></details>
+        <details><summary>What if the point totals change?</summary><p>A tie returns both sides’ stakes. With only one side participating, that side gets its stake back. When a new round settles, Gonglun reverses the previous allocation and recalculates using cumulative stakes. The record keeps both rounds. Protocol fees are separate and are not refunded.</p></details>
+        <details><summary>Do I need an account to try it?</summary><p>This demo, the <a href="./?lang=en#/discussion?example=1">interactive example</a> and public discussions are open to guests. Sign in to post or vote online, and check the fee preview first. Switching languages leaves real messages and drafts in their original language.</p></details>
+        <details><summary>Can I turn points into cash?</summary><p>Contribution points are units used inside Gonglun. The current rules offer no cash withdrawal or guaranteed return. <a href="docs/usage.html#投票结算与后续翻案">Read the rules in Chinese ↗</a></p></details>
+      </div>
+    </section>
+  </main>
+  <footer><div class="wrap">
+    <div class="brand">Gonglun <span lang="zh-CN">公论</span></div>
+    <a href="about-en.html">About Gonglun</a>
+    <a href="https://github.com/TheMaJunjian/public-opinion">Source on GitHub ↗</a>
+    <a lang="zh-CN" hreflang="zh-CN" data-language href="demo.html" class="lang">中文</a>
+    <a href="./?lang=en#/messages">Open workbench ↗</a>
+  </div></footer>
+  <dialog id="viewer" aria-labelledby="viewer-title">
+    <div class="viewer-tools">
+      <strong id="viewer-title">Message graph</strong>
+      <button type="button" id="scale">Actual size</button>
+      <button type="button" id="close">Close <span aria-hidden="true">×</span></button>
+    </div>
+    <div class="media">
+      <img id="full" alt="" hidden>
+      <video id="movie" src="gonglun-en/tour.mp4" controls playsinline muted preload="none" aria-label="Silent screen recording with English captions" hidden>
+        <track kind="subtitles" srclang="zh-CN" label="中文" src="gonglun-en/tour.zh-CN.vtt">
+      </video>
+    </div>
+    <p id="media-note"></p>
+  </dialog>
+</body>
+</html>

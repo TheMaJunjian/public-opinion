@@ -54,7 +54,7 @@ export default function WelfareModal({ open, onClose }: Props) {
         <div data-dialog-body="true" style={{ padding: '16px 20px', fontSize: 13, lineHeight: 1.7 }}>
           {welfareLinks.map(({ name, url }) => (
             <div key={url} style={{ marginBottom: 10 }}>
-              <span style={{ fontSize: 14 }}>{systemLabel(name)}</span>
+              <span style={{ fontSize: 14 }}>{systemLabel(name)}{t('：')}</span>
               <a
                 href={url}
                 target="_blank"

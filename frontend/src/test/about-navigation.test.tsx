@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from '../App';
 import AboutLink from '../components/AboutLink';
+import { setLocale } from '../i18n/messages';
 import TutorialModal from '../components/TutorialModal';
 import { getTheme, setTheme, THEMES } from '../theme/theme';
 import * as aboutNavigation from '../utils/aboutNavigation';
@@ -538,6 +539,59 @@ it.each(['/messages', 'https://example.com/about.html'])('非同源文档地址 
     expect(nativeAction).toHaveBeenCalledTimes(1);
     expect(opened).not.toHaveBeenCalled();
   } finally { window.removeEventListener('open-about-viewer', opened); }
+});
+
+it('中英文介绍和章节帮助使用同一阅读器，切换语言时保留章节、历史深度和草稿', async () => {
+  try {
+    await act(() => setLocale('en', false));
+    render(<App />);
+    const input = await screen.findByRole('textbox', { name: '消息输入' });
+    fireEvent.change(input, { target: { value: '未发布的原文' } });
+    const about = screen.getByRole('link', { name: '介绍' });
+    const help = screen.getByRole('link', { name: '暂存区帮助' });
+    expect(about).toHaveAttribute('href', '/about-en.html');
+    expect(about).not.toHaveAttribute('target');
+    expect(help).toHaveAttribute('href', '/about-en.html#guide-selection');
+    fireEvent.click(help);
+    const frame = document.querySelector('iframe')!;
+    expect(frame).toHaveAttribute('src', '/about-en.html#guide-selection');
+    expect(frame.getAttribute('sandbox')).not.toContain('allow-scripts');
+    const doc = writeFrame(frame, '<a href="/demo-en.html">Demo</a><a href="/docs/usage.html">Rules</a>');
+    expect(doc.querySelector('a')).toHaveAttribute('target', '_blank');
+    const depth = window.history.length;
+    await act(() => setLocale('zh-CN', false));
+    expect(aboutNavigation.aboutHistoryEntry(window.history.state)?.url).toBe('/about.html#guide-selection');
+    expect(window.history.length).toBe(depth);
+    expect(frame.contentWindow!.location.pathname).toBe('/about.html');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '公论介绍' })).toBeNull());
+    expect(input).toHaveValue('未发布的原文');
+    expect(screen.getByRole('link', { name: '暂存区帮助' })).toHaveAttribute('href', '/about.html#guide-selection');
+  } finally { await act(() => setLocale('zh-CN', false)); }
+});
+
+it('手动换章后切换语言跟随阅读位置，中文原文的返回链接也跟随界面语言', async () => {
+  try {
+    render(<App />);
+    await screen.findByRole('textbox', { name: '消息输入' });
+    fireEvent.click(screen.getByRole('link', { name: '暂存区帮助' }));
+    const frame = document.querySelector('iframe')!;
+    const doc = writeFrame(frame, '<main></main>');
+    doc.querySelector('main')!.innerHTML = '<h3 id="guide-selection">选择</h3><h2 id="points">贡献点</h2>';
+    for (const heading of doc.querySelectorAll<HTMLElement>('main [id]')) heading.scrollIntoView = vi.fn();
+    Object.defineProperty(doc.documentElement, 'clientHeight', { value: 700 });
+    doc.getElementById('guide-selection')!.getBoundingClientRect = () => new DOMRect(0, -800, 200, 48);
+    doc.getElementById('points')!.getBoundingClientRect = () => new DOMRect(0, 24, 200, 48);
+    await act(() => setLocale('en', false));
+    expect(aboutNavigation.aboutHistoryEntry(window.history.state)?.url).toBe('/about-en.html#points');
+    const guide = writeFrame(frame, '<a href="/docs/usage.html">Rules</a>');
+    fireEvent.click(guide.querySelector('a')!);
+    const rules = writeFrame(frame, '<a href="/about.html#documents">公论文档</a>');
+    expect(rules.querySelector('a')).toHaveAttribute('href', '/about-en.html#documents');
+    await act(() => setLocale('zh-CN', false));
+    expect(rules.querySelector('a')).toHaveAttribute('href', '/about.html#documents');
+    expect(aboutNavigation.aboutHistoryEntry(window.history.state)?.url).toBe('/docs/usage.html');
+  } finally { await act(() => setLocale('zh-CN', false)); }
 });
 
 it('同页章节在首次调用时同步定位，不新增内嵌文档历史', () => {

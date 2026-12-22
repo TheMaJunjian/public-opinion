@@ -1,3 +1,5 @@
+import { locales, type Locale } from '../i18n/locales';
+
 export const ABOUT_HISTORY_KEY = '__gonglunAbout';
 export const ABOUT_HOME_STATE_KEY = '__gonglunHomeFromAbout';
 
@@ -7,9 +9,17 @@ export interface AboutHistoryEntry {
   url: string;
 }
 
+const guidePaths = Object.values(locales).map(locale => locale.help);
+
+/** Only the two introductory documents share anchors. Other documents retain their original URLs. */
+export function localizedGuide(href: string, locale: Locale) {
+  const path = href.split(/[?#]/, 1)[0];
+  return guidePaths.some(guide => guide === path) ? locales[locale].help + href.slice(path.length) : href;
+}
+
 export function aboutDocumentUrl(url: URL): string | null {
   if (url.origin !== window.location.origin) return null;
-  if (url.pathname !== '/about.html' && url.pathname !== '/llms.txt'
+  if (!guidePaths.some(guide => guide === url.pathname) && url.pathname !== '/llms.txt'
     && !/^\/docs\/[a-z0-9-]+\.(html|md)$/.test(url.pathname)) return null;
   return url.pathname + url.search + url.hash;
 }

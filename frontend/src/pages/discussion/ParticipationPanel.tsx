@@ -1,4 +1,4 @@
-import { translate } from '../../i18n/messages';
+import { systemLabel, translate } from '../../i18n/messages';
 import { useLocale, useTranslation } from '../../i18n/useTranslation';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -12,7 +12,7 @@ function People({ title, side, simulated }: { title: string; side: DiscussionSid
     <strong>{t('{0} · {1} 人', title, side.people)}</strong>
     {!side.people && <p>{t('暂无投入')}</p>}
     {side.contributors.map(({ id, username, points }, index) => <div className="reader-row" key={id ?? index}>
-      {id ? <Link to={personPath(id)}>{username}</Link> : <span>{simulated && username === '你（模拟）' ? t('你（模拟）') : username}</span>}<span>{t('{0} 点', points)}</span></div>)}
+      {id ? <Link to={personPath(id)}>{username}</Link> : <span>{simulated ? systemLabel(username) : username}</span>}<span>{t('{0} 点', points)}</span></div>)}
     {side.people > side.contributors.length && <p>{t('仅列出投入最多的 {0} 人', side.contributors.length)}</p>}
   </div>;
 }

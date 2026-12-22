@@ -119,6 +119,22 @@ footer { padding: 20px 0 32px; border-top: 1px solid var(--line); font-size: 14p
 :root .section [id] { scroll-margin-top: 24px; }
 :root .actions { margin-bottom: 40px; }
 :root .button { border-radius: 3px; }
+.guide-resources { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 5px; font-size: 14px; line-height: 1.7; }
+.guide-resources a, .chapter-language { text-decoration: none; }
+.guide-resources a:hover, .chapter-language:hover { text-decoration: underline; }
+.chapter-language { float: right; margin-left: 12px; font: 500 14px/2 system-ui, sans-serif; }
+:root[data-embedded="true"] .chapter-language { display: none; }
+:root[lang="en"] .introduction { font-family: Georgia, "Times New Roman", serif; }
+:root[lang="en"] :is(.site-nav, .document-menu, .actions, .eyebrow, .label, footer) { font-family: system-ui, sans-serif; }
+:root[lang="en"] .site-nav strong { font: 700 24px Georgia, serif; letter-spacing: -.02em; }
+:root[lang="en"] .introduction h1 { line-height: 1.18; font-size: clamp(32px, 4vw, 42px); letter-spacing: -.025em; }
+:root[lang="en"] .introduction h1 small { margin-top: 8px; letter-spacing: -.01em; }
+:root[lang="en"] .introduction :is(h1, h2, h3) { text-wrap: balance; }
+:root[lang="en"] .introduction :is(p, li) { line-height: 1.65; text-wrap: pretty; }
+:root[lang="en"] .introduction .manifesto { font-size: 20px; font-weight: 400; line-height: 1.55; }
+:root[lang="en"] .document-nav-group h2 { letter-spacing: .02em; }
+:root[lang="en"] .actions .button { font-size: 15px; font-weight: 500; }
+:root[lang="en"] .introduction .grid { row-gap: 24px; }
 :root .quick-start-steps li { padding-left: 6px; margin-bottom: 14px; }
 :root .directory-heading { font-size: 13px; letter-spacing: .08em; color: var(--document-accent); }
 :root .introduction-toc { display: block; width: min(720px, 100% - 40px); margin: 0 auto; }
@@ -186,6 +202,15 @@ footer { padding: 20px 0 32px; border-top: 1px solid var(--line); font-size: 14p
   :root .site-nav { gap: 16px; }
   :root .nav-links { gap: 8px 14px; font-size: 12px; }
   :root .invitation { font-size: 23px; }
+  .introduction .site-nav { flex-wrap: wrap; row-gap: 12px; }
+  .introduction .nav-links { justify-content: flex-start; }
+  .introduction .actions { gap: 10px; }
+  .introduction .actions .button { padding-inline: 14px; }
+  .guide-resources { gap: 6px 16px; }
+  :root[lang="en"] .introduction .manifesto { font-size: 18px; }
+  :root[lang="en"] .introduction .actions { display: grid; grid-template-columns: auto 1fr; }
+  :root[lang="en"] .introduction .actions .button { padding-inline: 8px; text-align: center; font-size: 14px; }
+  :root[lang="en"] .introduction .actions :is(.button:nth-child(3),.guide-resources) { grid-column: 1 / -1; }
 }
 /* Lettering lives only in the outer margins, clear of both navigation columns. */
 :root[data-theme="opus"] { --document-accent: #88631f; }

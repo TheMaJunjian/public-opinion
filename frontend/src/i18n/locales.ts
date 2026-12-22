@@ -3,13 +3,13 @@
 export const locales = {
   'zh-CN': {
     title: '公论 — 价值证明共识系统', name: '中文', switchLabel: '切换为简体中文', ogLocale: 'zh_CN',
-    help: '/about.html', direction: 'ltr',
+    help: '/about.html', demo: '/demo.html', direction: 'ltr',
     recap: ['【已有共识】', '【仍有分歧】', '【下一步】'],
     loading: '正在加载', starting: '正在启动公论，请稍候…',
   },
   en: {
     title: 'Gonglun — Proof of Value Consensus', name: 'English', switchLabel: 'Switch to English', ogLocale: 'en_US',
-    help: '/about-en.html', direction: 'ltr',
+    help: '/about-en.html', demo: '/demo-en.html', direction: 'ltr',
     recap: ['[Agreements]', '[Open questions]', '[Next steps]'],
     loading: 'Loading', starting: 'Starting Gonglun…',
   },

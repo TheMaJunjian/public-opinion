@@ -22,7 +22,7 @@ export function PersonalReceipt({ round, dimension, pro, con, simulated }: Recei
   const priorUnknown = hasPreviousRound && stake > currentStake && priorPayout == null;
   return <div className="reader-receipt" role="group" aria-label={t('我的{0}明细', dimension)}>
     <div className="reader-row">
-      <strong>{t('{0}累计投入 {1} 点', simulated ? t('模拟') : t('我的'), stake)}</strong>
+      <strong>{simulated ? t('模拟累计投入 {0} 点', stake) : t('我的累计投入 {0} 点', stake)}</strong>
       {hasPreviousRound && <span>{t('本轮新增 {0} 点', currentStake)}</span>}
     </div>
     <p>{t('{0} {1} 点 · {2} {3} 点', pro, mine.pro, con, mine.con)}</p>

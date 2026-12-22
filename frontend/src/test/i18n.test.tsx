@@ -8,6 +8,8 @@ import WelfareModal from '../components/WelfareModal';
 import { localeIds, locales, type Locale } from '../i18n/locales';
 import DiscussionPage from '../pages/DiscussionPage';
 import ExampleDiscussion from '../pages/discussion/ExampleDiscussion';
+import { choices, rehearse } from '../pages/discussion/exampleSettlement';
+import { PersonalReceipt } from '../pages/discussion/RoundDetails';
 import { discussionText } from '../pages/discussion/DiscussionText';
 import { getLocale, getTranslator, initializeLocale, LOCALE_STORAGE_KEY, resolveLocale, setLocale, systemLabel, translate } from '../i18n/messages';
 import { fileFailure, formatFileFailure } from '../i18n/fileFailure';
@@ -60,10 +62,15 @@ it.each(['/messages', '/'])('uses the same label for the tools button and dialog
   const dialog = screen.getByRole('dialog', { name: '工具' });
   expect(within(dialog).getByText('工具')).toBeVisible();
   expect(within(dialog).getByRole('button', { name: '关闭工具' })).toBeVisible();
+  const links = within(dialog).getAllByRole('link');
+  const rows = () => links.map(link => link.parentElement!.textContent);
+  expect(rows()).toEqual(['环序：' + links[0].textContent, '天道酬勤：' + links[1].textContent]);
   await act(() => setLocale('en', false));
   expect(button).toHaveTextContent('Tools');
   expect(dialog).toHaveAccessibleName('Tools');
   expect(within(dialog).getByText('Tools')).toBeVisible();
+  expect(rows()).toEqual(['CycleOrder: ' + links[0].textContent, 'Skill Ledger: ' + links[1].textContent]);
+  for (const link of links) expect(link).toHaveAttribute('href', link.textContent);
   fireEvent.click(within(dialog).getByRole('button', { name: 'Close tools' }));
   expect(close).toHaveBeenCalledOnce();
 });
@@ -109,6 +116,22 @@ it('switches without reloading, persists explicit choices and follows other tabs
     expect(document.documentElement.lang).toBe('en');
     expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('zh-CN');
   } finally { dispose(); }
+});
+
+it('opens a guide link in its language without changing the saved preference or the discussion route', async () => {
+  const original = location.href;
+  localStorage.setItem(LOCALE_STORAGE_KEY, 'zh-CN');
+  window.history.replaceState({ visit: 3 }, '', '/?lang=en&keep=1#/discussion?example=1');
+  const dispose = await initializeLocale();
+  try {
+    expect(getLocale()).toBe('en');
+    expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('zh-CN');
+    expect(location.search + location.hash).toBe('?keep=1#/discussion?example=1');
+    expect(window.history.state).toEqual({ visit: 3 });
+  } finally {
+    dispose();
+    window.history.replaceState(null, '', original);
+  }
 });
 
 it('keeps switching available if the browser blocks preference storage', async () => {
@@ -159,13 +182,41 @@ it('changes discussion controls but leaves author, title, body and an in-progres
   expect(api.getDiscussion).toHaveBeenCalledTimes(1);
 });
 
-it('keeps the sample messages and participant names in their source language', async () => {
-  await setLocale('en');
-  render(<MemoryRouter><ExampleDiscussion /></MemoryRouter>);
+it('uses complete English labels for personal and simulated stakes', async () => {
+  await setLocale('en', false);
+  const props = { round: rehearse(choices[0], 1).stance, dimension: 'Position', pro: 'Support', con: 'Oppose' };
+  const { rerender } = render(<PersonalReceipt {...props} simulated={false} />);
+  expect(screen.getByText('Your total stake · 6 pts')).toBeVisible();
+  rerender(<PersonalReceipt {...props} simulated />);
+  expect(screen.getByText('Simulated stake · 6 pts')).toBeVisible();
+});
+
+it('localizes only the built-in discussion, including both rounds and the simulated participants', async () => {
+  const { container } = render(<MemoryRouter><LanguageSwitcher /><ExampleDiscussion /></MemoryRouter>);
+  const example = container.querySelector('.discussion-grid')!;
+  const trial = container.querySelector('.reader-trial')!;
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('周五下午要不要取消组内例会？');
+  fireEvent.click(screen.getByRole('button', { name: '支持 6 点' }));
+  fireEvent.click(screen.getByRole('button', { name: '模拟结算' }));
+  expect(trial).toHaveTextContent('模拟累计变化+4 点');
+  await switchTo('en');
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Should we cancel our Friday afternoon meeting?');
+  expect(screen.getByText('Lin Ran', { selector: 'strong' })).toBeVisible();
+  expect(example.textContent).not.toMatch(/\p{Script=Han}/u);
+  expect(trial).toHaveTextContent('Simulated net change+4 pts');
+  expect(trial).toHaveTextContent('protocol fee 1 pt');
+  fireEvent.click(screen.getByRole('button', { name: 'See the next round' }));
+  expect(example.textContent).not.toMatch(/\p{Script=Han}/u);
+  expect(trial).toHaveTextContent('Zhou');
+  expect(trial).toHaveTextContent('Simulated net change−7 pts');
+  await switchTo('zh-CN');
+  expect(trial).toHaveTextContent('第二轮 · 结果反转');
+  expect(trial).toHaveTextContent('模拟累计变化−7 点');
   expect(screen.getByText('林然', { selector: 'strong' })).toBeVisible();
-  expect(screen.getByText('如果紧急问题可以随时发起短会，我赞成。')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '重置' }));
+  await switchTo('en');
   expect(screen.getByRole('button', { name: 'Reset' })).toBeDisabled();
+  expect(example.textContent).not.toMatch(/\p{Script=Han}/u);
 });
 
 it('round-trips authored text, quotes and titles unchanged through a local file in both languages', async () => {

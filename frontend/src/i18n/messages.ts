@@ -121,6 +121,14 @@ export async function initializeLocale() {
     if (event.key === LOCALE_STORAGE_KEY || event.key === null) void apply(event.newValue);
   };
   window.addEventListener('storage', onStorage);
-  await apply(saved);
+  // Public guide and demo links can request one language for this visit.
+  // Consume the hint before the router starts, without changing other tabs.
+  const entry = new URL(window.location.href);
+  const requested = entry.searchParams.get('lang');
+  if (requested && Object.hasOwn(locales, requested)) {
+    entry.searchParams.delete('lang');
+    window.history.replaceState(window.history.state, '', entry);
+    await apply(requested);
+  } else await apply(saved);
   return () => window.removeEventListener('storage', onStorage);
 }

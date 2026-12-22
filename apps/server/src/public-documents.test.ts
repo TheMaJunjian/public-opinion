@@ -1,10 +1,65 @@
 // @vitest-environment jsdom
 import { readFile } from 'node:fs/promises';
 import { URL as NodeURL } from 'node:url';
-import { expect, it } from 'vitest';
+import { runInNewContext } from 'node:vm';
+import { expect, it, vi } from 'vitest';
 import { publicDocumentGroups, publicDocuments, renderPublicDocument } from '../../../frontend/publicDocsPlugin';
 
 const parsePage = (html: string) => new DOMParser().parseFromString(html, 'text/html');
+
+const readPage = async (name: string) =>
+  parsePage(await readFile(new NodeURL(`../../../frontend/public/${name}.html`, import.meta.url), 'utf8'));
+
+it.each(['about', 'demo'])('keeps the two languages of %s on the same page with matching destinations', async name => {
+  const [zh, en] = await Promise.all([readPage(name), readPage(name + '-en')]);
+  const ids = (doc: Document) => [...doc.querySelectorAll('[id]')].map(el => el.id);
+  const destinations = (doc: Document) => [...doc.querySelectorAll('a[href]')].map(link =>
+    link.getAttribute('href')!.replace('-en.html', '.html').replace('?lang=en', '?lang=zh-CN'));
+  expect(ids(en)).toEqual(ids(zh));
+  expect(destinations(en)).toEqual(destinations(zh));
+  for (const [page, lang, alternate] of [[zh, 'zh-CN', name + '-en.html'], [en, 'en', name + '.html']] as const) {
+    expect(page.documentElement.lang).toBe(lang);
+    expect(page.querySelector('link[rel="alternate"][hreflang]')!.getAttribute('href')).toMatch(alternate);
+    expect(page.querySelector(`a[href$="?lang=${lang}#/discussion?example=1"]`)).not.toBeNull();
+    if (name === 'about') {
+      expect(page.querySelector('script')).toBeNull();
+      const chapters = [...page.querySelectorAll('main h2[id]')];
+      expect(chapters).toHaveLength(7);
+      expect([...page.querySelectorAll('.chapter-language')].map(link => link.getAttribute('href')))
+        .toEqual(chapters.map(heading => `/${alternate}#${heading.id}`));
+      expect(page.querySelector(`#start a[href="/${lang === 'en' ? 'demo-en' : 'demo'}.html"]`)).not.toBeNull();
+    } else {
+      expect(page.querySelectorAll('.posts li')).toHaveLength(8);
+      expect(page.querySelectorAll('[data-round]')).toHaveLength(2);
+      expect(page.querySelector('script[src$="gonglun-en/page.js"]')).not.toBeNull();
+      expect(page.querySelector('track[srclang="zh-CN"]')!.hasAttribute('default')).toBe(lang === 'zh-CN');
+    }
+  }
+});
+
+it('restores a folded branch and the second round without jumping to a previously opened answer', async () => {
+  const doc = await readPage('demo-en');
+  const script = await readFile(new NodeURL('../../../frontend/public/gonglun-en/page.js', import.meta.url), 'utf8');
+  const location = new NodeURL('https://gonglun.test/demo-en.html#map?view=focus&round=2&open=1');
+  const history = { replaceState: vi.fn() };
+  const map = doc.getElementById('map')!;
+  map.scrollIntoView = vi.fn();
+  runInNewContext(script, { document: doc, window: new EventTarget(), location, history, URLSearchParams });
+  expect(map.scrollIntoView).toHaveBeenCalledOnce();
+  const answer = doc.querySelectorAll('details')[1];
+  expect(answer.open).toBe(true);
+  answer.dispatchEvent(new Event('toggle'));
+  const alternate = doc.querySelector<HTMLAnchorElement>('a[data-language]')!;
+  expect(alternate.hash).toBe(location.hash);
+  const reply = doc.querySelector<HTMLElement>('.posts [data-id="7"]')!;
+  expect(reply.hidden).toBe(true);
+  expect(doc.getElementById('change')!.textContent).toBe('−7');
+  doc.getElementById('unfold')!.click();
+  doc.querySelector<HTMLButtonElement>('[data-round="1"]')!.click();
+  expect(reply.hidden).toBe(false);
+  expect(doc.getElementById('change')!.textContent).toBe('+4');
+  expect(alternate.hash).toBe('#points?open=1');
+});
 
 it('renders the public documents and links every library entry from the introduction', async () => {
   for (const entry of publicDocuments) {

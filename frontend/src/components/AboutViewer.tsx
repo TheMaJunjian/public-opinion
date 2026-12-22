@@ -1,10 +1,43 @@
-import { useTranslation } from '../i18n/useTranslation';
+import { useLocale, useTranslation } from '../i18n/useTranslation';
+import { getLocale } from '../i18n/messages';
+import { locales } from '../i18n/locales';
+import LanguageSwitcher from './LanguageSwitcher';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTheme } from '../theme/theme';
 import { applyDocumentTheme } from '../theme/documentTheme';
-import { ABOUT_HISTORY_KEY, ABOUT_HOME_STATE_KEY, aboutDocumentUrl, aboutHistoryEntry, replaceAboutDocument, scrollAboutDocument, type AboutHistoryEntry } from '../utils/aboutNavigation';
+import { ABOUT_HISTORY_KEY, ABOUT_HOME_STATE_KEY, aboutDocumentUrl, aboutHistoryEntry, localizedGuide, replaceAboutDocument, scrollAboutDocument, type AboutHistoryEntry } from '../utils/aboutNavigation';
+
+function prepareLinks(doc: Document) {
+  for (const anchor of doc.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+    const url = new URL(anchor.href);
+    if (url.origin !== window.location.origin || Object.values(locales).some(lang => lang.demo === url.pathname)) {
+      anchor.target = '_blank'; anchor.rel = 'noopener noreferrer';
+      continue;
+    }
+    const path = aboutDocumentUrl(url);
+    if (!path) continue;
+    const destination = localizedGuide(path, getLocale());
+    if (destination !== path) anchor.href = destination;
+  }
+}
+
+// A manually scrolled chapter may differ from the last link the reader clicked.
+// Keep explicit subheadings in view, including anchors near the end of the page.
+function currentChapter(doc: Document, translated: string) {
+  const [path, anchor] = translated.split('#');
+  const height = doc.documentElement.clientHeight;
+  if (!height) return translated;
+  const target = anchor && doc.getElementById(anchor);
+  if (target) {
+    const top = target.getBoundingClientRect().top;
+    if (top >= -48 && top < height) return translated;
+  }
+  const headings = [...doc.querySelectorAll('main h2[id]')];
+  const section = headings.filter(heading => heading.getBoundingClientRect().top <= 48).at(-1);
+  return section ? path + '#' + section.id : path;
+}
 
 /** The static document stays isolated from app styles; the workbench and loaded document stay mounted. */
 export default function AboutViewer({ appRoot, onDocumentKeyDown }: {
@@ -12,6 +45,7 @@ export default function AboutViewer({ appRoot, onDocumentKeyDown }: {
   onDocumentKeyDown?: (event: KeyboardEvent) => void;
 }) {
   const t = useTranslation();
+  const locale = useLocale();
   const theme = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
@@ -23,7 +57,7 @@ export default function AboutViewer({ appRoot, onDocumentKeyDown }: {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const documentCleanup = useRef<() => void>();
   const activeEntry = useRef(initialEntry.current);
-  const documentUrl = useRef(initialEntry.current?.url ?? '/about.html');
+  const documentUrl = useRef(initialEntry.current?.url ?? locales[locale].help);
   const initialUrl = useRef(documentUrl.current);
   const closing = useRef(false);
   const scrollPositions = useRef(new Map<string, { x: number; y: number }>());
@@ -60,6 +94,30 @@ export default function AboutViewer({ appRoot, onDocumentKeyDown }: {
     if (aboutDocumentUrl(new URL(frame.contentWindow.location.href)) !== url) replaceAboutDocument(frame, url);
     restoreScroll();
   }, [restoreScroll]);
+
+  // Replace this visit when changing languages. A translated chapter is the
+  // same reading position, and should not cost an extra press of Back.
+  const syncLanguage = useCallback((current = documentUrl.current) => {
+    const doc = frameRef.current?.contentDocument;
+    let next = localizedGuide(current, getLocale());
+    if (next === current) {
+      // A Chinese source document stays open. Its links back to the guide
+      // should use the newly chosen language, including in a new tab.
+      if (doc) prepareLinks(doc);
+      return;
+    }
+    const entry = activeEntry.current;
+    if (entry) {
+      if (doc && aboutDocumentUrl(new URL(doc.URL)) === current) next = currentChapter(doc, next);
+      activeEntry.current = { ...entry, url: next };
+      window.history.replaceState({ ...window.history.state, [ABOUT_HISTORY_KEY]: activeEntry.current }, '');
+      scrollPositions.current.delete(entry.id);
+    }
+    if (!frameRef.current) initialUrl.current = next;
+    loadDocument(next);
+  }, [loadDocument]);
+
+  useLayoutEffect(() => syncLanguage(), [locale, syncLanguage]);
 
   const pushEntry = useCallback((url: string, depth: number, focusAnchor = true) => {
     saveScroll();
@@ -102,7 +160,8 @@ export default function AboutViewer({ appRoot, onDocumentKeyDown }: {
         setPrepared(true);
         // Parent pushState entries do not restore an iframe navigated with replace.
         // Synchronize it explicitly on both Back and Forward, then restore this visit's scroll.
-        loadDocument(entry.url, scrollPositions.current.get(entry.id));
+        if (localizedGuide(entry.url, getLocale()) !== entry.url) syncLanguage(entry.url);
+        else loadDocument(entry.url, scrollPositions.current.get(entry.id));
       }
     };
     window.addEventListener('prepare-about-viewer', prepare);
@@ -114,7 +173,7 @@ export default function AboutViewer({ appRoot, onDocumentKeyDown }: {
       window.removeEventListener('popstate', pop);
       documentCleanup.current?.();
     };
-  }, [pushEntry, loadDocument, saveScroll]);
+  }, [pushEntry, loadDocument, saveScroll, syncLanguage]);
 
   useLayoutEffect(() => {
     const doc = frameRef.current?.contentDocument;
@@ -150,12 +209,7 @@ export default function AboutViewer({ appRoot, onDocumentKeyDown }: {
     applyDocumentTheme(doc, theme);
     if (frame.contentWindow) frame.contentWindow.history.scrollRestoration = 'manual';
     restoreScroll();
-    for (const anchor of doc.querySelectorAll<HTMLAnchorElement>('a[href]')) {
-      const url = new URL(anchor.href);
-      if (url.origin !== window.location.origin || url.pathname === '/about-en.html') {
-        anchor.target = '_blank'; anchor.rel = 'noopener noreferrer';
-      }
-    }
+    prepareLinks(doc);
     const click = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       const target = event.target as Element | null;
@@ -213,6 +267,7 @@ export default function AboutViewer({ appRoot, onDocumentKeyDown }: {
     style={{ display: open ? 'flex' : 'none', position: 'fixed', inset: 0, zIndex: 4000, flexDirection: 'column', background: 'var(--surface-page)' }}>
     <div className="about-viewer-toolbar">
       <span>{t('公论介绍与文档')}</span>
+      <LanguageSwitcher />
     </div>
     <iframe ref={frameRef} title={t('公论介绍与文档')} src={initialUrl.current} onLoad={connectDocument}
       sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"

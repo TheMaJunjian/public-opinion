@@ -77,6 +77,9 @@ self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== new URL(ROOT).origin || !url.pathname.startsWith(BASE)) return;
+  // Navigation requests may include a chapter or demo state. The browser
+  // handles that fragment, while the precache only knows the file URL.
+  url.hash = '';
   const path = url.pathname.slice(BASE.length);
   if (path === 'api' || path.startsWith('api/') || path === 'build.json' || path === 'offline-worker.js') return;
   const isAppPage = request.mode === 'navigate' && /^(?:index\\.html|viewer|messages(?:\\/[^/]+)?|login|register)?\\/?$/.test(path);
@@ -95,7 +98,7 @@ self.addEventListener('fetch', event => {
       } finally { clearTimeout(timer); }
     })());
   } else if (ASSETS.has(url.href) || path.startsWith('assets/')) {
-    event.respondWith((async () => await cachedAsset(request) || fetch(request))());
+    event.respondWith((async () => await cachedAsset(url.href) || fetch(request))());
   }
 });
 self.addEventListener('message', event => {

@@ -99,6 +99,17 @@ describe('offline viewing build cache', () => {
     expect(postMessage).toHaveBeenCalledWith({ version: 'build-one', ready: true });
   });
 
+  it('opens translated chapters and demo state offline without ignoring query strings', async () => {
+    const app = runtime(['index.html', 'about-en.html', 'demo.html']);
+    await app.dispatch('install');
+    for (const path of ['/about-en.html#guide-selection', '/demo.html#points?view=list&round=2']) {
+      const cached = await app.dispatch('fetch', { request: app.request(path, 'navigate') });
+      expect(cached).toMatchObject({ url: 'https://gonglun.test' + path.split('#')[0] });
+    }
+    expect(await app.dispatch('fetch', { request: app.request('/demo.html?other=1#points', 'navigate') })).toBeUndefined();
+    expect(app.fetch).not.toHaveBeenCalled();
+  });
+
   it('leaves API, submissions, external pages and version checks outside the cache', async () => {
     const app = runtime();
     await app.dispatch('install');

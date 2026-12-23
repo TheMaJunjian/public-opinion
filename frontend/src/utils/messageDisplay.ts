@@ -1,6 +1,6 @@
-import { translate } from '../i18n/messages';
+import { systemLabel, translate } from '../i18n/messages';
 import type { CSSProperties } from 'react';
-import {messageCorrectionSummary} from '@gonglun/core';
+import { messageCorrectionFields } from '@gonglun/core';
 import type { DemoEdge, DemoMessage } from './modelBridge';
 import { getRelationTitle } from '../types';
 import { relationDisplayName } from '../i18n/relations';
@@ -64,26 +64,68 @@ export function getMessageTypeLabel(message: DemoMessage | undefined): string {
   return ({ normal: translate('文本'), join: translate('加入'), governance: translate('提案'), code: translate('代码'), operations: translate('运营') } as Record<string, string>)[message.kind] ?? translate('消息');
 }
 
+/** Reserved senders are UI labels. Ordinary accounts keep their names. */
+export function displayAuthor(message: Pick<DemoMessage, 'authorId' | 'missingAuthor'> | undefined, name: string) {
+  if (message?.missingAuthor && name === '作者未提供') return translate('作者未提供');
+  if (message?.authorId === 'zhihu:viewer-category' && name === '阅览分类') return translate('阅览分类');
+  if (message?.authorId === 'zhihu:local-editor' && name === '本地整理者') return translate('本地整理者');
+  if (message?.authorId === 'system') return systemLabel(name);
+  return name;
+}
+
+/** Only Zhihu's built-in navigation categories have UI titles. A post,
+ * collection, author or renamed category can have the very same text. */
+export function displayRelationTitle(message?: DemoMessage) {
+  const title = getRelationTitle(message?.relationPayload);
+  if (!message || !title) return title;
+  if (message.generatedTitle) return title === message.generatedTitle ? systemLabel(title) : title;
+  // Older native files have no source metadata for built-in navigation.
+  if (message.authorId !== 'zhihu:viewer-category' || message.relationPayload?.source !== 'zhihu-local-view') return title;
+  if (/^zhihu:(?:author-category:[^:]+:)?type:(answer|article|pin)$/.test(message.id)
+      || /^zhihu:source:(activities|collections)(?::(?:likes|other|unfiled))?$/.test(message.id)
+      || /^zhihu:(?:source|folder):.+:evidence$/.test(message.id)) return systemLabel(title);
+  return title;
+}
+
 /** Visible organization text, without the bridge's synthetic target-ID summary. */
 export function getOrganizationTitle(message: DemoMessage, memberCount?: number): string {
   const label = ({ classify: translate('分类'), summary: translate('总结'), merge: translate('归并') } as Record<string, string>)[message.relationType ?? ''];
   if (!label) return '';
   const count = memberCount ?? new Set((message.targetRefs ?? []).map(ref => ref.kind === 'relation' ? ref.relationId : ref.messageId)).size;
-  return getRelationTitle(message.relationPayload) || translate('{0}（{1}）', label, count);
+  return displayRelationTitle(message) || translate('{0}（{1}）', label, count);
+}
+
+/** Never infer a placeholder from the wording of a post. */
+export function displayBody(message: DemoMessage) {
+  const placeholder = message.contentPlaceholder;
+  return placeholder && message.content === placeholder ? systemLabel(placeholder) : message.content;
+}
+
+/** Only the description of the edit is UI. The two excerpts are literal. */
+export function correctionDisplayText(fields: NonNullable<ReturnType<typeof messageCorrectionFields>>) {
+  if (fields.kind === 'width') return fields.width === undefined ? translate('宽度调整') : translate('宽度调整 · {0} px', fields.width);
+  if (fields.kind === 'insert') return translate('在所选位置插入「{0}」', fields.after);
+  const original = fields.before === undefined ? translate('所选内容') : translate('「{0}」', fields.before);
+  if (fields.kind === 'correct') return translate('更正{0}', original);
+  if (fields.kind === 'delete') return translate('删除{0}', original);
+  return translate('将{0}修改为「{1}」', original, fields.after);
 }
 
 export function getMessageCardContent(message: DemoMessage | undefined): string {
-  if (message?.relationType === 'correct' && message.parts) return messageCorrectionSummary({parts:message.parts}) ?? message.content;
+  if (message?.relationType === 'correct' && message.parts) {
+    const fields = messageCorrectionFields({ parts: message.parts });
+    return fields ? correctionDisplayText(fields) : message.content;
+  }
   if (message && (message.kind === 'round' || message.kind === 'round_result')) {
     return [message.settlementTargetId ? translate('目标：{0}', message.settlementTargetId) : translate('目标未记录'), getSettlementDetails(message)].filter(Boolean).join('\n');
   }
-  return message ? getOrganizationTitle(message) || message.content : '';
+  return message ? getOrganizationTitle(message) || displayBody(message) : '';
 }
 
 /** Remove generated target previews while retaining the settlement's own results and notes. */
 export function getSettlementDetails(message: DemoMessage): string {
   const parts = message.parts?.filter(part => part.type === 'text' || part.type === 'code' || part.type === 'web') ?? [];
-  let details = parts.length ? parts.map(part => part.type === 'text' ? part.text : part.type === 'code' ? part.source : part.excerpt || part.url).join('\n') : message.content;
+  let details = parts.length ? parts.map(part => part.type === 'text' ? part.text : part.type === 'code' ? part.source : part.excerpt || part.url).join('\n') : displayBody(message);
   const heading = details.match(/^(?:发起(?:真假|价值)仲裁|(?:真假|价值)仲裁完成)：目标消息/u);
   if (heading) {
     const target = details.slice(heading[0].length).trimStart();

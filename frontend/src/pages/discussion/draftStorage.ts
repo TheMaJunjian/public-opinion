@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Participation } from '@gonglun/core';
 import type { CommandEnvelope } from '../../api/commandBatch';
-import { isVote, publicText, type Draft } from './participation';
+import { isVote, publicText, type Draft, type PublicationReceipt } from './participation';
 
 const prefix = 'gonglun:discussion-draft:';
 export const draftKey = (owner?: string, id?: string) => prefix + JSON.stringify([owner ?? null, id ?? null]);
@@ -132,7 +132,7 @@ const publishing = new Map<string, symbol>();
 // A result that arrives after navigation belongs to the currently visible
 // reader for this account. Never cache a command, draft text or error payload.
 export type LateResult = { owner: string; recoveredKey?: string; verified?: boolean; stopped?: boolean; invitationId?: string } &
-  ({ id: string; receipt: string } | { id?: string; receipt?: undefined });
+  ({ id: string; receipt: PublicationReceipt } | { id?: string; receipt?: undefined });
 const receivers = new Set<(result: LateResult) => void>();
 export function reportLateResult(result: LateResult) {
   receivers.forEach(receive => receive(result));

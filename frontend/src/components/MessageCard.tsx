@@ -16,7 +16,7 @@ import { WorkbenchInvitation } from './WorkbenchInvitations';
 import MessageTypeDetails from './MessageTypeDetails';
 import MessageMemberCount from './MessageMemberCount';
 import { MessageDisplayMarker, PerspectiveNote } from './MessageDisplayHints';
-import { getMessageProminence, getMessageTypeLabel, getMessageTypeDetails, hasMetadataOnlyContent } from '../utils/messageDisplay';
+import { displayBody, getMessageProminence, getMessageTypeLabel, getMessageTypeDetails, hasMetadataOnlyContent } from '../utils/messageDisplay';
 import { activateMessageFromKeyboard } from '../utils/messageKeyboard';
 import { stakeAppearanceAttributes, type StakeAmounts } from '../utils/stakeAppearance';
 import StakeTierBadge, { SkinOrnament } from '../theme/StakeTierBadge';
@@ -282,9 +282,9 @@ export default function MessageCard({
             isContentKind(msg.kind) && (msg.kind === 'round' || msg.kind === 'round_result') ? (
             <SettlementMessageContent message={settlementTargetId?{...msg,settlementTargetId}:msg} onTargetClick={onSettlementTargetClick}/>
           ) : isContentKind(msg.kind) ? (
-            <div style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</div>
+            <div style={{ whiteSpace: 'pre-wrap' }}>{displayBody(msg)}</div>
           ) : (
-            <div style={{ whiteSpace: 'pre-wrap', fontSize: 12, color: 'var(--ink-d1d5db)' }}>{msg.content}</div>
+            <div style={{ whiteSpace: 'pre-wrap', fontSize: 12, color: 'var(--ink-d1d5db)' }}>{displayBody(msg)}</div>
           ))}
         </div>
       )}

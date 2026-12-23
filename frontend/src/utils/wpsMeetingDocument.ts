@@ -59,7 +59,7 @@ export async function readWpsMeetingDocument(link: URL, signal: AbortSignal): Pr
   const frame = document.createElement('iframe');
   frame.hidden = true;
   frame.inert = true;
-  frame.title = '检查 WPS 云文档访问权限';
+  frame.title = translate('检查 WPS 云文档访问权限');
   try {
     const loaded = new Promise<void>((resolve, reject) => {
       frame.onload = () => resolve();

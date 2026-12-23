@@ -4,6 +4,7 @@ import { MemoryRouter, Route, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_RULES, type DiscussionPage as Page, type FeedItem } from '@gonglun/core';
 import { publishReaderPoints } from '../components/readerPoints';
+import { setLocale } from '../i18n/messages';
 import type { CommandEnvelope } from '../api/commandBatch';
 import RetainedAppRoutes from '../components/RetainedAppRoutes';
 import DiscussionPage from '../pages/DiscussionPage';
@@ -73,7 +74,10 @@ beforeEach(() => {
   api.createRelation.mockResolvedValue({ id: 'link' });
   balance(20);
 });
-afterEach(() => { cleanup(); publishReaderPoints(null); sessionStorage.clear(); vi.restoreAllMocks(); });
+afterEach(async () => {
+  cleanup(); publishReaderPoints(null); sessionStorage.clear(); vi.restoreAllMocks();
+  await setLocale('zh-CN', false);
+});
 
 async function prepareReply(text = '第一份方案') {
   fireEvent.click(await screen.findByRole('button', { name: '回复' }));
@@ -85,6 +89,21 @@ async function goHome() {
   click('浏览首页');
   await screen.findByRole('heading', { name: '值得继续的讨论' });
 }
+
+it('reformats a reply receipt across language changes during and after a single submission', async () => {
+  let finish!: (id: string) => void;
+  api.withDiscussionBatch.mockReturnValueOnce(new Promise<string>(resolve => { finish = resolve; }));
+  mount();
+  await prepareReply('保留这段回复');
+  click('确认发布 · 20 点');
+  await act(() => setLocale('en', false));
+  await act(async () => finish('one'));
+  const receipt = await screen.findByText(/Published publicly.*20 pts/);
+  expect(receipt).toHaveTextContent('Reply');
+  await act(() => setLocale('zh-CN', false));
+  expect(receipt).toHaveTextContent('已公开发布。本次回复，共占用 20 点。');
+  expect(api.withDiscussionBatch).toHaveBeenCalledTimes(1);
+});
 
 it('replaces a retained preview with the more recent edit before Back can authorize a charge', async () => {
   mount();
@@ -576,7 +595,12 @@ async (action, stake, protocolFee, review, alone, together, reply, separate) => 
   click('预览只表态 · ' + alone + ' 点');
   expect(api.withDiscussionBatch).not.toHaveBeenCalled();
   click('确认发布 · ' + alone + ' 点');
-  await screen.findByText(/已公开发布/);
+  const receipt = await screen.findByText(/已公开发布/);
+  await act(() => setLocale('en', false));
+  expect(receipt).toHaveTextContent(action === '支持' ? 'Support 1 pt.' : 'Oppose 6 pts.');
+  expect(receipt).toHaveTextContent(alone + ' pts. Your reason was left out. You can continue editing under Reply.');
+  await act(() => setLocale('zh-CN', false));
+  expect(receipt).toHaveTextContent('本次' + action + ' ' + stake + ' 点，共占用 ' + alone + ' 点。理由未发布。');
   expect(api.createMessage).not.toHaveBeenCalled();
   expect(api.createRelation).toHaveBeenCalledExactlyOnceWith('root', {
     relationType: action === '支持' ? 'AGREE' : 'DISAGREE', expectedRuleVersion: 3, wager: stake, targetRefs: expect.any(Array),
@@ -698,6 +722,10 @@ it('keeps a new receipt above a long original and only copies its public title a
   enter('尚未核对的本地文字');
   click('预览讨论'); click('确认发布 · 18 点');
   const notice = await screen.findByText(/讨论已发布.*18 点/);
+  await act(() => setLocale('en', false));
+  expect(notice).toHaveTextContent(/Discussion published.*18 pts/);
+  await act(() => setLocale('zh-CN', false));
+  expect(notice).toHaveTextContent(/讨论已发布.*18 点/);
   expect(screen.getByRole('link', { name: /查看我的发言/ })).toHaveAttribute('href', '/?feed=mine');
   const title = await screen.findByRole('heading', { name: '是谁在照看图书角？' });
   expect(notice.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -778,6 +806,9 @@ it('reports a completed new discussion on the current feed without moving the re
   expect(screen.getByText(/讨论已发布.*18 点/)).toBeVisible();
   expect(screen.queryByText('给社区增加读书日')).toBeNull();
   expect(screen.getByRole('link', { name: '查看已发布的讨论' })).toHaveAttribute('href', '/discussion?msg=new-topic');
+  await act(() => setLocale('en', false));
+  expect(screen.getByText(/Discussion published.*18 pts/)).toBeVisible();
+  await act(() => setLocale('zh-CN', false));
   click('关闭发布提示');
   expect(screen.queryByText(/讨论已发布/)).toBeNull();
   expect(api.withDiscussionBatch).toHaveBeenCalledTimes(1);

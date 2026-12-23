@@ -195,7 +195,7 @@ export function syncWorkbench(options: SyncOptions) {
           ...(demand.kind === 'ids' ? { ids: demand.ids } : {}),
         });
         if (stopped) return;
-        if (demand.ids?.some(id => !page.messages.some(message => message.id === id))) throw new Error(translate('未找到消息 {0}', demand.ids.join('、')));
+        if (demand.ids?.some(id => !page.messages.some(message => message.id === id))) throw new Error(translate('未找到消息 {0}', demand.ids.join(translate('、'))));
         if (demand.kind !== 'ids') {
           if (next && demand.kind === 'more' && page.nextCursor === next) throw new Error(translate('消息分页游标未前进'));
           pageCursors.set(demand.parent, page.nextCursor ?? null); viewParent = demand.parent;

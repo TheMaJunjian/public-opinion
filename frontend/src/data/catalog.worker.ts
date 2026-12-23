@@ -1,12 +1,13 @@
-import { translate } from '../i18n/messages';
+import { applyLocaleSnapshot, translate } from '../i18n/messages';
 import { createCatalogEngine, type CatalogOptions, type CatalogFilterQuery } from './catalogEngine';
 import type { WorkbenchSnapshot } from '@gonglun/core';
 
 let engine: ReturnType<typeof createCatalogEngine> | undefined;
 let nextIdle = 0;
 const idleWaiters = new Map<number, () => void>();
-self.onmessage = (event: MessageEvent<{ type: string; id: number; options: CatalogOptions; query: CatalogFilterQuery; pages: WorkbenchSnapshot[] }>) => {
+self.onmessage = (event: MessageEvent<{ type: string; id: number; options: CatalogOptions; query: CatalogFilterQuery; language?: Parameters<typeof applyLocaleSnapshot>[0]; pages: WorkbenchSnapshot[] }>) => {
   const { type, id, options, query } = event.data;
+  if (event.data.language) applyLocaleSnapshot(event.data.language);
   if (type === 'idle') { idleWaiters.get(id)?.(); idleWaiters.delete(id); return; }
   if (type === 'init') {
     engine = createCatalogEngine(options, {

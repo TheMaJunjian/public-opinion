@@ -203,7 +203,7 @@ export type MeetingEditConfirmation = {
 
 export class MeetingEntryConflict extends Error {
   constructor(readonly ids: string[]) {
-    super('同一发言编号对应不同内容，已保留本机记录。');
+    super(translate('同一发言编号对应不同内容，已保留本机记录。'));
   }
 }
 

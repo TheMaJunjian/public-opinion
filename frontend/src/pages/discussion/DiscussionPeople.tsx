@@ -1,5 +1,5 @@
-import { translate } from '../../i18n/messages';
-import { useTranslation } from '../../i18n/useTranslation';
+import { systemLabel, translate } from '../../i18n/messages';
+import { useErrorNotice, useTranslation } from '../../i18n/useTranslation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { invitationTask, invitationTaskLabels, type DiscussionPage, type DiscussionPeopleSection, type DiscussionPerson, type DiscussionResponse, type DiscussionStatement,
@@ -105,7 +105,7 @@ function MyInvitation({ row, owner }: { row: InvitationView; owner: string }) {
   const task = invitationTask(row, owner);
   return <li className="people-invitation">
     <div className="reader-row"><strong>{role}</strong>
-      {task && <Link className="invite-link" to={invitationPath(row.id)}>{invitationTaskLabels[task.action]} →</Link>}
+      {task && <Link className="invite-link" to={invitationPath(row.id)}>{systemLabel(invitationTaskLabels[task.action])} →</Link>}
     </div>
     <InvitationCard row={row} compact />
   </li>;
@@ -115,7 +115,7 @@ function DiscussionMute({ id, initial, reload }: { id: string; initial: boolean;
   const t = useTranslation();
   const [muted, setMuted] = useState(initial);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorNotice();
   const sending = useRef(false);
   const hint = useId();
   useEffect(() => {

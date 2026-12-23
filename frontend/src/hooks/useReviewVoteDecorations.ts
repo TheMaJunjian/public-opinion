@@ -1,3 +1,4 @@
+import { useLocale } from '../i18n/useTranslation';
 import { translate } from '../i18n/messages';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isRelationView, type ModerationSummary } from '@gonglun/core';
@@ -58,6 +59,7 @@ export function useReviewVoteDecorations(messages:DemoMessage[],scope:Scope,onli
       if(!controller.signal.aborted)setDetails(previous=>new Map(previous).set(key,{state:'error'}));
     }).finally(()=>{if(pending.current.get(key)===controller)pending.current.delete(key);});
   },[requests,details]);
+  const locale = useLocale();
   const {groups,hints,windows,records}=useMemo(()=>{
     const groups=new Map(projected.groups),hints=new Map<string,string>(),windows=new Map<string,ReviewVoteWindow>();
     const records=new Map<string,DemoMessage>();
@@ -72,6 +74,6 @@ export function useReviewVoteDecorations(messages:DemoMessage[],scope:Scope,onli
       }
     }
     return {groups,hints,windows,records};
-  },[projected.groups,requests,details]);
+  },[projected.groups,requests,details,locale]);
   return {reviewVoteGroups:groups,reviewVoteHints:hints,voteWindows:windows,voteModels:records,voteIds:projected.voteIds,onExpandDecorations};
 }

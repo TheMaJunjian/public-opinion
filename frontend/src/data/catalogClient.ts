@@ -1,4 +1,5 @@
-import { systemLabel, translate } from '../i18n/messages';
+import { sourceLocale } from '../i18n/locales';
+import { getLocale, localeSnapshot, systemLabel, translate, type Locale } from '../i18n/messages';
 import { getDeviceId } from '../api/client';
 import type { CatalogData, CatalogFilterQuery, CatalogFilterResult, CatalogOptions } from './catalogEngine';
 import type { CatalogProgress } from './globalCatalog';
@@ -16,7 +17,9 @@ export function createCatalogClient(userId: string, parent: string, callbacks: {
   let progress: CatalogProgress = { ready: false, count: 0, syncing: true };
   const listeners = new Set<() => void>();
   const onProgress = (next: CatalogProgress) => {
-    progress = next; callbacks.onProgress(next); for (const listener of listeners) listener();
+    progress = next.error ? { ...next, error: systemLabel(next.error) } : next;
+    callbacks.onProgress(progress);
+    for (const listener of listeners) listener();
   };
   const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
   const budgets = new Map<number, () => void>();
@@ -53,8 +56,7 @@ export function createCatalogClient(userId: string, parent: string, callbacks: {
       const message = event.data;
       if (stopped || failure) return;
       if (message.type === 'ready') { priority = false; callbacks.onReady(message.data); }
-      else if (message.type === 'progress') onProgress(message.progress.error
-        ? { ...message.progress, error: systemLabel(message.progress.error) } : message.progress);
+      else if (message.type === 'progress') onProgress(message.progress);
       else if (message.type === 'idle') { budgets.set(message.id, () => worker?.postMessage({ type: 'idle', id: message.id })); schedule(); }
       else if (message.type === 'result') {
         const request = pending.get(message.id); pending.delete(message.id);
@@ -80,11 +82,16 @@ export function createCatalogClient(userId: string, parent: string, callbacks: {
       return engine;
     });
   }
+  // The worker builds full explanations with message IDs. Send the active
+  // vocabulary only on the first home filter after a language change.
+  let workerLocale: Locale = sourceLocale;
   const request = <T>(type: string, query?: CatalogFilterQuery) => new Promise<T>((resolve, reject) => {
     if (stopped) { reject(new Error(translate('全局消息同步已停止'))); return; }
     if (failure) { reject(failure); return; }
     const id = ++nextId; pending.set(id, { resolve: value => resolve(value as T), reject });
-    worker!.postMessage({ type, id, query });
+    const language = query?.home && getLocale() !== workerLocale ? localeSnapshot() : undefined;
+    worker!.postMessage({ type, id, query, ...(language && { language }) });
+    if (language) workerLocale = language.locale;
   });
   return {
     getProgress: () => progress,

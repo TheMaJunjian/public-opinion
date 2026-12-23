@@ -20,7 +20,7 @@ export function ReadingConfirmationGroups({groups,focusId,messageTypes,...action
       {group.kind==='body'?<span>{t('【{0}】当前正文', item.type)}</span>:<>
         {showSource&&<ReadingMessageId id={item.messageId} type={item.type} {...actions}/>}
         {!!targets.length&&<>{showSource?' · ':''}{group.kind==='selection'?t('显示版本变化：'):t('影响：')}
-          {targets.map((id,index)=><span key={id}>{index>0?'、':''}<ReadingMessageId id={id} type={messageTypes.get(id)} {...actions}/></span>)}
+          {targets.map((id,index)=><span key={id}>{index>0?t('、'):''}<ReadingMessageId id={id} type={messageTypes.get(id)} {...actions}/></span>)}
         </>}
       </>}
     </div>;})}
@@ -52,7 +52,7 @@ export default function TraceReadingPanel(p:Props){
     else groups.push({type,location,visits:[visit]});
   }
   const reminder=(visit:Visit,type:string)=><div key={visit.id} style={{padding:'5px 0',overflowWrap:'anywhere'}}>
-    <span>{visit.tasks[0]?.location==='outside'?t('继续追溯并阅读'):t('临时显示并阅读')} <ReadingMessageId id={visit.id} type={type} {...actions} onNavigate={()=>p.onVisit(visit)} navigateLabel={`${visit.tasks[0]?.location==='outside'?t('继续追溯并阅读'):t('临时显示并阅读')} 【${type}】 ${visit.id}`}/></span>
+    <span>{visit.tasks[0]?.location==='outside'?t('继续追溯并阅读'):t('临时显示并阅读')} <ReadingMessageId id={visit.id} type={type} {...actions} onNavigate={()=>p.onVisit(visit)} navigateLabel={`${visit.tasks[0]?.location==='outside'?t('继续追溯并阅读'):t('临时显示并阅读')} ${t('【{0}】', type)} ${visit.id}`}/></span>
     <div style={{color:'var(--ink-94a3b8)'}}>{t('{0} · {1} 项待确认', visit.tasks[0]?.outsideReason??t('被当前筛选隐藏'), visit.tasks.length)}</div>
     <details><summary>{t('确认明细')}</summary><ReadingConfirmationGroups groups={readingConfirmations(visit.tasks,p.messageTypes)} focusId={visit.id} messageTypes={p.messageTypes} {...actions}/></details>
   </div>;
@@ -72,10 +72,10 @@ export default function TraceReadingPanel(p:Props){
     <div style={{color:'var(--ink-94a3b8)'}}>{t('指定阅读消息时自动以它为追溯起点，按当前距离显示前因与后续；默认向上 1 层、向下 2 层。')}</div>
     </details>
     <div>{p.ready?<>{t('正文未读 {0} 条 · 影响待了解 {1} 项{2}', p.statistics.bodies, p.statistics.influences, p.statistics.outsideInfluences>0?t('（其中 {0} 项来自范围外）', p.statistics.outsideInfluences):'')}</>:t('正在统计待阅内容…')}</div>
-    <details data-reading-path style={{overflowWrap:'anywhere'}}><summary>{t('追溯来源 · {0} 层', p.path.length)}</summary><div style={{color:'var(--ink-94a3b8)'}}>{t('每层可由多条消息共同发起追溯；这里记录追溯范围的来源。')}</div>{p.path.map((ids,index)=><div key={index}>{t('第 {0} 层：', index+1)}{ids.map((id,at)=><span key={id}>{at>0?'、':''}<ReadingMessageId id={id} type={p.messageTypes.get(id)} {...actions}/></span>)}</div>)}</details>
-    {!!focusIds.length&&<div data-reading-current-group data-reading-trace-current style={{overflowWrap:'anywhere'}}>{t('当前阅读与追溯消息{0}：', focusIds.length>1?t('（{0} 条）', focusIds.length):'')}{focusIds.map((id,index)=><span key={id} data-reading-current-id={id}>{index>0?'、':''}<ReadingMessageId id={id} type={p.messageTypes.get(id)} {...actions}/></span>)}</div>}
+    <details data-reading-path style={{overflowWrap:'anywhere'}}><summary>{t('追溯来源 · {0} 层', p.path.length)}</summary><div style={{color:'var(--ink-94a3b8)'}}>{t('每层可由多条消息共同发起追溯；这里记录追溯范围的来源。')}</div>{p.path.map((ids,index)=><div key={index}>{t('第 {0} 层：', index+1)}{ids.map((id,at)=><span key={id}>{at>0?t('、'):''}<ReadingMessageId id={id} type={p.messageTypes.get(id)} {...actions}/></span>)}</div>)}</details>
+    {!!focusIds.length&&<div data-reading-current-group data-reading-trace-current style={{overflowWrap:'anywhere'}}>{t('当前阅读与追溯消息{0}：', focusIds.length>1?t('（{0} 条）', focusIds.length):'')}{focusIds.map((id,index)=><span key={id} data-reading-current-id={id}>{index>0?t('、'):''}<ReadingMessageId id={id} type={p.messageTypes.get(id)} {...actions}/></span>)}</div>}
     <div data-reading-recent-selection={JSON.stringify(selectedIds)} style={{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap',overflowWrap:'anywhere'}}>
-      <span>{t('最近选中的消息{0}：', selectedIds.length>1?t('（{0} 条）', selectedIds.length):'')}{selectedIds.length?selectedIds.map((id,index)=><span key={id}>{index>0?'、':''}<ReadingMessageId id={id} type={p.messageTypes.get(id)} {...actions}/></span>):<span style={{color:'var(--ink-94a3b8)'}}>{t('尚未选中消息')}</span>}</span>
+      <span>{t('最近选中的消息{0}：', selectedIds.length>1?t('（{0} 条）', selectedIds.length):'')}{selectedIds.length?selectedIds.map((id,index)=><span key={id}>{index>0?t('、'):''}<ReadingMessageId id={id} type={p.messageTypes.get(id)} {...actions}/></span>):<span style={{color:'var(--ink-94a3b8)'}}>{t('尚未选中消息')}</span>}</span>
       <button disabled={p.busy||!selectedIds.length} title={t('阅读所选消息，并自动以它们为追溯起点')} onClick={()=>p.onSetReading([...selectedIds])}>{t('设为阅读消息')}</button>
     </div>
     <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>

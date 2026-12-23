@@ -1,4 +1,4 @@
-import { translate } from '../i18n/messages';
+import { systemLabel, translate } from '../i18n/messages';
 import { GitHubRequestError } from './gitMeetingTransport';
 import { forgetPendingGitDelta, gitMeetingPendingKey, loadPendingGitDelta, rememberPendingGitDelta } from './gitMeetingRetry';
 import { parseEntry, type exportMeetingDelta, type MeetingEditConfirmation } from './meetingExchange';
@@ -29,7 +29,7 @@ export async function publishCloudMeetingDelta(requested: MeetingDelta, options:
       const old = seen.get(entry.id);
       if (!old) missing = true;
       else if (JSON.stringify(parseEntry(old)) !== JSON.stringify(parseEntry(entry))) {
-        throw new Error(options.provider + translate(' 中已有相同编号、不同内容的发言。'));
+        throw new Error(translate('{0} 中已有相同编号、不同内容的发言。', systemLabel(options.provider)));
       }
     }
     if (!missing) return receipt;

@@ -9,13 +9,14 @@ export type StakeTier = 0 | 1 | 2 | 3;
 const amount = (value: number) => Number.isFinite(value) ? Math.max(0, value) : 0;
 
 /** Keep the legend in step with the thresholds used by every message carrier. */
-export const STAKE_TIER_RANGES = STAKE_TIER_THRESHOLDS.map((lower, index) => {
+export function stakeTierRange(index: number) {
+  const lower = STAKE_TIER_THRESHOLDS[index];
   const upper = STAKE_TIER_THRESHOLDS[index + 1];
   const format = (value: number) => value.toLocaleString(getLocale());
   return upper === undefined ? translate('{0} 点及以上', format(lower))
     : index === 0 ? translate('小于 {0} 点', format(upper))
       : translate('{0}–{1} 点', format(lower), format(upper - 1));
-});
+}
 
 export function getStakeAppearance(counts: StakeAmounts | undefined) {
   if (!counts) return { level: undefined, total: undefined, description: translate('押注统计尚未载入') };

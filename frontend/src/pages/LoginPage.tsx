@@ -1,6 +1,6 @@
 import LanguageSwitcher from '../components/LanguageSwitcher';
 import { systemLabel, translate } from '../i18n/messages';
-import { useTranslation } from '../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import { useCallback, useContext, useEffect, useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -34,7 +34,7 @@ function PasswordLogin({onClose, onRegister, onSuccess, closeText = translate('�
   const redirectReason = (location.state as any)?.reason as string | undefined;
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorNotice();
   const [loading, setLoading] = useState(false);
   const [agreementRequired, setAgreementRequired] = useState(false);
   const [accepted, setAccepted] = useState(false);
@@ -65,7 +65,7 @@ function PasswordLogin({onClose, onRegister, onSuccess, closeText = translate('�
         setAgreementRequired(true);
         setAccepted(false);
         setError(accepted ? '参与协议版本已更新，请刷新页面后重新阅读。' : '');
-      } else setError(err instanceof Error ? err.message : '登录失败，请重试');
+      } else setError(err instanceof Error ? err : '登录失败，请重试');
     } finally {
       setLoading(false);
     }
@@ -84,7 +84,7 @@ function PasswordLogin({onClose, onRegister, onSuccess, closeText = translate('�
         )}
         {error && (
           <div role="alert" className="bg-[color:var(--surface-450a0a)] border border-[color:var(--line-991b1b)] text-[color:var(--ink-fecaca-2)] rounded-lg px-3 py-2 text-sm mb-4">
-            {systemLabel(error)}
+            {error}
           </div>
         )}
         <form onSubmit={handleSubmit} className="space-y-4">

@@ -1,4 +1,4 @@
-import { translate } from '../i18n/messages';
+import { useErrorNotice } from '../i18n/useTranslation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { authorizeGitHub, hasGitHubHostedAuth, prepareGitHubHostedAuth } from '../utils/githubHostedAuth';
 import { getGitHubGrant, rememberGitHubGrant, subscribeGitCredentials, type GitHubAccess } from '../utils/gitMeetingSession';
@@ -9,14 +9,14 @@ export function useGitHubAuthorization(visible: boolean, access: GitHubAccess) {
   const grant = useSyncExternalStore(subscribeGitCredentials, getGitHubGrant);
   const token = grant && (grant.access === 'private' || grant.access === access) ? grant.token : '';
   const [ready, setReady] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorNotice();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!enabled || !visible) return;
     let active = true;
     setError('');
     prepareGitHubHostedAuth().then(() => { if (active) setReady(true); }).catch(cause => {
-      if (active) setError(cause instanceof Error ? cause.message : translate('无法加载 GitHub 授权。'));
+      if (active) setError(cause instanceof Error ? cause : '无法加载 GitHub 授权。');
     });
     return () => { active = false; };
   }, [enabled, visible, attempt]);

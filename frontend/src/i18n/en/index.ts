@@ -6,6 +6,7 @@ import workbench from './workbench.json';
 import graph from './graph.json';
 import reader from './reader.json';
 import viewer from './viewer.json';
+import zhihu from './zhihu.json';
 import github from './github.json';
 import points from './points.json';
 import live from './live.json';
@@ -23,6 +24,7 @@ export default {
   ...graph,
   ...reader,
   ...viewer,
+  ...zhihu,
   ...github,
   ...points,
   ...live,

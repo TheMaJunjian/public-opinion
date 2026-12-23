@@ -1,3 +1,4 @@
+import { applyLocaleSnapshot, setLocale, translate } from '../i18n/messages';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createCatalogClient } from '../data/catalogClient';
 import {IDBFactory,IDBKeyRange} from 'fake-indexeddb';
@@ -85,4 +86,31 @@ it('exposes worker startup failure and makes subsequent refreshes fail promptly'
   await expect(refresh).rejects.toThrow('请刷新重试');
   await expect(client.refresh()).rejects.toThrow('请刷新重试');
   expect(onProgress).toHaveBeenCalledWith(expect.objectContaining({ ready: false, error: expect.any(String) }));
+});
+
+it('refreshes worker filter text only on language changes, without resetting the catalog', async () => {
+  vi.useRealTimers();
+  const { worker, client } = start();
+  const run = async () => {
+    const pending = client.filters({ home: 'read-self', user: null, rules: [] });
+    const request = structuredClone(worker.postMessage.mock.lastCall![0]);
+    worker.emit({ type: 'result', id: request.id, result: { clean: null, home: null } });
+    await pending;
+    return request.language;
+  };
+  try {
+    expect(await run()).toBeUndefined();
+    await setLocale('en', false);
+    const en = await run();
+    expect(en.locale).toBe('en');
+    expect(await run()).toBeUndefined();
+    await setLocale('zh-CN', false);
+    const zh = await run();
+    expect(zh.locale).toBe('zh-CN');
+    applyLocaleSnapshot(en);
+    expect(translate('由本人发送')).not.toMatch(/\p{Script=Han}/u);
+    applyLocaleSnapshot(zh);
+    expect(translate('由本人发送')).toBe('由本人发送');
+    expect(worker.postMessage.mock.calls.filter(([message]) => message.type === 'init')).toHaveLength(1);
+  } finally { await setLocale('zh-CN', false); }
 });

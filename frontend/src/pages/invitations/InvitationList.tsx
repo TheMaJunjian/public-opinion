@@ -24,13 +24,13 @@ export function Deadline({ row, task }: { row: InvitationView; task?: Invitation
       if (!term || Date.parse(term.date) <= Date.now()) return [];
       if (task === 'check' && (!item.myShare || item.confirmed || item.settlement !== 'pending')) return [];
       if (task === 'complete' && item.settlement !== 'locked') return [];
-      if (task === 'supplement' && (term.label !== '补答' || item.supplemented)) return [];
+      if (task === 'supplement' && (!term.supplement || item.supplemented)) return [];
       return [{ ...term, number: item.number }];
     }).sort((a, b) => a.date.localeCompare(b.date));
     const next = upcoming[0];
     if (!next) return <span>{t('等待到期结算')}</span>;
     const numbers = upcoming.filter(i => i.date === next.date && i.label === next.label).map(i => i.number);
-    return <time dateTime={next.date} className="reader-note">{t('第 {0} 问{1}截止 {2}', numbers.join('、'), next.label, dateTime(next.date))}</time>;
+    return <time dateTime={next.date} className="reader-note">{t('第 {0} 问{1}截止 {2}', numbers.join(t('、')), next.label, dateTime(next.date))}</time>;
   }
   const review = row.settlement === 'disputed' && row.reviewStartsAt && Date.parse(row.reviewStartsAt) > Date.now();
   const date = review ? row.reviewStartsAt! : row.dueAt;

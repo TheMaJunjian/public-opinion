@@ -1,5 +1,5 @@
 import { getLocale } from '../i18n/messages';
-import { useTranslation } from '../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import { useState, useEffect, useLayoutEffect, useCallback } from 'react';
 import { api } from '../api';
 import type { SettlementRoundItem } from '../types';
@@ -16,17 +16,17 @@ export default function RoundHistory({ messageId, compact = false }: Props) {
   const t = useTranslation();
   const [rounds, setRounds] = useState<SettlementRoundItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorNotice();
   const [expandedRound, setExpandedRound] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      setError(null);
+      setError('');
       const data = await api.getMessageRounds(messageId);
       setRounds(data.data);
     } catch (e: unknown) {
-      setError((e as Error)?.message ?? t('加载失败'));
+      setError(e instanceof Error ? e : '加载失败');
     } finally {
       setLoading(false);
     }

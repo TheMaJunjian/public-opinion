@@ -35,7 +35,7 @@ export function RewardSummary({ rewards }: { rewards: InvitationReward[] }) {
 export function rewardDeadline(item: InvitationReward) {
   if (!item.dueAt) return;
   const supplement = item.settlement === 'disputed' && item.reviewStartsAt && Date.parse(item.reviewStartsAt) > Date.now();
-  return { label: supplement ? translate('补答') : item.settlement === 'disputed' ? translate('裁决') : item.settlement === 'pending' ? translate('确认') : translate('回答'),
+  return { supplement: !!supplement, label: supplement ? translate('补答') : item.settlement === 'disputed' ? translate('裁决') : item.settlement === 'pending' ? translate('确认') : translate('回答'),
     date: supplement ? item.reviewStartsAt! : item.dueAt };
 }
 
@@ -45,9 +45,9 @@ export function RewardLine({ reward, row, control }: {
   const t = useTranslation();
   const { settlement, amount, myShare, confirmations, contributors, reviewStartsAt, votes, objection } = reward;
   const active = row.state === 'answered';
-  const deadline = active && rewardDeadline(reward);
+  const deadline = active ? rewardDeadline(reward) : undefined;
   const status = settlement === 'paid' ? t('已支付') : settlement === 'refunded' ? (amount ? t('已退回') : t('已结束')) :
-    settlement === 'pending' ? t('待确认') : settlement === 'disputed' ? (deadline && deadline.label === '补答' ? t('补答期') : t('裁决中')) :
+    settlement === 'pending' ? t('待确认') : settlement === 'disputed' ? (deadline?.supplement ? t('补答期') : t('裁决中')) :
       active ? t('待回答 · 已锁定') : amount ? t('已锁定') : t('待出资');
   return <div className="reward-line">
     <div className="reader-row">
@@ -63,7 +63,7 @@ export function RewardLine({ reward, row, control }: {
       <time dateTime={deadline.date}>{t('{0}截止 {1}', deadline.label, dateTime(deadline.date))}</time>
       {settlement === 'locked' && <span>{t('未答退回')}</span>}
       {settlement === 'pending' && <span>{reward.unavailable ? t('到期仍不可见则退回') : t('无异议自动支付')}</span>}
-      {deadline.label === '补答' && <span>{reward.supplemented ? t('已提交补答') : t('可补答一次')}</span>}
+      {deadline.supplement && <span>{reward.supplemented ? t('已提交补答') : t('可补答一次')}</span>}
     </div>}
     {objection && <div className="invite-warning">
       {objection.restricted ? t('异议理由暂不可见') : <>

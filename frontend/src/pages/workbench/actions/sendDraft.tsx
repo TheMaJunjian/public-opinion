@@ -77,7 +77,7 @@ export async function handleQuickSendAndRelateFromDraftTargets(dependencies: Dra
     }
   }
   if (errors.length > 0) {
-    setSendError(errors.join('；'));
+    setSendError(errors.join(translate('；')));
     return;
   }
   setSendError(null);

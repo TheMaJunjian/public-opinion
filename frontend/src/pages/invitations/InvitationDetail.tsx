@@ -1,5 +1,5 @@
 import { systemLabel, translate } from '../../i18n/messages';
-import { useTranslation } from '../../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../../i18n/useTranslation';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { contactWaivers, invitationActions, invitationFragment, invitationItemSlice, type InvitationAction, type InvitationMessage, type InvitationView } from '@gonglun/core';
@@ -57,7 +57,7 @@ function History({ row }: { row: InvitationView }) {
   const [events, setEvents] = useState(row.events ?? []);
   const [cursor, setCursor] = useState(row.eventCursor);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorNotice();
   async function earlier() {
     if (loading || !cursor) return;
     setLoading(true);
@@ -82,9 +82,9 @@ function History({ row }: { row: InvitationView }) {
     </li> : <li key={event.id}>
       <div><Person person={event.actor} />&#x3000;{systemLabel(actions[event.action])}
         {!!event.amount && t(' · {0} 点', event.amount)}{event.vote && (event.vote === 'pay' ? t(' · 支付') : t(' · 退回'))}
-        {!!event.itemNumbers?.length && <span>{t(' · 第 {0} 问', event.itemNumbers.join('、'))}</span>}
+        {!!event.itemNumbers?.length && <span>{t(' · 第 {0} 问', event.itemNumbers.join(t('、')))}</span>}
         {event.outcome && <span> · {outcomes[event.outcome]}</span>}
-        {event.counted && !!event.excludedItems?.length && <span>{t('（第 {0} 问未计入）', event.excludedItems.join('、'))}</span>}
+        {event.counted && !!event.excludedItems?.length && <span>{t('（第 {0} 问未计入）', event.excludedItems.join(t('、')))}</span>}
         {event.counted === false && (row.settlement === 'disputed' ? t('（暂不计票）') : t('（结算时未计入）'))}
         {event.reason !== undefined && <p className="invite-public-text">{event.reason ?? t('理由暂不可见')}</p>}</div>
       <Link className="reader-note" title={t('在消息图中查看记录')} to={graphPath(event.id)}>{dateTime(event.createdAt)} ↗</Link>
@@ -140,7 +140,7 @@ export default function InvitationDetail({ id, owner }: { id: string; owner?: st
       {!row.answer && comparison}
       <div className="invite-highlight">
         <strong>{t('发出时的约定')}</strong>
-        <p>{row.requirement === 'answer' ? t('直接回答问题') : t('回答并提交具体依据')}。
+        <p>{row.requirement === 'answer' ? t('直接回答问题') : t('回答并提交具体依据')}{t('。')}
           {row.policy.pricing === 'deposit' ? t('属于「{0}」应退回押金。保留押金须说明理由。', systemLabel(contactWaivers[row.policy.waiver])) :
             row.policy.minimum ? t('受邀人报价 {0} 点起。', row.policy.minimum) : t('报酬由参与者自愿提供。')}</p>
         {!row.rewards && row.policy.pricing === 'reward' && (row.items?.length ?? 0) > 1 && !!row.amount &&
@@ -163,13 +163,13 @@ export default function InvitationDetail({ id, owner }: { id: string; owner?: st
         const { messageId, revision } = message.reference;
         const matches = (ref?: InvitationMessage['reference']) => ref?.messageId === messageId && ref.revision === revision;
         const side = row.items?.some(i => matches(i.supplement)) ? 'supplement' : 'answer';
-        const numbers = row.items?.filter(i => matches(i[side])).map(i => i.number).join('、');
+        const numbers = row.items?.filter(i => matches(i[side])).map(i => i.number).join(t('、'));
         const title = (side === 'supplement' ? t('补答') : t('后续回答')) + (numbers ? t(' · 第 {0} 问', numbers) : '');
         return <Publication key={messageId + ':' + revision} item={message} title={title} compact={fullyQuoted(row, side, message)} />;
       })}
       {row.objection && <div className="invite-warning">
         {row.objection.restricted ? t('异议理由暂不可见') : <>
-          <strong><Person person={row.objection.actor} />{t(' 的异议')}{!!row.objection.itemNumbers?.length && <span>{t(' · 第 {0} 问', row.objection.itemNumbers.join('、'))}</span>}
+          <strong><Person person={row.objection.actor} />{t(' 的异议')}{!!row.objection.itemNumbers?.length && <span>{t(' · 第 {0} 问', row.objection.itemNumbers.join(t('、')))}</span>}
           </strong>
           <p className="invite-public-text">{row.objection.reason ?? t('理由暂不可见')}</p>
         </>}

@@ -1,4 +1,4 @@
-import { getLocale, systemLabel, translate } from '../i18n/messages';
+import { getLocale, systemLabel, translate, UiError } from '../i18n/messages';
 import { isFeishuSetupRequired } from '../utils/feishuSetup';
 import { signPayloadWithPrivateJwk } from '../utils/signature';
 import type { Session, Reference, ReadingMark,BodyVersion,Message as CoreMessage, DiscussionFilter, DiscussionPage, FeedMode, FeedPage } from '@gonglun/core';
@@ -24,13 +24,33 @@ const readingRecoveryOwners = new Set<string>();
 const PRIVATE_KEY_PREFIX = 'privateKey:';
 const DEVICE_ID_KEY = 'deviceId';
 
+interface ApiDiagnostic {
+  reason?: string;
+  details: { field?: string; message: string }[];
+  fallback: string;
+  displayCode?: string;
+}
+
+function describeApiError({ reason, details, fallback, displayCode }: ApiDiagnostic) {
+  const extra = details.map(({ field, message }) => field ? `${field}: ${systemLabel(message)}` : systemLabel(message))
+    .join(getLocale() === 'zh-CN' ? '；' : ', ');
+  const description = reason && extra ? translate('{0}（{1}）', systemLabel(reason), extra)
+    : reason ? systemLabel(reason) : extra || systemLabel(fallback);
+  return displayCode ? `${description} [${displayCode}]` : description;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code?: string;
   readonly path: string;
 
-  constructor(message: string, details: { status: number; code?: string; path: string }) {
-    super(message);
+  readonly #diagnostic: ApiDiagnostic;
+  get displayMessage() { return describeApiError(this.#diagnostic); }
+
+  constructor(message: string | ApiDiagnostic, details: { status: number; code?: string; path: string }) {
+    const diagnostic = typeof message === 'string' ? { fallback: message, details: [] } : message;
+    super(describeApiError(diagnostic));
+    this.#diagnostic = diagnostic;
     this.name = 'ApiError';
     this.status = details.status;
     this.code = details.code;
@@ -111,13 +131,13 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
         readingRecoveryOwners.add(owner);
         operation.discard();
         window.dispatchEvent(new Event('gonglun:invalidate-cache'));
-        throw new Error(translate('消息数据已过期，正在重新加载，请稍后重新确认已阅'), { cause: error });
+        throw new UiError('消息数据已过期，正在重新加载，请稍后重新确认已阅', undefined, { cause: error });
       }
       const cancelled = options.signal?.aborted || (typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError');
       // Leaving a scope cancels its reads intentionally. Release their progress
       // instead of leaving the browser's AbortError as a persistent toast.
       if ((explicitRead && cancelled) || (path === '/login' && error instanceof ApiError && error.code === 'AGREEMENT_REQUIRED')) operation.discard();
-      else operation.finish(error instanceof UncertainRequestError ? 'uncertain' : cancelled ? 'cancelled' : 'failed', error instanceof Error ? error.message : String(error));
+      else operation.finish(error instanceof UncertainRequestError ? 'uncertain' : cancelled ? 'cancelled' : 'failed', error instanceof Error ? error : String(error));
       throw error;
     }
   };
@@ -221,7 +241,7 @@ async function requestCore<T>(path: string, options: RequestInit, owner = reques
     try {
       checkOwner();
       const rawKey = getPrivateKeyForCurrentUser();
-      if (!rawKey) throw new Error(translate('本设备缺少签名密钥，请重新登录以绑定当前设备'));
+      if (!rawKey) throw new UiError('本设备缺少签名密钥，请重新登录以绑定当前设备');
       const keyData = JSON.parse(rawKey) as JsonWebKey;
       const bodyHash = await bodyDigest(JSON.stringify(body));
       identityKey = rehearsal ? undefined : JSON.stringify([owner, url, options.method, bodyHash]);
@@ -231,7 +251,7 @@ async function requestCore<T>(path: string, options: RequestInit, owner = reques
       headers['X-Signed-Payload'] = btoa(String.fromCharCode(...new TextEncoder().encode(signed)));
       headers['X-Signature'] = await signPayloadWithPrivateJwk(signed, keyData);
     } catch (error) {
-      throw error instanceof Error ? error : new Error(translate('签名失败，请重新登录以绑定当前设备'));
+      throw error instanceof Error ? error : new UiError('签名失败，请重新登录以绑定当前设备');
     }
   }
   // Both attempts consume the body within the deadline and reuse the exact signature.
@@ -258,23 +278,14 @@ async function requestCore<T>(path: string, options: RequestInit, owner = reques
       invalidateSession();
       window.dispatchEvent(new Event('gonglun:session-expired'));
     }
-    const details = Array.isArray(err.details)
-      ? err.details
-          .map((d: { field?: string; message?: string }) => {
-            const reason = d.message && systemLabel(d.message);
-            return d.field && reason ? `${d.field}: ${reason}` : reason;
-          })
-          .filter(Boolean)
-          .join(getLocale() === 'zh-CN' ? '；' : ', ')
-      : '';
+    const details = Array.isArray(err.details) ? err.details.flatMap(entry =>
+      typeof entry?.message === 'string' && entry.message
+        ? [{ field: typeof entry.field === 'string' ? entry.field : undefined, message: entry.message }] : []) : [];
     // Preserve the meaning of a legacy Feishu 503 across language changes.
-    const legacySetup = feishu && !err.code && !details &&
+    const legacySetup = feishu && !err.code && !details.length &&
       isFeishuSetupRequired({ status: res.status, message: err.error || err.message });
-    const reason = err.error && systemLabel(err.error);
-    const message = reason && details ? translate('{0}（{1}）', reason, details)
-      : reason || details || systemLabel(err.message || res.statusText);
-    const displayCode = err.code && !['SESSION_REQUIRED','ACCOUNT_DISABLED'].includes(err.code);
-    const error = new ApiError(displayCode ? `${message} [${err.code}]` : message, {
+    const displayCode = err.code && !['SESSION_REQUIRED','ACCOUNT_DISABLED'].includes(err.code) ? err.code : undefined;
+    const error = new ApiError({ reason: err.error, details, fallback: err.message || res.statusText, displayCode }, {
       status: res.status,
       code: legacySetup ? 'FEISHU_NOT_CONFIGURED' : err.code,
       path,
@@ -414,7 +425,7 @@ export async function withDiscussionBatch<T>(expectedOwner: string, work: () => 
           dismissOperationByKey(operationKeyFor(expectedOwner, '/commands', options));
           const outcome = await publicationOutcome(expectedOwner, body).catch(() => 'missing');
           if (outcome === 'confirmed') return {};
-          if (outcome === 'stopped') throw new ApiError(translate('这次发送已停止，没有发布或扣点。'), {
+          if (outcome === 'stopped') throw new ApiError('这次发送已停止，没有发布或扣点。', {
             status: 409, path: '/commands', code: 'PUBLICATION_STOPPED',
           });
           if (requestOwner() === expectedOwner) window.dispatchEvent(new Event('points-refresh'));
@@ -850,7 +861,7 @@ async function feishuRequest<T>(action: 'open' | 'read' | 'append', source: Feis
   const result = await requestCore<T & { integrity?: number }>(`/feishu/meeting/${action}`, {
     method: 'POST', signal, body: JSON.stringify({ baseToken: source.baseToken, tableId: source.tableId, invite, ...args }),
   });
-  if (action !== 'open' && result.integrity !== 1) throw new Error(translate('请更新飞书讨论服务以验证发言。'));
+  if (action !== 'open' && result.integrity !== 1) throw new UiError('请更新飞书讨论服务以验证发言。');
   return result as T;
 }
 

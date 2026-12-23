@@ -184,7 +184,7 @@ export function MessageDisplayMarker({messageId,viewTag=false,scope='message',co
   const influenceGroups=groupReadingInfluences(hint.pendingInfluences,context.input.personalEffect.msgMap);
   const relatedCount=hint.pendingInfluences.length;
   const relatedReading=relatedCount?t('{0} 条影响待阅', relatedCount):'';
-  const otherVersionReading=[hint.otherVersionUnreadCount?t('其他版本有 {0} 个正文待阅', hint.otherVersionUnreadCount):'',hint.otherVersionInfluenceCount?t('其他版本有 {0} 条影响待确认', hint.otherVersionInfluenceCount):''].filter(Boolean).join('；');
+  const otherVersionReading=[hint.otherVersionUnreadCount?t('其他版本有 {0} 个正文待阅', hint.otherVersionUnreadCount):'',hint.otherVersionInfluenceCount?t('其他版本有 {0} 条影响待确认', hint.otherVersionInfluenceCount):''].filter(Boolean).join(t('；'));
   const memberContainerType=context.input.personalEffect.msgMap.get(messageId)?.relationType;
   const hasMembers=scope==='message'&&isContainerType(memberContainerType);
   const memberCount=hint.displayed.memberIds.length;
@@ -201,7 +201,7 @@ export function MessageDisplayMarker({messageId,viewTag=false,scope='message',co
   const comparisonStatus=hint.hasPersonalChoice?(selectionDiffers?t('本消息在选择与推荐下的显示不同'):t('本消息在选择与推荐下的显示相同')):t('无选择，与推荐相同');
   const choiceBasis=expanded&&(selectionDiffers||hint.different)?displayChoiceBasis(context.input,context.data,messageId):undefined;
   const lines=[reading,hint.selectionChanged?t('本次正文或显示选择变化待确认'):'',readComparison,effectiveStatus,recommendedStatus,hint.hasPersonalChoice?comparisonStatus:'',relatedReading,memberReading,otherVersionReading]
-    .filter((line):line is string=>!!line),title=lines.join('；');
+    .filter((line):line is string=>!!line),title=lines.join(t('；'));
   const markerColor=statisticallyActive?'var(--ink-86efac)':'var(--ink-fca5a5)';
   const readingState=hint.unread?'unread':relatedCount||hint.unreadMemberCount||hint.otherVersionUnreadCount?'related-unread':match.readChanged?'changed':'read';
   const markRead=async(marks:ReadingMark[])=>{
@@ -297,7 +297,7 @@ export function MessageDisplayMarker({messageId,viewTag=false,scope='message',co
             const containerType=containerId?context.input.personalEffect.msgMap.get(containerId)?.relationType:undefined;
             const containerLabel=containerType?relationDisplayName(containerType):t('容器');
             const description=<>{label} · {id}{currentMessageContainer&&t('（当前）')}
-              {containerId&&<span style={{display:'block',color:'var(--ink-94a3b8)'}}>{containerLabel}：{containerId}{currentContainer&&t('（当前）')}</span>}</>;
+              {containerId&&<span style={{display:'block',color:'var(--ink-94a3b8)'}}>{t('{0}：{1}', containerLabel, containerId)}{currentContainer&&t('（当前）')}</span>}</>;
             return <div key={influenceIdentity(item)} data-influence-message-id={id} style={influenceRowStyle}>
               {currentContainer?<span style={{flex:1,minWidth:0,color:'var(--ink-cbd5e1)',overflowWrap:'anywhere'}}>{description}</span>
                 :<button type="button" title={t('查看{0} {1}', label, id)} onClick={event=>{openPinned();rememberScroll();context.onView(id,event,true,messageId);}}
@@ -314,7 +314,7 @@ export function MessageDisplayMarker({messageId,viewTag=false,scope='message',co
       return <div key={target.id} data-reading-join-target={target.id} style={{display:'grid',gap:2,paddingLeft:8}}>
         <div style={{display:'flex',alignItems:'baseline',gap:6}}>
           <button type="button" aria-label={t('查看被加入目标 {0}', target.id)} onClick={event=>{openPinned();rememberScroll();context.onView(target.id,event,false);}}
-            style={{flex:1,minWidth:0,border:0,padding:0,background:'transparent',color:'var(--ink-bae6fd)',textAlign:'left',cursor:'pointer',fontSize:11,overflowWrap:'anywhere'}}><JoinEndpointType messageId={target.id} messages={effect.msgMap}/> ID：{target.id}</button>
+            style={{flex:1,minWidth:0,border:0,padding:0,background:'transparent',color:'var(--ink-bae6fd)',textAlign:'left',cursor:'pointer',fontSize:11,overflowWrap:'anywhere'}}><JoinEndpointType messageId={target.id} messages={effect.msgMap}/>{t(' ID：{0}', target.id)}</button>
           <span data-join-target-location={target.location} data-join-target-adopted={target.adopted?'true':'false'} style={{color:target.location==='outside'?'var(--ink-fbbf24)':target.location==='nested'?'var(--ink-bfdbfe)':'var(--ink-94a3b8)',fontSize:10,fontWeight:target.location==='outside'?600:undefined,flexShrink:0}}>
             {JOIN_TARGET_LOCATION_LABELS[target.location]}{entry.adopted&&!target.adopted?t(' · 此目标未采用'):''}
           </span>
@@ -438,7 +438,7 @@ export function MessageDisplayMarker({messageId,viewTag=false,scope='message',co
     data-reading-body={hint.unread?'unread':'read'} data-reading-impact-count={relatedCount}
     data-display-personal={personallyActive?'active':'inactive'} data-display-statistical={statisticallyActive?'active':'inactive'} data-display-reading={readingState}
     data-display-comparison={selectionDiffers?'different':'same'}
-    aria-label={`${compact?t('消息状态与影响'):scope==='corrections'?t('更正显示提示'):t('显示提示')} ${messageId}：${title}`} aria-describedby={anchor?tooltipId:undefined} aria-expanded={expanded}
+    aria-label={`${compact?t('消息状态与影响'):scope==='corrections'?t('更正显示提示'):t('显示提示')} ${t('{0}：{1}', messageId, title)}`} aria-describedby={anchor?tooltipId:undefined} aria-expanded={expanded}
     aria-description={t('点击查看作者、发送时间、消息状态与影响')}
     onMouseEnter={()=>{if(!windowState?.getSnapshot())showHint();}} onMouseLeave={()=>{if(!pinned.current)setAnchor(null);}}
     onFocus={()=>{if(!windowState?.getSnapshot())showHint();}} onBlur={event=>{if(!pinned.current&&!tooltipRef.current?.contains(event.relatedTarget as Node))closeHint();}}
@@ -509,7 +509,7 @@ export function MessageDisplayMarker({messageId,viewTag=false,scope='message',co
           <span style={{color:'var(--ink-94a3b8)',fontSize:10}}>{entry.label}</span>
           {entry.id===messageId?<span style={{overflowWrap:'anywhere'}}>{t('【{0}】{1}（本消息）', getMessageTypeLabel(message), entry.id)}</span>
             :<button type="button" aria-label={t('查看{0} {1}', group.label, entry.id)} style={influenceLinkStyle}
-              onClick={event=>{openPinned();rememberScroll();context.onView(entry.id,event,true);}}>【{getMessageTypeLabel(context.input.personalEffect.msgMap.get(entry.id))}】{entry.id}</button>}
+              onClick={event=>{openPinned();rememberScroll();context.onView(entry.id,event,true);}}>{t('【{0}】', getMessageTypeLabel(context.input.personalEffect.msgMap.get(entry.id)))}{entry.id}</button>}
         </div>):<div style={{color:'var(--ink-94a3b8)',fontSize:10}}>{t('暂无可定位的依据消息。')}</div>}
       </div>)}
       </div>

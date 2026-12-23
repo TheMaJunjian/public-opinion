@@ -36,12 +36,13 @@ function Crest({ title, size }: { title: string; size: number }) {
   </svg>;
 }
 
-function Badge({ title }: { title: string }) {
+// Only the settings UI localizes preset names. A byline belongs to its published post.
+function Badge({ title, localizePreset = false }: { title: string; localizePreset?: boolean }) {
   const t = useTranslation();
   const preset = honors.find(item => item.name === title);
   return <span className="speaker-title-badge" data-speaker-title={title}
     title={preset ? t('自选爵位 · ') + systemLabel(preset.emblem) : t('自定义称号')}>
-    <Crest title={title} size={16} /><bdi>{title}</bdi>
+    <Crest title={title} size={16} /><bdi>{localizePreset && preset ? systemLabel(preset.name) : title}</bdi>
   </span>;
 }
 
@@ -74,7 +75,7 @@ export function SpeakerTitlePicker(props: PickerProps) {
     <button type="button" ref={trigger} className="speaker-title-trigger" aria-haspopup="dialog"
       aria-expanded={open} onClick={() => setOpen(true)}>
       <span>{t('发言爵位')}</span>
-      {props.title ? <Badge title={props.title}/> : <span>{t('不佩戴')}</span>}
+      {props.title ? <Badge title={props.title} localizePreset/> : <span>{t('不佩戴')}</span>}
       <span className="speaker-title-edit">{props.hidden ? t('已隐藏 · 设置') : t('设置')} ›</span>
     </button>
     {open && <TitleDialog {...props} close={close}/>}
@@ -110,7 +111,7 @@ function TitleDialog({ speaker, title, hidden, apply, close }: PickerProps & { c
     message={<div className="speaker-title-picker" ref={panel}>
       {speaker ? <>
         <div className="speaker-title-preview" aria-live="polite">
-          <bdi>{speaker}</bdi>{valid && next && <Badge title={next}/>}
+          <bdi>{speaker}</bdi>{valid && next && <Badge title={next} localizePreset={choice !== 'custom'}/>}
         </div>
         <p>{t('爵位仅作装饰，随本场讨论的新发言展示。已发消息保留原署名。')}</p>
         <div role="group" aria-label={t('选择爵位')} className="speaker-title-grid">

@@ -45,14 +45,25 @@ function format(message: string, values: Value[]) {
   });
 }
 
+/** Format a source-language record independently of the current UI. */
+export const sourceText: Translator = (source, ...values) => format(source, values);
+
 /** For non-React formatters. Components subscribe through useTranslation. */
 export const translate: Translator = (source, ...values) => format(systemLabel(source), values);
 
 /** Preserve the source key for a system error displayed after a locale change. */
 export class UiError extends Error {
-  constructor(readonly source: Message) {
-    super(translate(source));
+  // field is a built-in field name (never a value from the file).
+  constructor(readonly source: Message, readonly field?: string, options?: ErrorOptions) {
+    super(field === undefined ? translate(source) : translate(source, systemLabel(field)), options);
   }
+}
+
+/** Reformat a pending diagnostic at render time, without retrying the request. */
+export function errorLabel(error: string | (Error & { readonly displayMessage?: string })) {
+  if (typeof error === 'string') return systemLabel(error);
+  if (error instanceof UiError) return error.field === undefined ? translate(error.source) : translate(error.source, systemLabel(error.field));
+  return error.displayMessage ?? systemLabel(error.message);
 }
 
 // A distinct snapshot for React on every language change. A callback kept by a
@@ -69,6 +80,18 @@ export function systemLabel(source: string): string {
 export function contextualLabel(context: 'relation' | 'pagination', source: string) {
   const key = `${context}/${source}` as Message;
   return catalog?.[key] ?? systemLabel(source);
+}
+
+/** Cloneable snapshot for worker-generated labels. No user data or DOM state. */
+export function localeSnapshot() { return { locale, catalog }; }
+
+export function applyLocaleSnapshot({ locale: next, catalog: messages }: ReturnType<typeof localeSnapshot>) {
+  catalog = messages;
+  if (locale !== next) {
+    locale = next;
+    translator = (source, ...values) => translate(source, ...values);
+    plurals = new Intl.PluralRules(next);
+  }
 }
 
 export async function setLocale(next: Locale, persist = true) {
@@ -93,12 +116,7 @@ export async function setLocale(next: Locale, persist = true) {
   if (persist) {
     try { localStorage.setItem(LOCALE_STORAGE_KEY, next); } catch { /* This tab can still switch. */ }
   }
-  catalog = messages;
-  if (locale !== next) {
-    locale = next;
-    translator = (source, ...values) => translate(source, ...values);
-    plurals = new Intl.PluralRules(next);
-  }
+  applyLocaleSnapshot({ locale: next, catalog: messages });
   document.documentElement.lang = next;
   document.documentElement.dir = locales[next].direction;
   document.title = locales[next].title;

@@ -40,6 +40,9 @@ export function isCorrectionProposal(message: { parts?: Part[]; relationPayload?
 /** Project readable text for this viewer without changing the stored message or its identity. */
 export function withCorrectionContent(message: DemoMessage, content: string, changes?: CorrectionVersion['changes'],snapshot?:CoreMessage): DemoMessage {
   if(message.restricted||['review','review-appeal'].includes(message.relationType??''))return message;
+  if (message.contentPlaceholder && (snapshot || changes || message.content !== content)) {
+    message = { ...message, contentPlaceholder: undefined };
+  }
   const titleFollowsBody = ['classify', 'summary'].includes(message.relationType ?? '') && !message.relationPayload?.separateTitle;
   if(snapshot)return {...message,content,parts:snapshot.parts,revision:snapshot.revision,...(titleFollowsBody?{relationPayload:{...message.relationPayload,title:content}}:{})};
   if (message.content === content) return message;
@@ -151,6 +154,10 @@ export type DemoMessage = {
   state?: MessageState;
   spending?: CoreMessage['spending'];
   authorInvestment?:AuthorInvestment;
+  /** A legacy row with no content has a UI placeholder instead. */
+  contentPlaceholder?: string;
+  generatedTitle?: string;
+  missingAuthor?: boolean;
   author: string;
   authorId?: string;
   createdAt: string;
@@ -381,6 +388,7 @@ export function convertMessagesToDemoModel(
           ?? (typeof roundPayload?.targetMessageId === 'string' ? roundPayload.targetMessageId : undefined);
     }
     const stype = roundPayload?.settlementType as string | undefined;
+    const content = m.content ?? kindLabel(bk, undefined, stype);
     return {
     id: m.id,
     revision: m.revision,
@@ -394,7 +402,8 @@ export function convertMessagesToDemoModel(
     author: m.createdBy.username,
     authorId: m.createdBy.id,
     createdAt: m.createdAt,
-    content: m.content ?? kindLabel(bk, undefined, stype),
+    content,
+    ...(m.content == null && { contentPlaceholder: content }),
     kind: mapBackendKind(bk),
     backendKind: bk,
     sourceMessageId: (m as any).relSourceId ?? persistedRelation?.sourceMessageId ?? null,

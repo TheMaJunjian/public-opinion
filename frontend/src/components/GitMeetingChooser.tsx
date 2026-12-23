@@ -1,4 +1,4 @@
-import { useTranslation } from '../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import { useEffect, useRef, useState } from 'react';
 import type { ExportData } from '../api/client';
 import { authenticatedGitHubAccount, githubRepositoryUrl, GitHubRequestError, type GitHubAccount } from '../utils/gitMeetingTransport';
@@ -37,7 +37,7 @@ export default function GitMeetingChooser({ disabled, onOpen }: Props) {
   const [invitation, setInvitation] = useState('');
   const [title, setTitle] = useState('');
   const [token, setToken] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorNotice();
   const [working, setWorking] = useState(false);
   const [createdUrl, setCreatedUrl] = useState('');
   const [reviewIssues, setReviewIssues] = useState('');
@@ -97,7 +97,7 @@ export default function GitMeetingChooser({ disabled, onOpen }: Props) {
           setExistingAccess(access);
           setReviewIssues(cause.repository + '/issues');
         }
-        setError(cause instanceof Error ? cause.message : t('GitHub 仓库连接失败，请重新打开。'));
+        setError(cause instanceof Error ? cause : 'GitHub 仓库连接失败，请重新打开。');
       }
     } finally {
       operation.current = null;

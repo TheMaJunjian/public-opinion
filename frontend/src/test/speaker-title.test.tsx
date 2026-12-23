@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { setLocale } from '../i18n/messages';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { SpeakerTitlePicker, SpeakerTitle } from '../components/SpeakerTitle';
 import { SpeakerSignatureMode, useSpeakerTitle } from '../hooks/useSpeakerTitle';
@@ -26,7 +27,7 @@ function open() {
   return within(screen.getByRole('dialog', { name: '发言爵位' }));
 }
 const submit = () => fireEvent.click(screen.getByRole('button', { name: '保存设置' }));
-afterEach(() => { cleanup(); localStorage.clear(); });
+afterEach(async () => { cleanup(); localStorage.clear(); await setLocale('zh-CN', false); });
 
 it('previews the five crests, validates a custom title, and only saves an explicit choice', () => {
   render(<View speaker="甲" />);
@@ -110,4 +111,24 @@ it('keeps an unadorned local signature visible without adding a badge to author 
   </SpeakerSignatureMode.Provider>);
   expect(view.container).toHaveTextContent(/^甲$/);
   expect(view.container.querySelector('[data-speaker-title]')).toBeNull();
+});
+
+it('switches preset labels in the settings and keeps published bylines and free-form titles verbatim', async () => {
+  render(<View speaker="甲" />);
+  const dialog = open();
+  fireEvent.click(dialog.getByRole('button', { name: /子爵/ }));
+  await act(() => setLocale('en', false));
+  expect(dialog.getByRole('button', { name: /Viscount/ })).toHaveAttribute('aria-pressed', 'true');
+  expect(dialog.getByText('Viscount', { selector: 'bdi' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+  const trigger = screen.getByRole('button', { name: /Speaker title/ });
+  expect(trigger).toHaveTextContent('Viscount');
+  expect(screen.getByRole('article')).toHaveTextContent('甲公爵');
+  fireEvent.click(trigger);
+  fireEvent.change(screen.getByLabelText('Custom title'), { target: { value: '登录' } });
+  expect(screen.getByText('登录', { selector: 'bdi' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+  expect(trigger).toHaveTextContent('登录');
+  await act(() => setLocale('zh-CN', false));
+  expect(picker()).toHaveTextContent('登录');
 });

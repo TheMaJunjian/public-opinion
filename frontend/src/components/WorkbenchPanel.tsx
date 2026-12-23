@@ -331,7 +331,7 @@ export default function WorkbenchPanel(props: WorkbenchPanelProps) {
           </div>)}
           <div className="desk-consumption-summary" data-guide-contribution-consumption={p.totalConsumption ? 'true' : undefined} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span className="desk-legacy-fees" style={{ fontSize: 11, color: 'var(--ink-94a3b8)' }}>{t('可用 {0} 点', p.availablePoints)}</span>
-          {p.totalConsumption && <span className="desk-legacy-fees" style={{ fontSize: 11, color: p.totalConsumption.total > p.availablePoints ? 'var(--ink-f87171)' : 'var(--ink-f59e0b)' }}>{t('本次 ')}{p.totalConsumption.messageCount}{t(' 条消息，预计 ')}{p.totalConsumption.total}{t(' 点（协议费 ')}{p.totalConsumption.protocolFeeTotal}{t(' + 真假 ')}{p.totalConsumption.stakeTotal}{t(' + 价值 ')}{p.totalConsumption.recommendationTotal}{p.totalConsumption.reviewWagerTotal?t(' + 审核押注 {0}', p.totalConsumption.reviewWagerTotal):''}{p.totalConsumption.reviewFeeTotal?t(' + 审核费 {0} + 审核自押 {1}', p.totalConsumption.reviewFeeTotal, p.totalConsumption.reviewDepositTotal):''}{p.totalConsumption.delegationRewardStake > 0 ? t(' + 委托报酬 {0}', p.totalConsumption.delegationRewardStake) : ''}）
+          {p.totalConsumption && <span className="desk-legacy-fees" style={{ fontSize: 11, color: p.totalConsumption.total > p.availablePoints ? 'var(--ink-f87171)' : 'var(--ink-f59e0b)' }}>{t('本次 ')}{p.totalConsumption.messageCount}{t(' 条消息，预计 ')}{p.totalConsumption.total}{t(' 点（协议费 ')}{p.totalConsumption.protocolFeeTotal}{t(' + 真假 ')}{p.totalConsumption.stakeTotal}{t(' + 价值 ')}{p.totalConsumption.recommendationTotal}{p.totalConsumption.reviewWagerTotal?t(' + 审核押注 {0}', p.totalConsumption.reviewWagerTotal):''}{p.totalConsumption.reviewFeeTotal?t(' + 审核费 {0} + 审核自押 {1}', p.totalConsumption.reviewFeeTotal, p.totalConsumption.reviewDepositTotal):''}{p.totalConsumption.delegationRewardStake > 0 ? t(' + 委托报酬 {0}', p.totalConsumption.delegationRewardStake) : ''}{t('）')}
           </span>}
           {p.totalConsumption && <dl className="desk-fee-breakdown" aria-label={t('费用明细')}>
             <div><dt>{t('协议费')}</dt><dd>{p.totalConsumption.protocolFeeTotal}{t(' 点')}</dd></div>
@@ -489,7 +489,7 @@ export default function WorkbenchPanel(props: WorkbenchPanelProps) {
         {p.canExitTrace && <div style={{ display: "flex", gap: 8, alignItems: "center",flexWrap:'wrap' }}>
           {(['up','down'] as const).map(side=>{const name=side==='up'?t('向上'):t('向下'),value=p.traceDepths?.[side]??DEFAULT_TRACE_DEPTHS[side];
             return <label key={side} style={{display:'flex',alignItems:'center',gap:5,fontSize:12}}>
-              {name}（{side==='up'?t('前因／依据'):t('后续／影响')}）
+              {t('{0}（{1}）', name, side==='up'?t('前因／依据'):t('后续／影响'))}
               <button className="workbench-action" type="button" aria-label={t('减少{0}追溯距离', name)} disabled={value===0} onClick={()=>p.onTraceDepthChange?.(side,value-1)}>−</button>
               <input type="number" aria-label={t('{0}追溯距离', name)} min={0} max={8} value={value} onChange={event=>p.onTraceDepthChange?.(side,Number(event.target.value))}
                 style={{width:45,padding:'3px 4px',background:'var(--surface-222)',color:'var(--ink-fff)',border:'1px solid var(--line-666)',borderRadius:4}}/>

@@ -92,7 +92,7 @@ export function PerspectiveBanner({ model, disabled, speaker }: PerspectiveContr
   return <div className="perspective-banner" role={error ? 'alert' : 'status'} data-workbench-perspective>
     {error ? <><span>{t('{0}，已沿用自己的视角。', error)}</span><button type="button" onClick={retry}>{t('重试')}</button></> :
       pending ? <span>{t('正在读取公开视角…')}</span> : person && <>
-        <strong>{t('阅览视角 · ')}<bdi>{person.username}</bdi>{person.duplicateName && '（' + person.id + '）'}</strong>
+        <strong>{t('阅览视角 · ')}<bdi>{person.username}</bdi>{person.duplicateName && t('（{0}）', person.id)}</strong>
         <span>{offline ? t('发言署名') : t('操作账号')} · <bdi>{(speaker === undefined ? actor?.username : speaker) ?? t('未设置')}</bdi></span>
         <span>{t('未表态处沿用公共推荐')}</span>
         {!offline && <Link to={personPath(person.id)} target="_blank" rel="noopener noreferrer">{t('名片 ↗')}</Link>}

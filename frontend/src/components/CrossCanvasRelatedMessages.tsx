@@ -202,7 +202,7 @@ export default function CrossCanvasRelatedMessages({ groups, messages, selectedU
             {!summaryLabel && <button type="button" aria-expanded={state.open} aria-controls={state.open ? sectionId : undefined}
               onClick={() => setSectionStates(previous => ({ ...previous, [key]: { ...state, open: !state.open } }))}
               style={{ width: '100%', padding: '3px 0', textAlign: 'left', font: 'inherit', fontWeight: 600, color: 'inherit', background: 'none', border: 0, cursor: 'pointer' }}>
-              <span aria-hidden="true">{state.open ? '▾' : '▸'} </span>{type}（{ids.length}）
+              <span aria-hidden="true">{state.open ? '▾' : '▸'} </span>{t('{0}（{1}）', type, ids.length)}
             </button>}
             {state.open && <div id={sectionId} style={{ display: 'grid', gap: 4 }}>
               {ids.slice(0, state.limit).map(id => renderRow(id, type))}

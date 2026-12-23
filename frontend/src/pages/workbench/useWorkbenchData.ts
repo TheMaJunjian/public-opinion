@@ -1,4 +1,4 @@
-import { translate } from '../../i18n/messages';
+import { systemLabel, translate } from '../../i18n/messages';
 import { useWorkbenchRecords } from './useWorkbenchRecords';
 import { useWorkbenchPerspective } from './useWorkbenchPerspective';
 import { filePerspectives, type ReadingIdentity } from '../../utils/readingIdentity';
@@ -247,7 +247,9 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
     const finishProjection = startWorkbenchTiming('projection');
     const complete = !index && window.data.meetingIntegrity ? projectCompleteMeeting(window.data) : undefined;
     const snapshot = complete?.snapshot ?? { ...archiveToWorkbenchSnapshot(window.data), ...(online ? { sequence: online.sequence, regionId: online.regionId } : {}) };
-    const value = { index, window, snapshot, projected: complete?.projected ?? projectWorkbenchSnapshot(snapshot, { loadedOnly: !!index && !scope.full }) };
+    const value = { index, window, snapshot, projected: complete?.projected ?? projectWorkbenchSnapshot(snapshot, {
+      loadedOnly: !!index && !scope.full, sourceInfo: isZhihuViewingData(source) ? source.zhihu.byMessageId : undefined,
+    }) };
     if (!scope.full && projectionCache.current.isCurrent(source, username)) projectionCache.current.put(key, value, snapshot.messages.reduce((bytes, row) => bytes + 1024 + row.content.length * 4, 0), scopeCacheLimit);
     finishProjection();
     return value;
@@ -436,7 +438,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
           }
         });
       } catch (error) {
-        if (confirmedBy) throw new Error(translate('{0} 已收到发言，本机未完成保存。请重新打开会议查看。', confirmedBy), { cause: error });
+        if (confirmedBy) throw new Error(translate('{0} 已收到发言，本机未完成保存。请重新打开会议查看。', systemLabel(confirmedBy)), { cause: error });
         throw error;
       }
     };

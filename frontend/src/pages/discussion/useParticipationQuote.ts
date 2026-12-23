@@ -1,4 +1,5 @@
 import { translate } from '../../i18n/messages';
+import { useTranslation } from '../../i18n/useTranslation';
 import { useEffect, useState } from 'react';
 import { participationCost, type Participation } from '@gonglun/core';
 import { api } from '../../api';
@@ -13,17 +14,19 @@ export function useParticipationQuote(open: boolean, owner: string | undefined, 
   const [verified, setRules] = useState<PriceRules>();
   const [lastQuote, setLastQuote] = useState<PriceRules>();
   const [refresh, setRefresh] = useState(0);
-  const [priceError, setPriceError] = useState('');
+  const t = useTranslation();
+  const [priceFailed, setPriceFailed] = useState(false);
+  const priceError = priceFailed ? t('暂时无法获取收费规则。') : '';
   function reload() { setRules(undefined); setRefresh(n => n + 1); }
   useEffect(() => {
-    setRules(undefined); setPriceError('');
+    setRules(undefined); setPriceFailed(false);
     if (!open) return;
     let current = true;
     api.getCurrentRules().then(priceRules).then(data => {
       if (currentVersion != null && data.version < currentVersion) throw new Error(translate('收费规则版本过旧'));
       if (current) { setRules(data); setLastQuote(data); }
     })
-      .catch(() => { if (current) setPriceError(translate('暂时无法获取收费规则。')); });
+      .catch(() => { if (current) setPriceFailed(true); });
     return () => { current = false; };
   }, [open, refresh, owner, currentVersion]);
 

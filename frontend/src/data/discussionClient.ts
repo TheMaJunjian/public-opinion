@@ -150,7 +150,7 @@ export function createDiscussionClient(initialFocus: string, options: {
         // A restored permission must publish even if its body matches the last
         // readable version, so the view can clear its access error.
         if (restricted) { snapshot = undefined; pages = []; nextCursor = null; }
-        key = ''; report(false, error instanceof Error ? error.message : '讨论加载失败', restricted);
+        key = ''; report(false, error instanceof Error ? error.message : translate('讨论加载失败'), restricted);
         throw error;
       } finally { finish(); if (ticket === generation) pending = undefined; }
     })();

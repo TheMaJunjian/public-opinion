@@ -138,12 +138,15 @@ export default function MeetingFolderDialog({ onOpen, disabled }: Props) {
               onClick={() => void run(t('正在读取会议列表…'), signal => list(directory, signal))}>{t('刷新会议列表')}</button>
           </div>
           {meetings.length ? <div role="group" aria-label={t('可加入的会议')} style={{ display: 'grid', gap: 6 }}>
-            {meetings.map(entry => <button key={entry.id} type="button" disabled={!!status} aria-label={entry.title}
-              aria-describedby={`meeting-date-${entry.id}`}
-              style={{ ...dialogStyles.button, textAlign: 'left', overflowWrap: 'anywhere' }} onClick={() => join(entry)}>
-              <strong>{entry.title}</strong>
-              <small id={`meeting-date-${entry.id}`} style={{ display: 'block' }}>{entry.createdAt ? new Date(entry.createdAt).toLocaleString(getLocale()) + ' · ' : ''}{entry.id.slice(0, 8)}</small>
-            </button>)}
+            {meetings.map(entry => {
+              const name = entry.baseHash === null ? t('离线会议 · {0}', entry.id.slice(0, 8)) : entry.title;
+              return <button key={entry.id} type="button" disabled={!!status} aria-label={name}
+                aria-describedby={`meeting-date-${entry.id}`}
+                style={{ ...dialogStyles.button, textAlign: 'left', overflowWrap: 'anywhere' }} onClick={() => join(entry)}>
+                <strong>{name}</strong>
+                <small id={`meeting-date-${entry.id}`} style={{ display: 'block' }}>{entry.createdAt ? new Date(entry.createdAt).toLocaleString(getLocale()) + ' · ' : ''}{entry.id.slice(0, 8)}</small>
+              </button>;
+            })}
           </div> : !status && !error && <span>{t('此文件夹还没有会议。')}</span>}
           <form onSubmit={event => { event.preventDefault(); create(); }} style={{ display: 'grid', gap: 8 }}>
             <label>{t('会议名称')}<input style={dialogStyles.input} value={title} maxLength={MAX_FOLDER_MEETING_TITLE}

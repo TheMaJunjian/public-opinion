@@ -10,7 +10,7 @@ import GuestEntry from './GuestEntry';
 import GraphLink from './GraphLink';
 import { useParticipationQuote } from './useParticipationQuote';
 import { discussionSignInPath } from '../../utils/discussionRoutes';
-import { actionNames, isVote, publicText, publishDraft, reasonCost, type Draft } from './participation';
+import { actionNames, isVote, publicText, publishDraft, reasonCost, type Draft, type PublicationReceipt } from './participation';
 import { ParticipationOptions, ReasonChoice, VotePreview } from './ParticipationOptions';
 import { useResumePanel } from './useResumePanel';
 import { draftKey, readDraft, reportLateResult, restoreDraft, startReminder, stopReminder, storeDraft, useDraftReminder, useDraftSubmission, useLateResult } from './draftStorage';
@@ -25,7 +25,7 @@ const outlineLines = new Set<string>(Object.values(locales).flatMap(item => [...
 type Props = {
   target?: FeedPreview; terms?: DiscussionTerms; stance?: DiscussionBalance | null;
   hasNotice?: boolean;
-  onSent: (id: string, receipt: string) => void;
+  onSent: (id: string, receipt: PublicationReceipt) => void;
   onStart?: () => void; onOriginalChanged?: () => void;
   onGraphPreview?: (preview: ReaderPreview | null) => void;
   holdConfirmation?: boolean;
@@ -238,11 +238,7 @@ function Editor({ target, terms, stance, hasNotice, onSent, onStart, onOriginalC
         storeDraft(key, null);
         if (keepReason) storeDraft(key, next);
       } catch { stored = false; }
-      const notice = action === 'recap' ? t('发起人小结已发布。') : action === 'start' ?
-        t('讨论已发布，本次共占用 {0} 点。', cost.total) :
-        t('已公开发布。本次{0}{1}，共占用 {2} 点。', label, vote ? t(' {0} 点', cost.wager) : '', cost.total);
-      const receipt = notice + (keepReason ? t('理由未发布。') : '') + (!stored ? t('草稿未能更新，请勿重复发布。') :
-        keepReason ? t('可在「回复」中继续编辑，另行发布时计费。') : '');
+      const receipt = { action, total: cost.total, wager: cost.wager, keepReason, stored };
       if (!active.current) return reportLateResult({ owner: user.id, id, receipt });
       setStorageError(!stored); setDraft(next); setOpen(!target || keepReason && !stored); setPreview(false); setPreviousQuote(undefined);
       onSent(id, receipt);

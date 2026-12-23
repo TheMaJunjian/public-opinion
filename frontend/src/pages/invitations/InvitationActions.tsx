@@ -130,7 +130,7 @@ export default function InvitationActions({ row, owner, done, alternative, decid
       {!reusing && <p>{systemLabel(choices[action][1])}</p>}
       {row.rewards && answering && <p className="reader-note">{t('请明确对应至少一问。{0}', adding ? t('补答不改变裁决期限。') : t('可先提交部分回答。未答部分可在原期限内继续回答，超时自动退回。'))}</p>}
       {action === 'SUPPORT' && <>
-        <p className="reader-note">{t('已有 {0} 人参与，受邀人为 ', row.supporters + 1)}<Person person={row.invitee} />。
+        <p className="reader-note">{t('已有 {0} 人参与，受邀人为 ', row.supporters + 1)}<Person person={row.invitee} />{t('。')}
           {deposit ? t('这项邀请只收取发起人的联系押金。') : t('出资后请在对方回答后 48 小时内核对，有异议可以暂停支付。')}</p>
         {!deposit && <label>{t('我出资（点，填 0 表示只支持）')}<input type="number" min={0} max={max} step={1} value={points} onChange={e => setPoints(e.target.value)} />
           {!valid && <small role="alert">{t('请输入 0 到 {0} 的整数。', max)}</small>}
@@ -158,7 +158,7 @@ export default function InvitationActions({ row, owner, done, alternative, decid
         {retain && <label>{t('保留押金的理由（将附在公开回应后）')}<textarea rows={3} value={reason} maxLength={1500} onChange={e => setReason(e.target.value)} /></label>}
       </>}
       {answering && answer.length > 30000 && <p role="alert">{t('合并后的回应超过 30000 字，请缩短。')}</p>}
-      {action === 'DISPUTE' && row.answer && <p className="reader-note">{t('这里仅判断本次履约。要反驳具体事实，')}<Link className="invite-link" to={discussionPath(row.answer.reference.messageId)}>{t('到回答下举证')}</Link>。</p>}
+      {action === 'DISPUTE' && row.answer && <p className="reader-note">{t('这里仅判断本次履约。要反驳具体事实，')}<Link className="invite-link" to={discussionPath(row.answer.reference.messageId)}>{t('到回答下举证')}</Link>{t('。')}</p>}
       <CostAndSubmit key={reusing ? JSON.stringify(response.published?.source ?? 'choose') : action} owner={owner} label={label(action)}
         kind={reusing || !needsText ? 'relation' : answering ? 'reply' : 'reason'}
         lock={valid ? amount : 0} disabled={disabled} busy={busy} setBusy={setBusy} submit={submit} />

@@ -4,7 +4,7 @@ import type { DemoMessage, UnitSelection } from './modelBridge';
 
 const quote = (text: string) => {
   const readable = text.replace(/\s+/g, ' ').trim();
-  return readable ? `「${readable.length > 50 ? `${readable.slice(0, 50)}…` : readable}」` : '';
+  return readable ? translate('「{0}」', readable.length > 50 ? `${readable.slice(0, 50)}…` : readable) : '';
 };
 
 /** The composer names the visible selection; its exact address stays in the selection record. */

@@ -1,4 +1,4 @@
-import { getLocale, translate } from '../i18n/messages';
+import { contextualLabel, getLocale, translate } from '../i18n/messages';
 import { useTranslation } from '../i18n/useTranslation';
 import { messageScopePath } from '../utils/messageRoutes';
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -257,14 +257,14 @@ export default function PointsBadge() {
                     {tx.createdAt&&<div className="text-[color:var(--text-muted)]">{tx.type==='USAGE_REWARD'?t('最近记录'):t('记录时间')} <time dateTime={tx.createdAt}>{new Date(tx.createdAt).toLocaleString(getLocale())}</time></div>}
                     {references.length===1&&<div style={{overflowWrap:'anywhere'}}>
                       <span className="text-[color:var(--text-secondary)]">{t('关联消息 · ID ')}</span>
-                      <MessageReferenceControl messageId={references[0].messageId} type={references[0].messageType??t('消息')} summary={references[0].summary}
+                      <MessageReferenceControl messageId={references[0].messageId} type={references[0].messageType ? contextualLabel('relation', references[0].messageType) : t('消息')} summary={references[0].summary}
                         wholeMessage={false} onNavigate={()=>navigateToMessage(tx,references[0])} navigateLabel={t('定位消息 {0}', references[0].messageId)} />
                     </div>}
                     {references.length>1&&<details onDoubleClick={event=>event.stopPropagation()}>
                       <summary className="cursor-pointer text-[color:var(--text-secondary)]">{t('关联消息 · {0} 条', references.length)}</summary>
                       <ul className="mt-1 space-y-1" style={{overflowWrap:'anywhere'}}>
                         {references.map(reference=><li key={`${reference.messageId}:${reference.messageRevision??''}`}>
-                          <MessageReferenceControl messageId={reference.messageId} type={reference.messageType??t('消息')} summary={reference.summary}
+                          <MessageReferenceControl messageId={reference.messageId} type={reference.messageType ? contextualLabel('relation', reference.messageType) : t('消息')} summary={reference.summary}
                             wholeMessage={false} onNavigate={()=>navigateToMessage(tx,reference)} navigateLabel={t('定位消息 {0}', reference.messageId)} />
                         </li>)}
                       </ul>

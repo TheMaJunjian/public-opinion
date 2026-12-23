@@ -1,4 +1,4 @@
-import { translate } from '../../i18n/messages';
+import { getLocale, systemLabel, translate } from '../../i18n/messages';
 import { estimateUsageMs, participationCost, type DiscussionFollowState, type DiscussionTerms, type FeedPreview, type Participation, type Rules, type UsageEstimate } from '@gonglun/core';
 import { api } from '../../api';
 import type { CurrentRule } from '../../types';
@@ -10,6 +10,24 @@ export const actionNames: Record<Participation, string> = {
   get start() { return translate('发起讨论'); }, get reply() { return translate('回复'); }, get reference() { return translate('补充依据'); }, get agree() { return translate('支持'); }, get disagree() { return translate('反对'); }, get recap() { return translate('写小结'); },
 };
 export const isVote = (action: Participation) => action === 'agree' || action === 'disagree';
+
+// Keep only the confirmed amounts and outcome, never draft text or the command.
+// Recovered submissions have a fixed source-language notice instead.
+export type PublicationReceipt = string | {
+  action: Participation; total: number; wager: number; keepReason: boolean; stored: boolean;
+};
+
+export function publicationText(receipt: PublicationReceipt) {
+  if (typeof receipt === 'string') return systemLabel(receipt);
+  const { action, total, wager, keepReason, stored } = receipt;
+  const notice = action === 'recap' ? translate('发起人小结已发布。') : action === 'start'
+    ? translate('讨论已发布，本次共占用 {0} 点。', total)
+    : translate('已公开发布。本次{0}{1}，共占用 {2} 点。', actionNames[action], isVote(action) ? translate(' {0} 点', wager) : '', total);
+  return [notice, keepReason && translate('理由未发布。'),
+    !stored ? translate('草稿未能更新，请勿重复发布。') : keepReason && translate('可在「回复」中继续编辑，另行发布时计费。')]
+    .filter(Boolean).join(getLocale() === 'zh-CN' ? '' : ' ');
+}
+
 /** Quote, preview and submission must use exactly the same public text. */
 export const publicText = (draft: Draft) => isVote(draft.action) && draft.omitReason ? '' : draft.content.trim();
 export const reasonCost = (prices: PriceRules) =>

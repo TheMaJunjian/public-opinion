@@ -104,7 +104,7 @@
   "保存失败，请重试。": "Couldn’t save. Try again.",
   "原判断为「{0}」": "Original decision: “{0}”",
   "本人澄清「{0}」": "Viewer clarification: “{0}”",
-  "主播已确认": "Presenter confirmed",
+  "主播已确认": "Presenter confirmed ",
   "AI 已修正为": "AI corrected to ",
   "目标已下屏，现为": "Target removed. Now ",
   "AI 判断为": "AI classified as ",

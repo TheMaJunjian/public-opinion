@@ -1,3 +1,5 @@
+import { archiveNoticeText, type ArchiveNotice } from '../i18n/archiveNotice';
+import { translate, UiError, type Message } from '../i18n/messages';
 import type { ExportData } from '../api/client';
 import type { Part, Reference } from '@gonglun/core';
 import { CLEAN_MESSAGE_TYPES } from '../types';
@@ -28,7 +30,11 @@ export interface ZhihuArchive extends RelationArchive {
   createdAt?: string; updatedAt?: string; items: ZhihuItem[]; comments: ZhihuComment[]; questions?: ZhihuQuestion[];
   activitySource?: ZhihuActivitySource;
 }
+type SourceTitle = string | { label: Message };
 export interface ZhihuMessageSource {
+  /** Viewer-only placeholders, kept separate from source titles and names. */
+  generatedTitle?: Message;
+  missingAuthor?: boolean;
   kind: 'item' | 'comment' | 'question' | 'type-category' | 'source-category' | 'source-folder' | 'activity-event' | 'activity-reference' | 'reply' | 'local-operation' | 'local-organization' | 'local-text' | 'local-correction' | 'membership'; threadId: string; sourceId: string; sourceUrl: string | null;
   authorName: string; createdAt: string | null; createdAtText: string | null;
   sourceLabels: string[]; relation?: RelationRow;
@@ -85,7 +91,7 @@ export interface ZhihuViewMetadata {
   archiveId: string; archive: ZhihuArchive; overrides: RelationOverrides; relations: RelationRow[];
   localOperations: ZhihuLocalOperations; replyRelations: ZhihuReplyRelation[];
   inactiveRelationIds: string[]; membershipParents: Record<string, string | null>;
-  byMessageId: Record<string, ZhihuMessageSource>; warnings: string[]; readOnly: true;
+  byMessageId: Record<string, ZhihuMessageSource>; warnings: string[]; warningDetails?: ArchiveNotice[]; readOnly: true;
 }
 export type ZhihuViewingData = ExportData & { zhihu: ZhihuViewMetadata };
 export type ZhihuRelationUpdate = {
@@ -93,11 +99,11 @@ export type ZhihuRelationUpdate = {
 };
 
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
-function fail(message: string): never { throw new Error(message); }
+function fail(message: Message, field?: string): never { throw new UiError(message, field); }
 const key = (threadId: string, commentId: string) => JSON.stringify([threadId, commentId]);
 // eslint-disable-next-line no-control-regex -- Imported identifiers must reject ASCII control characters.
-const identifier = (value: unknown, label: string): string => typeof value === 'string' && value.length > 0 && value.length <= 2048 && !/[\u0000-\u001f]/.test(value) ? value : fail(`${label}必须是字符串编号`);
-const optionalString = (value: unknown, label: string) => value == null || typeof value === 'string' ? undefined : fail(`${label}必须是文字`);
+const identifier = (value: unknown, label: string): string => typeof value === 'string' && value.length > 0 && value.length <= 2048 && !/[\u0000-\u001f]/.test(value) ? value : fail('{0}必须是字符串编号', label);
+const optionalString = (value: unknown, label: string) => value == null || typeof value === 'string' ? undefined : fail('{0}必须是文字', label);
 const itemId = (item: ZhihuItem) => `zhihu:item:${encodeURIComponent(item.type)}:${encodeURIComponent(item.id)}`;
 const commentId = (threadId: string, id: string) => `zhihu:comment:${encodeURIComponent(threadId)}:${encodeURIComponent(id)}`;
 const canonicalThread = (item: ZhihuItem) => `${item.type}:${item.id}`;
@@ -251,9 +257,9 @@ function validateLocalOperations(value: unknown): ZhihuLocalOperations {
     || value.replyDefinitions !== undefined && !Array.isArray(value.replyDefinitions) || value.messages !== undefined && !Array.isArray(value.messages)) return fail('本地关系操作记录格式无效');
   const ids = new Set<string>();
   const list = (entry: unknown, label: string, allowRepeatedIds = false): string[] => {
-    if (!Array.isArray(entry)) return fail(`${label}必须是编号数组`);
+    if (!Array.isArray(entry)) return fail('{0}必须是编号数组', label);
     const result = entry.map(id => identifier(id, label));
-    if (!allowRepeatedIds && new Set(result).size !== result.length) fail(`${label}包含重复编号`);
+    if (!allowRepeatedIds && new Set(result).size !== result.length) fail('{0}包含重复编号', label);
     return result;
   };
   const operations = value.operations.map(entry => {
@@ -401,14 +407,15 @@ function validateView(value: unknown): ExportData['view'] {
 }
 
 /** Surface recorded limitations as plain text without promoting historical pages to current status. */
-function sourceWarnings(archive: ZhihuArchive): string[] {
-  const warnings = new Set<string>();
+function sourceWarnings(archive: ZhihuArchive): ArchiveNotice[] {
+  const warnings = new Map<string, ArchiveNotice>();
   let omitted = 0;
-  const add = (value: string) => {
+  const add = (...notice: ArchiveNotice) => {
+    const value = archiveNoticeText(notice, true);
     if (warnings.has(value)) return;
-    if (warnings.size < 200) warnings.add(value); else omitted++;
+    if (warnings.size < 200) warnings.set(value, notice); else omitted++;
   };
-  const issueTexts = (value: unknown, label: string) => {
+  const issueTexts = (value: unknown, ...prefix: ArchiveNotice) => {
     if (!Array.isArray(value)) return;
     for (const issue of value) {
       const text = typeof issue === 'string' ? issue : object(issue)
@@ -416,15 +423,15 @@ function sourceWarnings(archive: ZhihuArchive): string[] {
           : typeof issue.reason === 'string' && issue.reason.trim() ? issue.reason
             : typeof issue.code === 'string' ? issue.code : ''
         : '';
-      if (text.trim()) add(`${label}：${text}`);
+      if (text.trim()) add(...prefix, text);
     }
   };
   if (archive.activitySource) {
     const source = archive.activitySource, label = source.scope === 'collections' ? '收藏' : '动态';
-    add(`本文件采集的是${label}来源，目标内容可能由他人创作；行为人、目标作者分别保留，不把收藏或赞同行为转换为公论表态。`);
+    add('本文件采集的是{0}来源，目标内容可能由他人创作；行为人、目标作者分别保留，不把收藏或赞同行为转换为公论表态。', { label });
     add(source.coverage.pagesComplete ? '本轮可访问的来源分页已结束；这不证明包含全部历史、已删除或不可访问记录。' : '来源分页尚未确认全部结束，事件数量不代表全部历史。');
-    if (source.coverage.reason) add(`来源采集说明：${source.coverage.reason}`);
-    if (source.unparsedRecords.length) add(`${source.unparsedRecords.length} 条来源记录尚未适配，原始证据保留在文件中，未补写事件或目标正文。`);
+    if (source.coverage.reason) add('来源采集说明：{0}', source.coverage.reason);
+    if (source.unparsedRecords.length) add('{0} 条来源记录尚未适配，原始证据保留在文件中，未补写事件或目标正文。', source.unparsedRecords.length);
   }
   let partialBodies = 0, unconfirmedBodies = 0, partialComments = 0, unconfirmedComments = 0;
   for (const item of archive.items) {
@@ -434,10 +441,10 @@ function sourceWarnings(archive: ZhihuArchive): string[] {
     if (state.comments === 'partial') partialComments++;
     else if (state.comments !== 'complete') unconfirmedComments++;
   }
-  if (partialBodies) add(`原文件标记 ${partialBodies} 条作品的正文采集为部分，不能据此确认已取得完整正文。`);
-  if (unconfirmedBodies) add(`原文件中 ${unconfirmedBodies} 条作品的正文完整性未确认。`);
-  if (partialComments) add(`原文件标记 ${partialComments} 个作品的评论采集为部分，已保存条数不代表原站全部评论。`);
-  if (unconfirmedComments) add(`原文件中 ${unconfirmedComments} 个作品的评论完整性未确认，已保存条数不代表原站全部评论。`);
+  if (partialBodies) add('原文件标记 {0} 条作品的正文采集为部分，不能据此确认已取得完整正文。', partialBodies);
+  if (unconfirmedBodies) add('原文件中 {0} 条作品的正文完整性未确认。', unconfirmedBodies);
+  if (partialComments) add('原文件标记 {0} 个作品的评论采集为部分，已保存条数不代表原站全部评论。', partialComments);
+  if (unconfirmedComments) add('原文件中 {0} 个作品的评论完整性未确认，已保存条数不代表原站全部评论。', unconfirmedComments);
 
   const captures = Array.isArray(archive.captures) ? archive.captures.filter(object) : [];
   const coverages = captures.map(capture => capture.coverage).filter(object);
@@ -448,25 +455,26 @@ function sourceWarnings(archive: ZhihuArchive): string[] {
   // These are the most recent recorded scope statements, not deductions from record counts.
   for (const coverage of new Set([lastScope, latestCoverage].filter((value): value is Record<string, unknown> => !!value))) {
     const scopeNames: Record<string, string> = { account: '账号', 'selected-items': '选定作品', collection: '作品列表', thread: '作品讨论', 'root-comments': '顶层评论', 'child-comments': '楼中楼' };
-    const scope = typeof coverage.scope === 'string' ? Object.hasOwn(scopeNames, coverage.scope) ? scopeNames[coverage.scope] : coverage.scope : '未注明';
-    if (coverage.complete === false || coverage.hasMore === true || coverage.state === 'partial') add(`原文件采集范围 ${scope} 尚未完成或仍有后续内容。`);
-    if (typeof coverage.reason === 'string' && coverage.reason.trim()) add(`原文件采集范围 ${scope} 的说明：${coverage.reason}`);
+    const scope = typeof coverage.scope === 'string' ? Object.hasOwn(scopeNames, coverage.scope) ? { label: scopeNames[coverage.scope] } : coverage.scope : { label: '未注明' };
+    if (coverage.complete === false || coverage.hasMore === true || coverage.state === 'partial') add('原文件采集范围 {0} 尚未完成或仍有后续内容。', scope);
+    if (typeof coverage.reason === 'string' && coverage.reason.trim()) add('原文件采集范围 {0} 的说明：{1}', scope, coverage.reason);
     for (const [field, label] of [['pendingCount', '待采集数'], ['missingCount', '缺失数']] as const) {
       const count = coverage[field];
-      if (typeof count === 'number' && Number.isSafeInteger(count) && count > 0) add(`原文件采集范围 ${scope} 报告${label}：${count}。`);
+      if (typeof count === 'number' && Number.isSafeInteger(count) && count > 0) add('原文件采集范围 {0} 报告{1}：{2}。', scope, { label }, count);
     }
   }
-  issueTexts(archive.issues, '原文件问题记录');
+  issueTexts(archive.issues, '原文件问题记录：{0}');
   for (const item of archive.items) {
-    const label = `作品 ${canonicalThread(item)}`;
+    const thread = canonicalThread(item);
     const state = object(item.completeness) ? item.completeness : {};
-    if (typeof state.reason === 'string' && state.reason.trim()) add(`${label} 的完整性说明：${state.reason}`);
-    issueTexts(item.issues, `${label} 的问题记录`);
+    if (typeof state.reason === 'string' && state.reason.trim()) add('作品 {0} 的完整性说明：{1}', thread, state.reason);
+    issueTexts(item.issues, '作品 {0} 的问题记录：{1}', thread);
   }
-  for (const comment of archive.comments) issueTexts(comment.issues, `评论 ${comment.threadId}/${comment.sourceId || comment.id} 的问题记录`);
-  for (const capture of captures) issueTexts(capture.issues, '采集过程问题记录（含历史记录）');
-  if (omitted) warnings.add(`其余 ${omitted} 条问题提示未在面板展开，完整记录仍保存在原文件中。`);
-  return [...warnings];
+  for (const comment of archive.comments) issueTexts(comment.issues, '评论 {0} 的问题记录：{1}', `${comment.threadId}/${comment.sourceId || comment.id}`);
+  for (const capture of captures) issueTexts(capture.issues, '采集过程问题记录（含历史记录）：{0}');
+  const notices = [...warnings.values()];
+  if (omitted) notices.push(['其余 {0} 条问题提示未在面板展开，完整记录仍保存在原文件中。', omitted]);
+  return notices;
 }
 /** A bounded identity lookup, not a substitute for full evidence/log validation. */
 export function getZhihuArchiveIdentity(input: unknown): string {
@@ -527,7 +535,7 @@ function projectReviewedSource({ archive, overrides, relations, localOperations,
   const messages: ExportData['messages'] = [], projectedRelations: ExportData['relations'] = [];
   const byMessageId: Record<string, ZhihuMessageSource> = {};
   const users = new Map<string, NonNullable<ExportData['users']>[number]>();
-  const warnings = ['本地知乎资料，仅供阅览；原站内容未经平台认证。人工整理与原始证据分别保留。', ...sourceWarnings(archive)];
+  const warningDetails: ArchiveNotice[] = [['本地知乎资料，仅供阅览；原站内容未经平台认证。人工整理与原始证据分别保留。'], ...sourceWarnings(archive)];
   const rows = new Map(relations.map(row => [key(row.threadId, row.commentId), row]));
   const aliases = new Map<string, string>();
   const threads = new Set(archive.comments.map(comment => comment.threadId));
@@ -561,7 +569,7 @@ function projectReviewedSource({ archive, overrides, relations, localOperations,
     byMessageId[id] = metadata;
   }
   function appendRelation(input: { id: string; type: 'REPLY' | 'AGREE' | 'DISAGREE' | 'CLASSIFY' | 'REFERENCE'; sourceMessageId: string | null; targets: string[];
-    author: string; authorId: string; createdAt: string; meta: ZhihuMessageSource; content?: string; title?: string; label: string; supersededBy?: string | null }) {
+    author: string; authorId: string; createdAt: string; meta: ZhihuMessageSource; content?: string; title?: SourceTitle; label: string; supersededBy?: string | null }) {
     const { id, type, sourceMessageId, targets, author, authorId, createdAt } = input;
     const targetRefs = targets.map(messageId => ({ kind: 'message' as const, messageId }));
     const roles: Extract<Part, { type: 'relation' }>['roles'] = type === 'CLASSIFY'
@@ -570,8 +578,10 @@ function projectReviewedSource({ archive, overrides, relations, localOperations,
         target: targets.map((messageId, index) => ({ id: `target-${index}`, reference: { messageId } })) };
     const parts: Part[] = [ ...(input.content !== undefined ? [{ id: 'body', type: 'text' as const, text: input.content }] : []),
       { id: 'relation', type: 'relation', relation: type.toLowerCase(), roles } ];
-    if (type === 'CLASSIFY') parts.push({ id: 'source-fields', type: 'data', value: { title: input.meta.kind === 'question' ? input.meta.questionTitle || '' : input.title || '' } });
-    const payload = { source: 'zhihu-local-view', label: input.label, note: input.label, ...(input.title !== undefined ? { title: input.title } : {}),
+    const title = typeof input.title === 'object' ? input.title.label : input.title;
+    if (typeof input.title === 'object') input.meta.generatedTitle = input.title.label;
+    if (type === 'CLASSIFY') parts.push({ id: 'source-fields', type: 'data', value: { title: input.meta.kind === 'question' ? input.meta.questionTitle || '' : title || '' } });
+    const payload = { source: 'zhihu-local-view', label: input.label, note: input.label, ...(title !== undefined ? { title } : {}),
       // These classifications are source navigation, not user-authored moves.
       ...(type === 'CLASSIFY' ? { separateTitle: true, sourceNavigation: true } : {}) };
     const sequence = messages.length + 1;
@@ -584,6 +594,7 @@ function projectReviewedSource({ archive, overrides, relations, localOperations,
   }
   const metadata = (record: SourceFields | ZhihuQuestion, kind: ZhihuMessageSource['kind'], threadId: string, sourceUrl: string | null): ZhihuMessageSource => ({
     kind, threadId, sourceId: record.id || '', sourceUrl, authorName: record.author?.name || '作者未提供',
+    ...(!record.author?.name && { missingAuthor: true }),
     createdAt: typeof record.createdAt === 'string' ? record.createdAt : null,
     createdAtText: record.createdAtText || (exactTime(record.createdAt) ? null : record.createdAt) || null,
     sourceLabels: [...(record.sourceLabels || [])],
@@ -734,7 +745,7 @@ function projectReviewedSource({ archive, overrides, relations, localOperations,
     if (!previous || !primaryIds.has(item.question.id) && questionRank(item.question) > questionRank(previous)) questions.set(item.question.id, item.question);
   }
   for (const item of archive.items) if (item.type === 'answer' && item.question && !item.question.id)
-    warnings.push(`作品 ${canonicalThread(item)} 的问题编号未取得，未按标题猜测归类。`);
+    warningDetails.push(['作品 {0} 的问题编号未取得，未按标题猜测归类。', canonicalThread(item)]);
   // Index once, preserving the original message order. Scanning the entire
   // discussion for every question makes opening large archives quadratic.
   const questionsByThread = new Map<string, Set<string>>();
@@ -766,13 +777,13 @@ function projectReviewedSource({ archive, overrides, relations, localOperations,
     const info = { ...metadata(question, 'question', `question:${question.id}`, safeUrl(question.url)), questionTitle, titleCompleteness, descriptionKnown: known, descriptionCompleteness };
     const { author, authorId } = authorship(question, id);
     appendRelation({ id, type: 'CLASSIFY', sourceMessageId: null, targets: memberIds, content: known ? question.text! : '',
-      title: questionTitle ?? (titleCompleteness === 'complete' ? '' : '问题标题未取得'), label: '原站问题', author, authorId, createdAt: exactTime(question.createdAt), meta: info });
+      title: questionTitle ?? (titleCompleteness === 'complete' ? '' : { label: '问题标题未取得' }), label: '原站问题', author, authorId, createdAt: exactTime(question.createdAt), meta: info });
     questionCategories.push(id);
     for (const member of memberIds) questionMembers.add(member);
-    if (!known) warnings.push(`问题 ${question.id} 的描述未取得；分类正文留空不代表原站描述为空。`);
-    else if (!object(question.completeness) || question.completeness.body !== 'complete') warnings.push(`问题 ${question.id} 的描述完整性未确认。`);
+    if (!known) warningDetails.push(['问题 {0} 的描述未取得；分类正文留空不代表原站描述为空。', question.id ?? '']);
+    else if (!object(question.completeness) || question.completeness.body !== 'complete') warningDetails.push(['问题 {0} 的描述完整性未确认。', question.id ?? '']);
   }
-  function appendNavigation(id: string, title: string, targets: string[], options: {
+  function appendNavigation(id: string, title: SourceTitle, targets: string[], options: {
     content?: string; sourceId?: string; sourceUrl?: string | null; kind?: 'source-category' | 'source-folder';
     sourceLabels?: string[];
   } = {}) {
@@ -798,7 +809,7 @@ function projectReviewedSource({ archive, overrides, relations, localOperations,
   for (const item of archive.items) if (item.type === 'article') {
     const id = `zhihu:article:${encodeURIComponent(item.id)}`, members = discussionMembers.get(canonicalThread(item)) ?? [itemId(item)];
     const firstParagraph = item.text.split(/\r?\n+/u).find(paragraph => paragraph.trim().length > 0) ?? '';
-    appendNavigation(id, item.title ?? '文章（标题未取得）', members, { content: firstParagraph,
+    appendNavigation(id, item.title ?? { label: '文章（标题未取得）' }, members, { content: firstParagraph,
       sourceId: item.id, sourceUrl: safeUrl(item.url), sourceLabels: [...(item.sourceLabels ?? [])] });
     articleCategories.set(item.id, id);
     for (const member of members) articleMembers.add(member);
@@ -817,7 +828,7 @@ function projectReviewedSource({ archive, overrides, relations, localOperations,
     const targets = membersByType.get(type);
     if (!targets) continue;
     appendRelation({ id: `zhihu:type:${type}`, type: 'CLASSIFY', sourceMessageId: null, targets,
-      title, label: '按原站内容类型生成的阅览分类', author: CATEGORY_AUTHOR.name, authorId: CATEGORY_AUTHOR.id, createdAt: '',
+      title: { label: title }, label: '按原站内容类型生成的阅览分类', author: CATEGORY_AUTHOR.name, authorId: CATEGORY_AUTHOR.id, createdAt: '',
       meta: { kind: 'type-category', threadId: `type:${type}`, sourceId: type, sourceUrl: null,
         authorName: CATEGORY_AUTHOR.name, createdAt: null, createdAtText: null, sourceLabels: [] } });
   }
@@ -839,7 +850,7 @@ function projectReviewedSource({ archive, overrides, relations, localOperations,
         createdAt: event.createdAt, createdAtText: event.createdAtText, sourceUrl: event.sourceUrl, capturedAt: event.capturedAt,
       } });
       const members = [id]; evidenceByEvent.set(event.id, members);
-      if (evidence.missing) warnings.push(`来源事件 ${event.id}：${evidence.missing}`);
+      if (evidence.missing) warningDetails.push(['来源事件 {0}：{1}', event.id, { label: evidence.missing }]);
       if (targetId) {
         const referenceId = `zhihu:event-reference:${source.scope}:${encodeURIComponent(event.id)}`;
         appendRelation({ id: referenceId, type: 'REFERENCE', sourceMessageId: id, targets: [targetId],
@@ -876,13 +887,13 @@ function projectReviewedSource({ archive, overrides, relations, localOperations,
           }
           for (const [questionId, answers] of groupedQuestions) {
             const question = questions.get(questionId)!, id = `${typeId}:question:${encodeURIComponent(questionId)}`;
-            appendNavigation(id, question.title ?? '问题标题未取得', answers.flatMap(item => discussionMembers.get(canonicalThread(item)) ?? [itemId(item)]),
+            appendNavigation(id, question.title ?? { label: '问题标题未取得' }, answers.flatMap(item => discussionMembers.get(canonicalThread(item)) ?? [itemId(item)]),
               { sourceId: questionId, sourceUrl: safeUrl(question.url) });
             targets.push(id);
           }
-          appendNavigation(typeId, title, targets, { sourceId: type }); typeIds.push(typeId);
+          appendNavigation(typeId, { label: title }, targets, { sourceId: type }); typeIds.push(typeId);
         }
-        appendNavigation(authorId, group.author?.name || '作者未提供', typeIds,
+        appendNavigation(authorId, group.author?.name || { label: '作者未提供' }, typeIds,
           { sourceId: authorKey, sourceUrl: safeUrl(group.author?.url) });
         children.push(authorId);
       }
@@ -890,7 +901,7 @@ function projectReviewedSource({ archive, overrides, relations, localOperations,
       const evidenceIds = events.flatMap(event => evidenceByEvent.get(event.id) ?? []);
       if (evidenceIds.length) {
         const id = `${parentId}:evidence`;
-        appendNavigation(id, '来源记录与缺失提示', evidenceIds); children.push(id);
+        appendNavigation(id, { label: '来源记录与缺失提示' }, evidenceIds); children.push(id);
       }
       return children;
     }
@@ -903,17 +914,17 @@ function projectReviewedSource({ archive, overrides, relations, localOperations,
           const record = { id: folder.id, text: folder.description || '', author: person(folder.creator), createdAt: folder.createdAt };
           const { author, authorId } = authorship(record, id);
           appendRelation({ id, type: 'CLASSIFY', sourceMessageId: null, targets: members, content: folder.description || '',
-            title: folder.title || '收藏夹（标题未取得）', label: '原站收藏夹', author, authorId, createdAt: exactTime(folder.createdAt),
+            title: folder.title || { label: '收藏夹（标题未取得）' }, label: '原站收藏夹', author, authorId, createdAt: exactTime(folder.createdAt),
             meta: { ...metadata(record, 'source-folder', `folder:${folder.id}`, safeUrl(folder.url) || safeUrl(folder.sourceUrl)), activityScope: source.scope } });
         } else {
-          appendNavigation(id, '收藏夹（资料未取得）', members, { kind: 'source-folder', sourceId: folderId });
-          warnings.push(`收藏夹 ${folderId} 的资料未取得；保留其已采集内容，未猜测收藏夹名称。`);
+          appendNavigation(id, { label: '收藏夹（资料未取得）' }, members, { kind: 'source-folder', sourceId: folderId });
+          warningDetails.push(['收藏夹 {0} 的资料未取得；保留其已采集内容，未猜测收藏夹名称。', folderId]);
         }
         rootMembers.push(id);
       }
       const unfiled = source.events.filter(event => !event.folderId);
       if (unfiled.length) {
-        const id = `${rootId}:unfiled`; appendNavigation(id, '收藏夹归属未取得', contentPaths(id, unfiled)); rootMembers.push(id);
+        const id = `${rootId}:unfiled`; appendNavigation(id, { label: '收藏夹归属未取得' }, contentPaths(id, unfiled)); rootMembers.push(id);
       }
     } else {
       // Only explicit known source verbs are labelled as likes. Other actions
@@ -923,24 +934,24 @@ function projectReviewedSource({ archive, overrides, relations, localOperations,
       const other = source.events.filter(event => !likeVerbs.has(event.verb ?? ''));
       for (const [key, title, events] of [['likes', '点赞', liked], ['other', '其他动态', other]] as const) {
         if (!events.length) continue;
-        const id = `${rootId}:${key}`; appendNavigation(id, title, contentPaths(id, events)); rootMembers.push(id);
+        const id = `${rootId}:${key}`; appendNavigation(id, { label: title }, contentPaths(id, events)); rootMembers.push(id);
       }
     }
     appendRelation({ id: rootId, type: 'CLASSIFY', sourceMessageId: null, targets: rootMembers,
-      title: source.scope === 'collections' ? '收藏夹' : '动态', content: '按已采集作者与内容类型阅览。仅包含这份文件中的作品；来源记录和缺失提示单独保留。',
+      title: { label: source.scope === 'collections' ? '收藏夹' : '动态' }, content: '按已采集作者与内容类型阅览。仅包含这份文件中的作品；来源记录和缺失提示单独保留。',
       label: '来源内容目录', author: CATEGORY_AUTHOR.name, authorId: CATEGORY_AUTHOR.id, createdAt: '',
       meta: { kind: 'source-category', threadId: `source:${source.scope}`, sourceId: source.scope, sourceUrl: null,
         authorName: CATEGORY_AUTHOR.name, createdAt: null, createdAtText: null, sourceLabels: [], activityScope: source.scope } });
   }
   const pending = relations.filter(row => row.needsReview).length;
-  if (pending) warnings.push(`${pending} 条评论的回复关系仍待核对；未猜测缺失的直接回复对象。`);
-  if (archive.comments.some(comment => !itemsByThread.has(comment.threadId))) warnings.push('部分评论缺少对应作品，保留为独立记录。');
+  if (pending) warningDetails.push(['{0} 条评论的回复关系仍待核对；未猜测缺失的直接回复对象。', pending]);
+  if (archive.comments.some(comment => !itemsByThread.has(comment.threadId))) warningDetails.push(['部分评论缺少对应作品，保留为独立记录。']);
   const data: ZhihuViewingData = {
     format: 'gonglun-view-3', formatVersion: 5, exportedAt: exactTime(archive.updatedAt) || exactTime(archive.createdAt),
     scope: { messageId: null, title: `知乎资料${archive.owner?.name ? ` · ${archive.owner.name}` : ''}` },
     messages, relations: projectedRelations, users: [...users.values()], ...(view ? { view } : {}),
     zhihu: { archiveId: archiveIdentity(archive), archive, overrides, relations, localOperations, replyRelations, byMessageId,
-      inactiveRelationIds: [], membershipParents: {}, warnings, readOnly: true },
+      inactiveRelationIds: [], membershipParents: {}, warningDetails, warnings: warningDetails.map(notice => archiveNoticeText(notice, true)), readOnly: true },
   };
   return projectZhihuLocalAdditions(data, knownDefinitions);
 }
@@ -1069,6 +1080,6 @@ export function getZhihuLocalRelations(data: ZhihuViewingData) {
     return [{ id: message.id, relationType: message.relationType as 'REPLY' | 'CORRECT' | ZhihuOrganizationType, active: !inactive.has(message.id),
       sourceMessageIds: meta.sourceMessageId ? [meta.sourceMessageId] : [], targetMessageIds: meta.targetMessageIds || [],
       ...(meta.kind === 'local-organization' ? { title: (message.relationPayload as { title?: string } | null)?.title } : {}),
-      ...(meta.kind === 'local-correction' ? { title: meta.correctionKind === 'WIDTH' ? `宽度调整 · ${meta.correctionWidth} px` : meta.correctionField === 'title' ? '本地标题更正' : '本地正文更正' } : {}) }];
+      ...(meta.kind === 'local-correction' ? { title: meta.correctionKind === 'WIDTH' ? translate('宽度调整 · {0} px', meta.correctionWidth) : meta.correctionField === 'title' ? translate('本地标题更正') : translate('本地正文更正') } : {}) }];
   });
 }

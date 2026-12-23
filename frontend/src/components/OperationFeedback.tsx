@@ -46,8 +46,8 @@ export default function OperationFeedback() {
   return createPortal(<div className="operation-feedback" data-operation-progress="true" data-gesture-disabled="true">
     {entries.map(operation => <div className="operation-feedback-entry" key={operation.id}>
       <div role={operation.state === 'failed' || operation.state === 'uncertain' ? 'alert' : 'status'} aria-live="polite">
-        <strong>{systemLabel(operation.label)}</strong>：{operation.state === 'pending' ? operation.long ? t('仍在等待服务器响应…') : t('正在处理…')
-          : operation.message ? systemLabel(operation.message) : (operation.state === 'confirmed' ? t('服务器已响应') : t('请求未完成'))}
+        <strong>{systemLabel(operation.label)}</strong>{t('：')}{operation.state === 'pending' ? operation.long ? t('仍在等待服务器响应…') : t('正在处理…')
+          : operation.message || (operation.state === 'confirmed' ? t('服务器已响应') : t('请求未完成'))}
       </div>
       {(operation.state === 'failed' || operation.state === 'uncertain') && <button type="button" aria-label={t('关闭{0}提示', systemLabel(operation.label))} onClick={() => dismissOperation(operation.id)}>{t('关闭')}</button>}
     </div>)}

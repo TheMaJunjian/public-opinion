@@ -1,3 +1,4 @@
+import { publicationText, type PublicationReceipt } from './participation';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -56,7 +57,7 @@ function CheckReceipt({ owner, pending, current, feed, recent }: {
 /** Keep the current reading position when a previous editor finishes. Only
  * the matching discussion should reload its replies and totals. */
 export default function PublicationNotice({ owner, current, feed, onSent }: {
-  owner: string; current?: string; feed?: boolean; onSent?: (id: string, receipt: string) => void;
+  owner: string; current?: string; feed?: boolean; onSent?: (id: string, receipt: PublicationReceipt) => void;
 }) {
   const t = useTranslation();
   const [result, setResult] = useState<LateResult>();
@@ -89,7 +90,7 @@ export default function PublicationNotice({ owner, current, feed, onSent }: {
   const dismiss = () => setResult(undefined);
   return <div className={'reader-row ' + (result.receipt || result.stopped ? 'reader-success' : 'reader-correction')}>
     <span role="status">{result.stopped ? t('上次发送已停止，没有发布或扣点。可以继续编辑。') :
-      result.receipt ?? t('上次发布结果未确认，请先核对是否已发布，避免重复扣点。')}</span>
+      result.receipt ? publicationText(result.receipt) : t('上次发布结果未确认，请先核对是否已发布，避免重复扣点。')}</span>
     {result.invitationId && <Link to={'/invitations/' + encodeURIComponent(result.invitationId)} onClick={dismiss}>{t('查看邀答详情')}</Link>}
     {!result.invitationId && result.id && (!result.receipt || result.id !== current) && <Link to={discussionPath(result.id)} state={{ fromFeed: !!feed, fromDiscussion: !feed }}
       onClick={dismiss}>{result.receipt ? t('查看已发布的讨论') : t('核对原讨论')}</Link>}

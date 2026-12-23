@@ -64,7 +64,7 @@ export function deriveHomeFilterResult(input:DeriveHomeFilterResultInput):{match
   }).map(message=>message.id));
   const displayIds=buildHomeFilterDisplayIds(matchIds,input.edges,{includeRelationContext:true,containerMemberships:input.traceContainerMemberships});
   const reasonByMessageId=new Map<string,string>();
-  const idsLabel=(ids:Iterable<string>)=>{const values=[...new Set(ids)];return values.slice(0,6).join('、')+(values.length>6?translate(' 等 {0} 条消息', values.length):'');};
+  const idsLabel=(ids:Iterable<string>)=>{const values=[...new Set(ids)];return values.slice(0,6).join(translate('、'))+(values.length>6?translate(' 等 {0} 条消息', values.length):'');};
   for(const id of matchIds){
     const reasons=[selected.scope==='all'?translate('消息范围：全部消息'):selected.scope==='following'?followingReasons.get(id)!:scopeReasons.get(id)!];
     if(selected.status==='confirmed')reasons.push(translate('已确认：正文和当前需确认的影响均已处理'));

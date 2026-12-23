@@ -1,4 +1,4 @@
-import { useTranslation } from '../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { MailMeetingAccess, MailMeetingIdentity } from '@gonglun/core';
@@ -27,7 +27,7 @@ function Entry({ id }: { id?: string }) {
     [sent, setSent] = useState(false),
     [other, setOther] = useState(false);
   const [busy, setBusy] = useState(false),
-    [error, setError] = useState(''),
+    [error, setError] = useErrorNotice(),
     [retry, setRetry] = useState(0);
   const [creationId] = useState(() => crypto.randomUUID());
   const controller = useRef<AbortController>();
@@ -64,7 +64,7 @@ function Entry({ id }: { id?: string }) {
         }
       }
     })().catch((cause) => {
-      if (!signal.aborted) setError(cause instanceof Error ? cause.message : t('无法打开邮箱讨论。'));
+      if (!signal.aborted) setError(cause instanceof Error ? cause : '无法打开邮箱讨论。');
     });
     return () => operation.abort();
     // The route recreates Entry when the meeting ID changes.
@@ -113,7 +113,7 @@ function Entry({ id }: { id?: string }) {
         setSent(true);
       }
     } catch (cause) {
-      if (!signal.aborted) setError(cause instanceof Error ? cause.message : t('操作失败，请重试。'));
+      if (!signal.aborted) setError(cause instanceof Error ? cause : '操作失败，请重试。');
     } finally {
       if (!signal.aborted) setBusy(false);
     }
@@ -183,7 +183,7 @@ function Entry({ id }: { id?: string }) {
                       onChange={(e) => setPassword(e.target.value)}
                     />
                   </label>
-                  <small>{t('支持 {0}。请在邮箱开启 IMAP 和 SMTP，使用客户端授权码或应用专用密码连接。', account?.domains.join('、'))}</small>
+                  <small>{t('支持 {0}。请在邮箱开启 IMAP 和 SMTP，使用客户端授权码或应用专用密码连接。', account?.domains.join(t('、')))}</small>
                 </>
               )}
             </>
@@ -212,7 +212,7 @@ function Entry({ id }: { id?: string }) {
                   try {
                     await mailRequest('/' + id + '/code', { email });
                   } catch (cause) {
-                    setError(cause instanceof Error ? cause.message : t('发送失败'));
+                    setError(cause instanceof Error ? cause : '发送失败');
                   } finally {
                     setBusy(false);
                   }

@@ -18,7 +18,7 @@ export function readingInfluenceLabel(message:DemoMessage|undefined,type:string|
   if(type==='round')return translate('结算 · 发起结算');
   if(type==='round_result')return translate('结算 · 结算结果');
   if(type==='correct')return message?.relationPayload?.correctionKind==='WIDTH'?translate('显示调整'):translate('更正');
-  if(type==='tag')return translate('标注{0}', message?.relationPayload?.label?`「${message.relationPayload.label}」`:'');
+  if(type==='tag')return translate('标注{0}', message?.relationPayload?.label?translate('「{0}」',message.relationPayload.label):'');
   return type&&type!=='normal'?relationDisplayName(type):translate('文本');
 }
 export function groupReadingInfluences(items:ReadingInfluence[],messages:ReadonlyMap<string,DemoMessage>):ReadingInfluenceGroup[]{

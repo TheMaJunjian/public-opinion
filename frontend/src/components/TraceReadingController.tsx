@@ -1,4 +1,4 @@
-import { useTranslation } from '../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {MessageReadingDetails,useMessagesReadingConfirmation,useReadingDisplayContext} from './MessageDisplayHints';
 import TraceReadingPanel,{ReadingConfirmationGroups} from './TraceReadingPanel';
@@ -50,7 +50,7 @@ function ReadingController(p:Props&{context:NonNullable<ReturnType<typeof useRea
     }
     return [...values.values()];
   },[model,p.incoming,messagesById]);
-  const queue=useReadingQueue(p.scopeKey,tasks,p.ready,model.navigationIds),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
+  const queue=useReadingQueue(p.scopeKey,tasks,p.ready,model.navigationIds),[busy,setBusy]=useState(false),[error, setError] = useErrorNotice();
   const [navigationMode,setNavigationMode]=useState<ReadingNavigationMode>('auto');
   const structure=useMemo(()=>indexReadingStructure(context.readingInput.messages,context.readingInput.edges,context.readingInput.suppressedIds),
     [context.readingInput.messages,context.readingInput.edges,context.readingInput.suppressedIds]);
@@ -89,7 +89,7 @@ function ReadingController(p:Props&{context:NonNullable<ReturnType<typeof useRea
   const activeOperation=useRef<Operation|null>(null);
   useLayoutEffect(()=>{setBusy(false);return()=>{activeOperation.current=null;};},[]);
   useEffect(()=>{
-    if(p.focusId)queue.focus(p.focusId);setError(null);setNotice(null);
+    if(p.focusId)queue.focus(p.focusId);setError('');setNotice(null);
     const operation=activeOperation.current;
     // A save still persists after leaving, but no longer owns the new view.
     if(operation?.kind==='save'&&(operation.scopeKey!==p.scopeKey||operation.readingKey!==readingKey)){
@@ -101,19 +101,19 @@ function ReadingController(p:Props&{context:NonNullable<ReturnType<typeof useRea
     // Explicitly revealing a filtered visit accepts those tasks only.
     if(!force&&ids.every(id=>p.scopeIds.has(id)))queue.enroll(items);
     const operation:Operation={kind:'visit',scopeKey:p.scopeKey,focusId:id,readingKey:JSON.stringify(ids)};activeOperation.current=operation;
-    setBusy(true);setError(null);setNotice(null);
+    setBusy(true);setError('');setNotice(null);
     try{
       if(ids.length>1){if(!p.onNavigateGroup)throw new Error(t('暂时无法打开所选消息组'));await p.onNavigateGroup(ids,items,force);}
       else await p.onNavigate(id,items,force);
     }
-    catch(reason){if(activeOperation.current===operation&&!(reason instanceof Error&&reason.name==='AbortError'))setError(reason instanceof Error?reason.message:t('消息定位失败，请重试'));}
+    catch(reason){if(activeOperation.current===operation&&!(reason instanceof Error&&reason.name==='AbortError'))setError(reason instanceof Error ? reason : '消息定位失败，请重试');}
     finally{if(activeOperation.current===operation){activeOperation.current=null;setBusy(false);}}
   };
   const confirm=async()=>{
     if(!queue.focusId||queue.focusId!==p.focusId||!p.focusLocated||!confirmation.ready||!confirmation.pending||!context.onMarkRead)return;
     const operation:Operation={kind:'save',scopeKey:p.scopeKey,focusId:p.focusId,readingKey};activeOperation.current=operation;
     const isCurrent=()=>activeOperation.current===operation&&latest.current.scopeKey===operation.scopeKey&&latest.current.readingKey===operation.readingKey;
-    setBusy(true);setError(null);setNotice(null);
+    setBusy(true);setError('');setNotice(null);
     try{
       const current=currentTasks;
       const marks=confirmation.marks;
@@ -124,19 +124,19 @@ function ReadingController(p:Props&{context:NonNullable<ReturnType<typeof useRea
       if(!isCurrent())return;
       const next=nextStructuredReadingVisit(latest.current.queue,current,navigationMode,neighbors);
       if(next)await visit(next.id,next.tasks);
-    }catch(reason){if(isCurrent())setError(reason instanceof Error?reason.message:t('保存阅读状态失败，请重试'));}
+    }catch(reason){if(isCurrent())setError(reason instanceof Error ? reason : '保存阅读状态失败，请重试');}
     finally{if(activeOperation.current===operation){activeOperation.current=null;setBusy(false);}}
   };
   return <>
     {!!p.incoming.length&&<details role="note" style={{fontSize:11,color:'var(--ink-94a3b8)',overflowWrap:'anywhere'}}><summary>{t('本次阅读来源 · {0} 项', p.incoming.length)}</summary>
       <ReadingConfirmationGroups groups={readingConfirmations(p.incoming,messageTypes)} focusId={p.focusId} messageTypes={messageTypes} getMessageSummary={getMessageSummary} disabled={busy||!p.ready} onNavigate={id=>void visit(id,tasks.filter(task=>task.destinationId===id))}/><div>{t('来源提示不扩展当前追溯范围。')}</div></details>}
     <TraceReadingPanel messageTypes={messageTypes} getMessageSummary={getMessageSummary} ready={p.ready} focusLocated={p.focusLocated} order={p.order} onOrder={p.onOrder} {...queue} focusIds={readingIds} confirmations={readingConfirmations(currentTasks,messageTypes)} statistics={{bodies:tasks.filter(task=>task.kind==='body'&&task.location==='inside').length,
-      influences:tasks.filter(task=>task.kind==='influence'&&task.location!=='filtered').length,outsideInfluences:tasks.filter(task=>task.kind==='influence'&&task.location==='outside').length}} busy={busy||!p.ready||queue.focusId!==p.focusId} canRead={!!context.onMarkRead} isWorking={busy} error={error} notice={notice}
+      influences:tasks.filter(task=>task.kind==='influence'&&task.location!=='filtered').length,outsideInfluences:tasks.filter(task=>task.kind==='influence'&&task.location==='outside').length}} busy={busy||!p.ready||queue.focusId!==p.focusId} canRead={!!context.onMarkRead} isWorking={busy} error={error || null} notice={notice}
       readingDetails={readingIds.length?<RecentWorkbenchViews ownerKey={context.versionHistory} viewKey={JSON.stringify([p.scopeKey,readingIds])}>{readingIds.map(id=><details key={id} open data-reading-message-section={id} style={{overflowWrap:'anywhere'}}>
         <summary style={{cursor:'pointer'}}>{t('【{0}】 {1} · 消息与影响', messageTypes.get(id)??t('消息'), id)}</summary>
         <MessageReadingDetails messageId={id} disabled={busy||!p.ready||!p.focusLocated}/>
       </details>)}</RecentWorkbenchViews>:undefined} canConfirm={confirmation.ready&&confirmation.pending}
-      canGoBack={!!p.canGoBack} canGoForward={!!p.canGoForward} onBackward={()=>{setError(null);p.onBackward?.();}} onForward={()=>{setError(null);p.onForward?.();}} recentSelectedIds={p.recentSelectedIds}
+      canGoBack={!!p.canGoBack} canGoForward={!!p.canGoForward} onBackward={()=>{setError('');p.onBackward?.();}} onForward={()=>{setError('');p.onForward?.();}} recentSelectedIds={p.recentSelectedIds}
       structureNavigation={<ReadingStructureNavigation mode={navigationMode} onMode={setNavigationMode} neighbors={neighbors}
         scopeIds={p.scopeIds} allowedIds={p.allowedIds} pendingIds={pendingIds} nextId={nextVisit?.id??null} disabled={busy||!p.ready||!readingIds.length}
         confirmationPending={confirmation.pending}

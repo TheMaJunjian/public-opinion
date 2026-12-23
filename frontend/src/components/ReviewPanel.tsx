@@ -1,5 +1,5 @@
 import { getLocale, translate } from '../i18n/messages';
-import { useTranslation } from '../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import {useContext,useEffect,useMemo,useRef,useState} from 'react';
 import {reviewEconomy,reviewResult,type ReviewVerdict,type NativeMessageView,type ReviewEligibility} from '@gonglun/core';
 import {api} from '../api';
@@ -36,7 +36,7 @@ export default function ReviewPanel({messageId:cardId,revision:cardRevision,onRe
   const [reason,setReason]=useState(''),[amount,setAmount]=useState('2');
   const [direction,setDirection]=useState<ReviewVerdict>('pass');
   const [confirmSettle,setConfirmSettle]=useState(false);
-  const [pendingAction,setPendingAction]=useState<string|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState('');
+  const [pendingAction,setPendingAction]=useState<string|null>(null),[error, setError] = useErrorNotice(),[notice,setNotice]=useState('');
   const busy=pendingAction!==null;
   const mutationPending=useRef(false);
   const recordsCallback=useRef(onRecords);recordsCallback.current=onRecords;
@@ -45,12 +45,12 @@ export default function ReviewPanel({messageId:cardId,revision:cardRevision,onRe
   },[messageId,revision,detail?.summary.caseId,detail?.summary.round]);
   const stakes=useMemo(()=>(detail?.stakes??[]).filter(stake=>stake.user&&(stake.side==='PRO'||stake.side==='CON')&&stake.amount>0),[detail?.stakes]);
   const myStakes=stakes.filter(stake=>stake.user.id===user?.id);
-  useEffect(()=>{const ids=records.map(record=>record.id);void (target?recordsCallback.current?.(ids,target):recordsCallback.current?.(ids))?.catch(e=>setError(e.message));},[records,target]);
+  useEffect(()=>{const ids=records.map(record=>record.id);void (target?recordsCallback.current?.(ids,target):recordsCallback.current?.(ids))?.catch(e=>setError(e instanceof Error ? e : '加载失败'));},[records,target]);
   async function act(action:'review'|'review-appeal'|'review-settle'|'review-finalize',verdict?:ReviewVerdict){
     if(!detail||mutationPending.current)return;
     const wager=Number(amount),minimum=reviewEconomy(detail.policy).minWager;
     if(action==='review'&&(!Number.isSafeInteger(wager)||wager<minimum)){setError(t('审核押注至少 {0} 点', minimum));return;}
-    if(action==='review-appeal'&&!reason.trim()){setError(t('请填写复核理由'));return;}
+    if(action==='review-appeal'&&!reason.trim()){setError('请填写复核理由');return;}
     mutationPending.current=true;setPendingAction(action);setError('');setNotice('');
     try{
       const side=action==='review-appeal'?(detail.appealVerdict??(detail.summary.status==='unknown'?direction:detail.summary.status==='approved'?'reject':'pass')):verdict;
@@ -65,7 +65,7 @@ export default function ReviewPanel({messageId:cardId,revision:cardRevision,onRe
           settledCallback.current?.(updated.summary);
         }
       }catch{setNotice(t('操作已获服务器确认，但最新数据读取失败。请刷新查看，勿重复提交。'));}
-    }catch(e){setError(e instanceof Error?e.message:t('提交失败'));}finally{mutationPending.current=false;setPendingAction(null);}
+    }catch(e){setError(e instanceof Error ? e : '提交失败');}finally{mutationPending.current=false;setPendingAction(null);}
   }
   const summary=detail?.summary,settled=summary?.status==='approved'||summary?.status==='rejected'||summary?.status==='unknown';
   const result=summary?reviewResult(summary):'unknown';
@@ -138,11 +138,11 @@ export default function ReviewPanel({messageId:cardId,revision:cardRevision,onRe
       </div>
       <div className="flex gap-2 flex-wrap">
         {detail.canAppeal&&settled&&<button type="button" className={button} disabled={busy||detail.available!==undefined&&detail.available<appealCost} onClick={()=>void act('review-appeal')}>{t('申请复核')}</button>}
-        <button type="button" className={button} disabled={busy} onClick={()=>void load().catch(e=>setError(e.message))}>{t('刷新')}</button>
+        <button type="button" className={button} disabled={busy} onClick={()=>void load().catch(e=>setError(e instanceof Error ? e : '加载失败'))}>{t('刷新')}</button>
       </div>
       {detail.canAppeal&&summary.status==='unknown'&&<label className="text-xs">{t('复核自押方向 ')}<select aria-label={t('复核自押方向')} value={direction} disabled={busy} onChange={event=>setDirection(event.target.value as ReviewVerdict)}><option value="pass">{t('通过（PRO）')}</option><option value="reject">{t('不通过（CON）')}</option></select></label>}
       {detail.canAppeal&&settled&&<label style={{display:'block',fontSize:12}}>{t('复核理由（必填）')}<textarea aria-label={t('复核理由')} value={reason} maxLength={50000} disabled={busy} onChange={e=>setReason(e.target.value)} rows={3} style={field}/></label>}
-      {detail.canAppeal&&settled&&<>{reasonQuote}<p className="text-xs">{t('本次复核需 ')}{appealCost}{t(' 点，含复核费 ')}{economy.appealFee}{t('、自押')}{appealVerdict==='pass'?t('通过'):t('不通过')} {economy.appealDeposit}{t('、协议费 ')}{protocol}{t(' 和理由 ')}{reasonCost}。{detail.available!==undefined?t('可用 {0} 点。', detail.available):''}</p></>}
+      {detail.canAppeal&&settled&&<>{reasonQuote}<p className="text-xs">{t('本次复核需 ')}{appealCost}{t(' 点，含复核费 ')}{economy.appealFee}{t('、自押')}{appealVerdict==='pass'?t('通过'):t('不通过')} {economy.appealDeposit}{t('、协议费 ')}{protocol}{t(' 和理由 ')}{reasonCost}{t('。')}{detail.available!==undefined?t('可用 {0} 点。', detail.available):''}</p></>}
       <details className="text-xs text-[color:var(--text-muted)]"><summary style={{cursor:'pointer'}}>{t('资金与奖励：审核费 {0} · 累计自押 {1}', summary.fee, summary.deposit)}</summary>
         <p>{t('本轮前 {0} 名不同有效审核者各得 {1} 点，已占用 {2} 个名额；剩余预算退付款人。', summary.rewardSlots??economy.rewardSlots, summary.rewardAmount??economy.rewardAmount, summary.rewardCount??0)}</p>
         <p>{t('发布自押支持通过，复核自押支持所申请的相反结论。自押与审核押注合并结算，胜方按投入比例取回本金并分享反方押注。')}</p>

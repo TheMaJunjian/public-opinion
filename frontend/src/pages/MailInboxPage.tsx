@@ -1,4 +1,4 @@
-import { useTranslation } from '../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import type { MailInboxItem } from '@gonglun/core';
@@ -13,7 +13,7 @@ export default function MailInboxPage() {
   const [switching, setSwitching] = useState(false);
   const [email, setEmail] = useState(''),
     [password, setPassword] = useState('');
-  const [error, setError] = useState(''),
+  const [error, setError] = useErrorNotice(),
     [busy, setBusy] = useState(false),
     [reload, setReload] = useState(0);
   useEffect(() => {
@@ -25,7 +25,7 @@ export default function MailInboxPage() {
       try {
         setItems(await mailRequest<MailInboxItem[]>('/inbox', undefined, signal));
       } catch (e) {
-        if (!signal.aborted) setError(e instanceof Error ? e.message : t('读取邀请失败。'));
+        if (!signal.aborted) setError(e instanceof Error ? e : '读取邀请失败。');
       } finally {
         if (!signal.aborted) timer = window.setTimeout(list, 8000);
       }
@@ -38,13 +38,13 @@ export default function MailInboxPage() {
           try {
             setItems(await mailRequest<MailInboxItem[]>('/inbox/refresh', {}, signal));
           } catch (e) {
-            if (!signal.aborted) setError(e instanceof Error ? e.message : t('收取邀请失败。'));
+            if (!signal.aborted) setError(e instanceof Error ? e : '收取邀请失败。');
           }
           if (!signal.aborted) void list();
         }
       })
       .catch((e) => {
-        if (!signal.aborted) setError(e.message);
+        if (!signal.aborted) setError(e instanceof Error ? e : '读取邀请失败。');
       });
     return () => {
       controller.abort();
@@ -64,7 +64,7 @@ export default function MailInboxPage() {
       setItems(undefined);
       setReload((n) => n + 1);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('连接邮箱失败。'));
+      setError(e instanceof Error ? e : '连接邮箱失败。');
     } finally {
       setBusy(false);
     }
@@ -135,7 +135,7 @@ export default function MailInboxPage() {
               style={dialogStyles.input}
             />
           </label>
-          <small>{t('请在邮箱开启 IMAP 和 SMTP。支持 {0}。', account.domains.join('、'))}</small>
+          <small>{t('请在邮箱开启 IMAP 和 SMTP。支持 {0}。', account.domains.join(t('、')))}</small>
           <button disabled={busy} style={dialogStyles.primaryButton}>
             {busy ? t('正在连接…') : t('连接并收取邀请')}
           </button>

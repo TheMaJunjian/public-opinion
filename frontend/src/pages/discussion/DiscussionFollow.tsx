@@ -1,4 +1,4 @@
-import { useTranslation } from '../../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../../i18n/useTranslation';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { participationCost, type DiscussionFollowState, type DiscussionPage, type FeedPreview } from '@gonglun/core';
@@ -23,7 +23,7 @@ interface Props {
 function RestoreVisibility({ target, reduction, refresh }: Pick<Props, 'target' | 'reduction' | 'refresh'>) {
   const t = useTranslation();
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorNotice();
   async function restore() {
     if (saving) return;
     setSaving(true); setError('');
@@ -32,7 +32,7 @@ function RestoreVisibility({ target, reduction, refresh }: Pick<Props, 'target' 
       window.dispatchEvent(new Event('gonglun:feed-preferences'));
       refresh();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : t('恢复展示失败，请重试'));
+      setError(failure instanceof Error ? failure : '恢复展示失败，请重试');
     } finally { setSaving(false); }
   }
   return <div className="reader-correction">

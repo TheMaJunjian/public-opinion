@@ -1,6 +1,6 @@
 import { createContext, useMemo } from 'react';
 import type { Location } from 'react-router-dom';
-import type { Draft } from '../pages/discussion/participation';
+import type { Draft, PublicationReceipt } from '../pages/discussion/participation';
 
 export type ReaderOrigin = { key: string; id: string; owner: string; visit: number };
 export type ReaderEditor = {
@@ -26,7 +26,7 @@ export type ReaderTrip = {
   trigger?: HTMLAnchorElement;
   focusEditor?: boolean;
   /** null means the author started a new response after reading a receipt. */
-  receipt?: string | null;
+  receipt?: PublicationReceipt | null;
 };
 export const ReaderGraphContext = createContext<ReaderTrip | undefined>(undefined);
 

@@ -3,7 +3,7 @@ import StakeTierBadge, { SkinOrnament } from '../../theme/StakeTierBadge';
 import DiscussionReplies from '../DiscussionReplies';
 import type { MouseEvent, ReactNode } from 'react';
 import type { DemoMessage, UnitSelection } from '../../utils/modelBridge';
-import { getRelationTitle } from '../../types';
+import { displayRelationTitle } from '../../utils/messageDisplay';
 import MessageElement from '../MessageElement';
 import MessageCardSelfStake from '../MessageCardSelfStake';
 import { SpeakerTitle } from '../SpeakerTitle';
@@ -41,8 +41,8 @@ export default function OrganizationFrameHeader({ message, messageId, kind, dept
   const t = useTranslation();
   const label = kind === 'summary' ? t('总结') : kind === 'merge' ? t('归并') : kind === 'arrange' ? t('排列') : t('分类');
   const hasFrameCard = kind === 'merge' || kind === 'arrange';
-  const title = getRelationTitle(message?.relationPayload) || (memberCount === undefined ? label : `${label}（${memberCount}）`);
-  const content = kind === 'summary' ? (message?.relationPayload?.separateTitle ? message.content : getRelationTitle(message?.relationPayload) || message?.content) || title : title;
+  const title = displayRelationTitle(message) || (memberCount === undefined ? label : t('{0}（{1}）', label, memberCount));
+  const content = kind === 'summary' ? (message?.relationPayload?.separateTitle ? message.content : displayRelationTitle(message) || message?.content) || title : title;
   const typeBadge = <MessageElement data-skin-type-label="true" label={label}
     style={{ flexShrink: 0, fontSize: 10, fontWeight: hasFrameCard?700:600, padding: hasFrameCard?'2px 6px':'1px 6px', borderRadius: hasFrameCard?4:999, background: kind === 'arrange' ? 'var(--surface-rgba-167-139-250-0-2)' : kind === 'merge' ? 'var(--surface-rgba-148-163-184-0-22)' : kind === 'summary' ? 'var(--surface-rgba-52-211-153-0-2)' : 'var(--surface-rgba-34-197-94-0-2)', color: kind === 'arrange' ? 'var(--ink-c4b5fd)' : kind === 'merge' ? 'var(--ink-cbd5e1)' : kind === 'summary' ? 'var(--ink-6ee7b7)' : 'var(--ink-86efac)' }}
   >{label}</MessageElement>;

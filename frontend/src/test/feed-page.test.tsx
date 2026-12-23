@@ -1,3 +1,5 @@
+import { ApiError } from '../api/client';
+import { setLocale } from '../i18n/messages';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -313,4 +315,40 @@ it('continues the fresh cursor when the retained list exceeds one refresh window
   expect(document.querySelectorAll('[data-feed-id]')).toHaveLength(401);
   expect(screen.getByText('讨论正文 loaded-400')).toBeVisible();
   expect(getFeed).toHaveBeenLastCalledWith('recommended', 'window-tail', expect.any(AbortSignal));
+});
+
+it('updates a live sorting notice when the language changes without refetching or changing a post', async () => {
+  mount();
+  await screen.findByText('讨论正文 one');
+  getFeed.mockResolvedValueOnce(page([item('two'), item('one')]));
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(screen.getByText(/1 条位置变化/)).toBeVisible();
+  const calls = getFeed.mock.calls.length;
+  try {
+    await act(() => setLocale('en', false));
+    expect(screen.getByText(/1 new, 1 moved/)).toBeVisible();
+    expect(screen.getByText('讨论正文 one')).toBeVisible();
+    expect(getFeed).toHaveBeenCalledTimes(calls);
+  } finally {
+    await act(() => setLocale('zh-CN', false));
+  }
+  expect(screen.getByText(/1 条位置变化/)).toBeVisible();
+});
+
+it('reformats a visible API error in both languages, keeping field names and codes without retrying', async () => {
+  const error = new ApiError({ reason: '消息不存在', fallback: 'Not Found', displayCode: 'MISSING',
+    details: [{ field: '登录', message: '用户不存在' }] }, { status: 404, code: 'MISSING', path: '/feed' });
+  getFeed.mockRejectedValueOnce(error);
+  mount();
+  await screen.findByText('消息不存在（登录: 用户不存在） [MISSING]');
+  const calls = getFeed.mock.calls.length;
+  try {
+    await act(() => setLocale('en', false));
+    expect(screen.getByText('Message not found (登录: User not found) [MISSING]')).toBeVisible();
+    expect(getFeed).toHaveBeenCalledTimes(calls);
+    expect(error.message).toBe('消息不存在（登录: 用户不存在） [MISSING]');
+  } finally {
+    await act(() => setLocale('zh-CN', false));
+  }
+  expect(screen.getByText(error.message)).toBeVisible();
 });

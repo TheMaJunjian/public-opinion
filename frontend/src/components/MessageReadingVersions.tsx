@@ -52,7 +52,7 @@ export default function MessageReadingVersions({messageId,perspective,choices,di
     onDoubleClick={event=>event.stopPropagation()} onKeyDown={event=>event.stopPropagation()}>
     <button ref={markerRef} type="button" data-reading-version-marker={messageId} data-reading-version-override={overridden?'true':'false'} aria-label={t('切换消息 {0} 的版本', messageId)}
       data-reading-version-recommendation={differsFromRecommendation?'different':'same'}
-      aria-description={`${fixed?t('当前固定查看此正文'):overridden?t('当前显示与默认版本不同'):t('当前显示跟随默认版本')}；${differsFromRecommendation?t('正文与推荐显示不同'):t('正文与推荐显示相同')}`}
+      aria-description={`${fixed?t('当前固定查看此正文'):overridden?t('当前显示与默认版本不同'):t('当前显示跟随默认版本')}${t('；')}${differsFromRecommendation?t('正文与推荐显示不同'):t('正文与推荐显示相同')}`}
       title={t('阅览版本：{0}；{1}{2}点击切换版本', label, differsFromRecommendation?t('正文与推荐显示不同；'):'', overridden?t('与默认显示不同（默认：{0}）；', defaultLabel):'')}
       aria-haspopup="dialog" aria-expanded={open} aria-controls={open?popupId:undefined} onClick={()=>{
         if(open){close();return;}
@@ -76,10 +76,10 @@ export default function MessageReadingVersions({messageId,perspective,choices,di
       <div role="radiogroup" aria-label={t('消息 {0} 的阅览版本', messageId)} style={{display:'grid',gap:6}}>
         {choices.map(choice=>{
           const displayed=displayedIdentity===undefined?choice.content===displayedContent:choice.identity===displayedIdentity;
-          return <button key={choice.label} type="button" role="radio" aria-checked={displayed} data-reading-version-choice={choice.value}
+          return <button key={choice.value} type="button" role="radio" aria-checked={displayed} data-reading-version-choice={choice.value}
             onClick={()=>{if(!displayed||fixed)onNavigate({select:choice.value},markerRef.current);}}
             style={{...actionStyle,display:'flex',alignItems:'center',gap:8,textAlign:'left',padding:'6px 8px',background:displayed?'var(--surface-263e52)':'var(--surface-1b293a)',borderColor:displayed?'var(--line-7dd3fc)':'var(--line-475569)'}}>
-            <span style={{flex:1,minWidth:0}}><span>{choice.label}</span>{!!choice.sameAs.length&&<span className="reading-version-note" style={{display:'block',fontSize:10,color:'var(--ink-94a3b8)'}}>{t('与{0}相同', choice.sameAs.join('、'))}</span>}{choices.some(other=>other!==choice&&other.content===choice.content)&&<span className="reading-version-note" style={{display:'block',fontSize:10,color:'var(--ink-94a3b8)'}}>{t('正文相同、来源不同')}</span>}</span>
+            <span style={{flex:1,minWidth:0}}><span>{choice.label}</span>{!!choice.sameAs.length&&<span className="reading-version-note" style={{display:'block',fontSize:10,color:'var(--ink-94a3b8)'}}>{t('与{0}相同', choice.sameAs.join(t('、')))}</span>}{choices.some(other=>other!==choice&&other.content===choice.content)&&<span className="reading-version-note" style={{display:'block',fontSize:10,color:'var(--ink-94a3b8)'}}>{t('正文相同、来源不同')}</span>}</span>
             {displayed&&<span className="reading-version-current" style={{color:'var(--ink-7dd3fc)',fontSize:10}}>{t('显示')}</span>}
           </button>;
         })}

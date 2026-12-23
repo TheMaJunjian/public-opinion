@@ -1,4 +1,4 @@
-import { useTranslation } from '../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { contactWaivers, invitationLimits, type ContactCard, type ContactPolicy } from '@gonglun/core';
@@ -14,7 +14,7 @@ function ContactSettings({ person, saved }: { person: ContactCard; saved: () => 
   const [policy, setPolicy] = useState(person.policy);
   const [amount, setAmount] = useState(String(person.policy.minimum));
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorNotice();
   const deposit = policy.pricing === 'deposit';
   const invalid = !/^\d+$/.test(amount) || Number(amount) > invitationLimits.maxAmount || deposit && !Number(amount);
   const update = (value: Partial<ContactPolicy>) => setPolicy(previous => ({ ...previous, ...value }));
@@ -54,7 +54,7 @@ function ContactSettings({ person, saved }: { person: ContactCard; saved: () => 
 
 function Profile({ id, owner }: { id: string; owner?: string }) {
   const t = useTranslation();
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useErrorNotice();
   const [busy, setBusy] = useState(false);
   const page = usePage(JSON.stringify([id, owner]), signal => api.getContact(id, undefined, signal));
   const mine = owner === id;
@@ -65,7 +65,7 @@ function Profile({ id, owner }: { id: string; owner?: string }) {
     setBusy(true);
     try {
       const saved = await api.blockContact(id, !person.blocked);
-      setFeedback(saved.blocked ? t('已拒收此人的新邀请，仍可查看公开讨论。') : t('已恢复接收此人的邀请。'));
+      setFeedback(saved.blocked ? '已拒收此人的新邀请，仍可查看公开讨论。' : '已恢复接收此人的邀请。');
       page.reload();
     } catch (error) { setFeedback(failure(error)); }
     finally { setBusy(false); }
@@ -89,7 +89,7 @@ function Profile({ id, owner }: { id: string; owner?: string }) {
         <div><strong>{t('公开联系')}</strong> <ContactTerms policy={person.policy} /></div>
         <p className="reader-note">{t('问题、邀请和回应都会公开，请勿填写私人联系方式。')}</p>
       </div>
-      {mine ? <ContactSettings person={person} saved={() => { setFeedback(t('联系设置已保存。')); page.reload(); }} /> :
+      {mine ? <ContactSettings person={person} saved={() => { setFeedback('联系设置已保存。'); page.reload(); }} /> :
         <div className="reader-row">
           {person.policy.accepting && <Link to={invitePath(undefined, id)} className="reader-primary">{t('向这位与会者提问')}</Link>}
           {owner && <button className="reader-quiet" type="button" disabled={busy} onClick={() => void block()}>

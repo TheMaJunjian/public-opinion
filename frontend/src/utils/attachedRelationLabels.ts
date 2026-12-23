@@ -21,6 +21,7 @@ const presenterLabels = ['赞同', '反对', '补充', '追问', '模型关联',
 
 /** Match only reserved codes and known presenter actions, preserving authored labels. */
 export function referenceDisplayLabel(value: string, label: LabelFormatter = translate, source?: string): string {
+  if (source === 'zhihu-local-view' && value === '阅读本地目标原文（来源引用，非表态）') return label(value);
   if (source === 'gonglun-local-comment') {
     const intent = presenterLabels.find(item => item === value);
     if (intent) return label(intent);

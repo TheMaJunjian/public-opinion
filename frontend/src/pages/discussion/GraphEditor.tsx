@@ -1,3 +1,4 @@
+import { publicationText, type PublicationReceipt } from './participation';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useState } from 'react';
 import type { ReaderPreview, ReaderTrip } from '../../context/ReaderGraphContext';
@@ -15,7 +16,7 @@ export default function GraphEditor({ trip, onPreview, refresh, mismatch }: {
   const t = useTranslation();
   const { page, load, error, loading } = useDiscussion(trip.id);
   const [notice, setNotice] = useState(trip.receipt ?? '');
-  function sent(_id: string, receipt: string) {
+  function sent(_id: string, receipt: PublicationReceipt) {
     trip.receipt = receipt;
     setNotice(receipt);
     refresh();
@@ -40,8 +41,8 @@ export default function GraphEditor({ trip, onPreview, refresh, mismatch }: {
       <DiscussionComposer key={page.message.revision} target={page.message} terms={page.terms} stance={page.stance}
         onGraphPreview={onPreview} holdConfirmation={mismatch || loading || !!error} onSent={sent} hasNotice={!!notice}
         onStart={() => { setNotice(''); trip.receipt = null; }}
-        onOriginalChanged={() => { setNotice(t('原文已更新，请核对新版后重新预览。')); void load(); refresh(); }} />
-      {notice && <p role="status" className="reader-success">{notice}</p>}
+        onOriginalChanged={() => { setNotice('原文已更新，请核对新版后重新预览。'); void load(); refresh(); }} />
+      {notice && <p role="status" className="reader-success">{publicationText(notice)}</p>}
     </>}
   </section>;
 }

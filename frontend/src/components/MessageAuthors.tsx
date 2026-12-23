@@ -1,3 +1,4 @@
+import { displayAuthor } from '../utils/messageDisplay';
 import { useTranslation } from '../i18n/useTranslation';
 import {useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import type {DemoMessage} from '../utils/modelBridge';
@@ -21,7 +22,7 @@ function SelfStake({messageId,investment,label}:{messageId:string;investment:Aut
 
 export function MessageSelfStake({message,fallbackTruth=0}:{message:DemoMessage;fallbackTruth?:number}){
   const t = useTranslation();
-  return <SelfStake messageId={message.id} investment={messageAuthorInvestment(message,undefined,fallbackTruth)} label={t('消息 {0} 的发送者 {1} ', message.id, message.author)}/>;
+  return <SelfStake messageId={message.id} investment={messageAuthorInvestment(message,undefined,fallbackTruth)} label={t('消息 {0} 的发送者 {1} ', message.id, displayAuthor(message, message.author))}/>;
 }
 
 function Contribution({source}:{source:AuthorContribution}){
@@ -51,6 +52,7 @@ export default function MessageAuthors({message,prefix='',showSelfStake=false,st
   const [selected,setSelected]=useState<string>(),[open,setOpen]=useState(false);
   const buttonRef=useRef<HTMLButtonElement>(null),contentRef=useRef<HTMLDivElement>(null);
   const index=Math.max(0,authors.findIndex(author=>author.key===selected)),current=authors[index];
+  const authorName = (author: typeof current) => displayAuthor(author.contributions[0]?.message, author.name);
   const step=(direction:number)=>setSelected(previous=>{
     const position=Math.max(0,authors.findIndex(author=>author.key===previous));
     return authors[(position+direction+authors.length)%authors.length]?.key;
@@ -75,18 +77,18 @@ export default function MessageAuthors({message,prefix='',showSelfStake=false,st
   </section>;
   return <span data-message-authors={message.id} style={{display:'inline-flex',flexDirection:showSelfStake&&stakePlacement==='below'?'column':'row',alignItems:stakePlacement==='inline'?'center':'flex-start',verticalAlign:'middle',minWidth:0,flexShrink:0,gap:stakePlacement==='inline'?6:2}}
     onMouseDown={stop} onMouseUp={stop} onPointerDown={stop} onClick={stop} onDoubleClick={stop} onKeyDown={stop}>
-    <button ref={buttonRef} type="button" title={current.name} aria-label={t('查看消息 {0} 的当前正文作者：{1}{2}', message.id, current.name, showCount?t('，共 {0} 人', authors.length):'')}
+    <button ref={buttonRef} type="button" title={authorName(current)} aria-label={t('查看消息 {0} 的当前正文作者：{1}{2}', message.id, authorName(current), showCount?t('，共 {0} 人', authors.length):'')}
       aria-description={authors.length>1?t('滚动切换名称，点击查看全部作者与各自投入'):t('点击查看作者与投入')}
       aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(true)}
       style={{display:'inline-flex',alignItems:'center',gap:4,border:0,borderRadius:3,padding:showCount?'1px 4px':0,
         background:showCount?'var(--surface-rgba-148-163-184-0-12)':'transparent',color:'inherit',font:'inherit',cursor:'pointer',whiteSpace:'nowrap',maxWidth:'100%'}}>
       {prefix}<span style={{display:'inline-grid',minWidth:0}}>{authors.map((author,position)=><span key={author.key} aria-hidden="true"
-        style={{gridArea:'1 / 1',visibility:position===index?'visible':'hidden',overflow:'hidden',textOverflow:'ellipsis'}}>{cardAuthor(author.name,message.id)}</span>)}</span>
+        style={{gridArea:'1 / 1',visibility:position===index?'visible':'hidden',overflow:'hidden',textOverflow:'ellipsis'}}>{cardAuthor(authorName(author),message.id)}</span>)}</span>
       {current.contributions[0] && <SpeakerTitle message={current.contributions[0].message} />}
       {showCount&&<span aria-hidden="true" style={{fontSize:9,color:'var(--ink-94a3b8)'}}>{t('✎ {0}人', authors.length)}</span>}
     </button>
     {showSelfStake&&<SelfStake messageId={message.id} investment={bodyAuthorInvestment(current)}
-      label={t('当前正文作者 {0}（对应消息 {1}）', current.name, [...new Set(current.contributions.map(source=>source.message.id))].join('、'))}/>}
+      label={t('当前正文作者 {0}（对应消息 {1}）', authorName(current), [...new Set(current.contributions.map(source=>source.message.id))].join(t('、')))}/>}
     {open&&<PopupOverlay contentRef={contentRef} zIndex={10060} background={DIALOG_BACKDROP} onClick={close}
       style={{display:'flex',alignItems:'center',justifyContent:'center',padding:16,boxSizing:'border-box'}}>
       <div ref={contentRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t('消息 {0} 的当前正文作者', message.id)} data-message-authors-popup={message.id} data-dialog-layout="scroll"
@@ -95,8 +97,8 @@ export default function MessageAuthors({message,prefix='',showSelfStake=false,st
         <div data-dialog-header="true" style={dialogStyles.header}>{t('当前正文作者 · {0} 人', authors.length)}</div>
         <div data-dialog-body="true" style={{...dialogStyles.body,overflowY:'auto',minHeight:0}}>
           <div style={{fontSize:12,color:'var(--ink-94a3b8)',marginBottom:12}}>{t('自押 N/M：该消息发送者的累计真假投入／价值投入。各条消息分别列示。')}</div>
-          {authors.map(author=>profile(author.name,author.contributions.map(source=><Contribution key={source.message.id} source={source}/>),author.key))}
-          {!original.contributes&&profile(t('原消息发送者：{0}（当前正文未保留原文）', original.message.author),<Contribution source={original}/>,'original-sender')}
+          {authors.map(author=>profile(authorName(author),author.contributions.map(source=><Contribution key={source.message.id} source={source}/>),author.key))}
+          {!original.contributes&&profile(t('原消息发送者：{0}（当前正文未保留原文）', displayAuthor(original.message, original.message.author)),<Contribution source={original}/>,'original-sender')}
         </div>
         <div data-dialog-footer="true" style={dialogStyles.footer}><button type="button" data-shortcut-cancel="true" onClick={close} style={dialogStyles.button}>{t('关闭作者详情')}</button></div>
       </div>

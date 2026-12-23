@@ -1,5 +1,5 @@
 import { getLocale } from '../i18n/messages';
-import { useTranslation } from '../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import { useContext, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {type BodyVersion} from '@gonglun/core';
 import { computeCorrectionVersions, resolveCorrectionContent, type DemoEdge, type DemoMessage, type RelationType, type CorrectionVersion } from '../utils/modelBridge';
@@ -18,10 +18,10 @@ export function CurrentBodyComparison({before,after,version,basis,onClose}:{befo
   const t = useTranslation();
   const context=useContext(ComparisonReadingContext),[snapshot]=useState(()=>({before,after,version,
     basis:basis??(version?context?.basisFor(version.messageId):undefined)??'',influences:version?context?.influencesFor(version)??[]:[]}));
-  const [busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),saving=useRef(false);
+  const [busy,setBusy]=useState(false),[error, setError] = useErrorNotice(),saving=useRef(false);
   const confirm=async()=>{
     if(saving.current)return;
-    saving.current=true;setBusy(true);setError(null);
+    saving.current=true;setBusy(true);setError('');
     try{
       if(snapshot.version&&context?.onMarkRead){
         const marks=[...(!isComparisonRead(context.marks,snapshot.version,snapshot.before,snapshot.after,snapshot.basis)
@@ -29,7 +29,7 @@ export function CurrentBodyComparison({before,after,version,basis,onClose}:{befo
         if(marks.length)await context.onMarkRead(marks);
       }
       onClose();
-    }catch(reason){setError(reason instanceof Error?reason.message:t('对比已阅保存失败，请重试'));}
+    }catch(reason){setError(reason instanceof Error ? reason : '对比已阅保存失败，请重试');}
     finally{saving.current=false;setBusy(false);}
   };
   return <PromptModal open title={t('原文与当前版本正文对比')} confirmText={busy?t('保存中…'):t('已阅')} confirmDisabled={busy} onConfirm={()=>void confirm()} onCancel={onClose}

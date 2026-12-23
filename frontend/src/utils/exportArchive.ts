@@ -9,6 +9,15 @@ import { isNativeZhihuView } from './nativeZhihuView';
 
 const cleanMessageTypes=new Set<string>(['CONTENT','RELATION',...CLEAN_MESSAGE_TYPES.map(([type])=>type)]);
 
+/** Legacy previews store the generated title along with the archive identity.
+ * Never infer the origin of a user-named file from the title alone. */
+export function exportPreviewTitle({ title, reference, data }: { title: string; reference?: { archiveId: string }; data?: ExportData }) {
+  if (!reference?.archiveId.startsWith('zhihu:') && !isZhihuViewingData(data)) return title;
+  if (title === '知乎资料') return translate('知乎资料');
+  const prefix = '知乎资料 · ';
+  return title.startsWith(prefix) ? translate('知乎资料 · {0}', title.slice(prefix.length)) : title;
+}
+
 /** Convert old files locally, on demand, without adding a migration dialog. */
 export async function prepareExportForViewing(input:unknown){
   if (isZhihuInput(input) || isZhihuViewingData(input)) return validateExportForViewing(input);
@@ -16,7 +25,7 @@ export async function prepareExportForViewing(input:unknown){
   if (archive && typeof archive === 'object' && 'meeting' in archive) {
     const prepared = validateExportForViewing(archive);
     const { restoreMeetingDocument } = await import('./meetingExchange');
-    return { ...prepared, data: await restoreMeetingDocument(prepared.data) };
+    return { get verification() { return prepared.verification; }, data: await restoreMeetingDocument(prepared.data) };
   }
   if(archive&&archive.formatVersion>5)throw new UiError('文件版本比当前程序更新，请更新程序后再打开');
   const historical=archive&&typeof archive==='object'&&(archive.formatVersion<5
@@ -36,10 +45,11 @@ export function validateExportForViewing(input: unknown): { data: ExportData; ve
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new UiError('导出文件格式无效');
   const zhihu = isZhihuInput(input) || isZhihuViewingData(input);
   const archive = zhihu ? prepareZhihuForViewing(input) : input as ExportData;
-  let verification: string | null = zhihu ? translate('知乎导出文件：仅在本机阅览，回复关系调整与原文分开保存。') : null;
+  let verification: (() => string) | undefined = zhihu ? () => translate('知乎导出文件：仅在本机阅览，回复关系调整与原文分开保存。') : undefined;
   if (archive.format === 'gonglun-2') {
     const replay = replayArchive(archive);
-    verification = translate('记录连续性及资金守恒校验通过：{0} 次变更，{1} 条消息，{2} 个账户。运营余额 {3}，发行总量 {4}。', replay.changeCount, replay.messages.length, replay.accounts.size, replay.operating, replay.issued);
+    const counts = [replay.changeCount, replay.messages.length, replay.accounts.size, replay.operating, replay.issued];
+    verification = () => translate('记录连续性及资金守恒校验通过：{0} 次变更，{1} 条消息，{2} 个账户。运营余额 {3}，发行总量 {4}。', ...counts);
   }
   let data = archive;
   if (!data.scope || typeof data.scope.title !== 'string') {
@@ -78,7 +88,7 @@ export function validateExportForViewing(input: unknown): { data: ExportData; ve
     || !(view.classificationId === null || typeof view.classificationId === 'string'))) {
     throw new UiError('阅览设置格式无效');
   }
-  return { data, verification };
+  return { data, get verification() { return verification?.() ?? null; } };
 }
 
 export type UpdatableExportData = ExportData & Archive;

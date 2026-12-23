@@ -22,7 +22,7 @@ export default function RelatedMessages({rows=[],onNavigate,selectedUnits}:{rows
    const type=getMessageTypeLabel(message);
    const reference={messageId:message.id,revision:message.revision};
    return <div key={message.id} data-related-message-id={message.id} style={{border:'1px solid var(--line-7f1d1d)',borderRadius:4,padding:'2px 5px',overflowWrap:'anywhere'}}>
-    <MessageElement reference={reference} selected={selectedUnits?.some(unit=>isWholeMessageSelection(unit,message.id))} label={t('被反对的{0}消息', type)}><span style={{color:'var(--ink-94a3b8)'}}>【{type}】 </span><span style={{fontFamily:'monospace'}}>{message.id}</span></MessageElement>{' '}
+    <MessageElement reference={reference} selected={selectedUnits?.some(unit=>isWholeMessageSelection(unit,message.id))} label={t('被反对的{0}消息', type)}><span style={{color:'var(--ink-94a3b8)'}}>{t('【{0}】', type)} </span><span style={{fontFamily:'monospace'}}>{message.id}</span></MessageElement>{' '}
     <button type="button" onClick={()=>onNavigate?.(message.id)} title={t('查看容器消息 {0}', message.id)} style={{color:'var(--ink-a5b4fc)',background:'none',border:0,cursor:'pointer',fontSize:10}}>{t('查看')}</button>
    </div>;
   })}{rows.length>limit&&<button type="button" onClick={()=>setLimit(limit+5)}>{t('显示更多容器')}</button>}</div>}

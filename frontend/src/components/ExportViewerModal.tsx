@@ -3,7 +3,7 @@ import { useTranslation } from '../i18n/useTranslation';
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { ExportData } from '../api/client';
-import { validateExportForViewing,prepareExportForViewing } from '../utils/exportArchive';
+import { exportPreviewTitle, validateExportForViewing, prepareExportForViewing } from '../utils/exportArchive';
 import { inheritExportCacheReference, loadCachedExport, loadCachedNativeExport, loadLastExport, loadLastExportPreview, loadReferencedExport, loadExportNavigation, saveLastExport, type ExportCacheReference, type ExportNavigation } from '../utils/exportViewerCache';
 import { createExportViewerState } from '../utils/exportViewerSession';
 import { isZhihuViewingData } from '../utils/zhihuArchive';
@@ -78,7 +78,7 @@ export default function ExportViewerModal({ open, onClose }: Props) {
             const cached = await loadLastExport({ sourceOnly: true });
             if (cancelled || cached===null) return;
             const prepared=await prepareExportForViewing(cached);
-            if(!cancelled)setLastExport({ ...prepared, title: prepared.data.scope.title });
+            if(!cancelled)setLastExport({ data: prepared.data, title: prepared.data.scope.title, get verification() { return prepared.verification; } });
           })().catch(error=>{
             if(!cancelled)setCacheError(fileFailure('缓存 JSON 读取或转换失败\n{0}', error, 'unchanged', '本次处理已取消，原缓存未修改；可重新选择原 JSON 文件。'));
           });
@@ -203,6 +203,7 @@ export default function ExportViewerModal({ open, onClose }: Props) {
   const handleDragLeave = () => setDragging(false);
 
   if (!open) return null;
+  const lastTitle = lastExport && exportPreviewTitle(lastExport);
 
   return (
     <><PopupOverlay
@@ -225,8 +226,8 @@ export default function ExportViewerModal({ open, onClose }: Props) {
         <div data-dialog-body="true" className="viewer-source-list">
           {lastExport && (
             <button type="button" className="viewer-source-recent" disabled={opening}
-              aria-label={t('上次阅览：{0}', lastExport.title)} onClick={() => openData(lastExport.data, true, lastExport.reference)}>
-              <span><small>{t('继续上次阅览')}</small><strong>{lastExport.title}</strong></span>
+              aria-label={t('上次阅览：{0}', lastTitle)} onClick={() => openData(lastExport.data, true, lastExport.reference)}>
+              <span><small>{t('继续上次阅览')}</small><strong>{lastTitle}</strong></span>
               <span aria-hidden="true">›</span>
             </button>
           )}

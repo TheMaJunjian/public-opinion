@@ -1,4 +1,4 @@
-import { useTranslation } from '../../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../../i18n/useTranslation';
 import { useEffect, useRef, useState } from 'react';
 import type { FeedPreview, InvitationView } from '@gonglun/core';
 import { api } from '../../api';
@@ -17,7 +17,7 @@ export default function PublishedAnswerPicker({ row, choose }: {
   const page = usePage(JSON.stringify([owner, cursor]), signal => api.getContact(owner, cursor, signal));
   const current = useRef<AbortController | undefined>(undefined);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorNotice();
   useEffect(() => () => current.current?.abort(), []);
 
   async function read(preview: FeedPreview) {

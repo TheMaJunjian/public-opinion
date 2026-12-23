@@ -1,5 +1,5 @@
 import { getLocale } from '../i18n/messages';
-import { useTranslation } from '../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { api } from '../api';
 import { useAuth, useOptionalAuth } from '../context/AuthContext';
@@ -51,7 +51,7 @@ export default function SettlementPanel({ messageId, highlightRoundId, entryHigh
   const [rounds, setRounds] = useState<SettlementRoundItem[]>([]);
   const [activeRounds, setActiveRounds] = useState<SettlementRoundItem[]>([]);
   const [latestPersonalSettlement, setLatestPersonalSettlement] = useState<PersonalSettlement | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorNotice();
   const [creatingRound, setCreatingRound] = useState(false);
   const creatingRoundRef = useRef(false);
 
@@ -64,7 +64,7 @@ export default function SettlementPanel({ messageId, highlightRoundId, entryHigh
     const loadId = ++loadIdRef.current;
     try {
       setLoading(true);
-      setError(null);
+      setError('');
       const [stakesData, roundsData] = await Promise.all([
         api.getMessageStakes(messageId),
         api.getMessageRounds(messageId),
@@ -100,7 +100,7 @@ export default function SettlementPanel({ messageId, highlightRoundId, entryHigh
       }
     } catch (e: unknown) {
       if (loadId !== loadIdRef.current) return;
-      setError((e as Error)?.message ?? t('加载失败'));
+      setError(e instanceof Error ? e : '加载失败');
     } finally {
       if (loadId === loadIdRef.current) setLoading(false);
     }
@@ -141,7 +141,7 @@ export default function SettlementPanel({ messageId, highlightRoundId, entryHigh
     if (creatingRoundRef.current) return;
     creatingRoundRef.current = true;
     try {
-      setError(null);
+      setError('');
       setCreatingRound(true);
       const stype = filterSettlementType ?? 'TRUTH';
       const round = await api.createRound(messageId, { settlementType: stype,reference:viewedReference });
@@ -164,7 +164,7 @@ export default function SettlementPanel({ messageId, highlightRoundId, entryHigh
         });
       }
     } catch (e: unknown) {
-      setError((e as Error)?.message ?? t('创建轮次失败'));
+      setError(e instanceof Error ? e : '创建轮次失败');
     } finally {
       creatingRoundRef.current = false;
       setCreatingRound(false);
@@ -614,7 +614,7 @@ function ActiveRoundCard({ round, messageId, stakes, rounds, totalRoundStake, to
       {(settleNotice || isWaiting) && (
         <div role="status" className="text-xs text-[color:var(--ink-1d4ed8)] bg-[color:var(--surface-eff6ff)] border border-[color:var(--line-bfdbfe)] rounded px-3 py-2">
           {settleNotice || t('已请求终止，等待规则规定的截止时间')}
-          {localRound.endsAt && `（${new Date(localRound.endsAt).toLocaleString(getLocale())}）`}
+          {localRound.endsAt && t('（{0}）', new Date(localRound.endsAt).toLocaleString(getLocale()))}
         </div>
       )}
       {settleError && (
@@ -655,7 +655,7 @@ function ActiveRoundCard({ round, messageId, stakes, rounds, totalRoundStake, to
 
       {/* Vote Form */}
       <ArbitrationVoteForm direction={voteDirection} onDirection={value=>setVoteDirection(value as 'TRUE'|'FALSE')}
-        options={[{value:'TRUE',label:`${trueLabel}（PRO）`},{value:'FALSE',label:`${falseLabel}（CON）`}]}
+        options={[{value:'TRUE',label:trueLabel + t('（{0}）', 'PRO')},{value:'FALSE',label:falseLabel + t('（{0}）', 'CON')}]}
         amount={voteAmount} onAmount={value=>setVoteAmount(value===''?'':Number(value))}
         busy={voting||settling} voting={voting} onVote={()=>void handleVote()}/>
 

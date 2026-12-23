@@ -1,3 +1,4 @@
+import { getLocale } from '../i18n/messages';
 import { isCapturingPreview } from '../api/commandBatch';
 
 /**
@@ -26,7 +27,7 @@ export function debugLog(tag: string, msg: string) {
 /** 操作面板保留最近记录，不受调试开关影响。 */
 export function operationLog(action: string, details: string) {
   if (isCapturingPreview()) return;
-  const entry = { time: new Date().toLocaleTimeString('zh-CN'), action, details };
+  const entry = { time: new Date().toLocaleTimeString(getLocale()), action, details };
   operationEntries.push(entry);
   if (operationEntries.length > 100) operationEntries.shift();
   operationListeners.forEach(listener => listener([...operationEntries]));

@@ -1,4 +1,4 @@
-import { translate } from '../../i18n/messages';
+import { useTranslation } from '../../i18n/useTranslation';
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { hasReviewContext, REVIEW_CONTEXT_RELATION, reviewContextOf, sameReviewContext, type ReviewContext } from '@gonglun/core';
 import { displayDependencyIds } from '../../utils/displayDependency';
@@ -15,7 +15,11 @@ export function useBulkMessageSelection(
   reviewContext: ReviewContext | undefined,
 ) {
   const [enabled, setEnabled] = useState(false);
-  const [notice, setNotice] = useState('');
+  const t = useTranslation();
+  const [skipped, setSkipped] = useState<{ attached: number; source: number } | null>(null);
+  const reasons = skipped && [skipped.attached && t('{0} 条附属记录', skipped.attached),
+    skipped.source && t('{0} 条已在来源集合中的消息', skipped.source)].filter(Boolean);
+  const notice = reasons?.length ? t('上次批量选择略过 {0}', reasons.join(t('、'))) : '';
   const selection = useMemo<BulkMessageSelection | undefined>(() => {
     if (!enabled) return;
     const sources = new Set(sourceUnits.map(unit => unit.messageId));
@@ -45,14 +49,13 @@ export function useBulkMessageSelection(
             return next.length === previous.length ? previous : next;
           });
         }
-        const skipped = [attached && translate('{0} 条附属记录', attached), source && translate('{0} 条已在来源集合中的消息', source)].filter(Boolean);
-        setNotice(skipped.length ? translate('上次批量选择略过 {0}', skipped.join(translate('、'))) : '');
+        setSkipped(attached || source ? { attached, source } : null);
       },
     };
   }, [enabled, sourceUnits, setDraftUnits, reviewContext]);
   function toggle() {
     setEnabled(previous => !previous);
-    setNotice('');
+    setSkipped(null);
   }
   return { selection, toggle, notice };
 }

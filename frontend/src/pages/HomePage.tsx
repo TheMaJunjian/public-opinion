@@ -1,3 +1,5 @@
+import { getLocale } from '../i18n/messages';
+import { sourceLocale } from '../i18n/locales';
 import { useTranslation } from '../i18n/useTranslation';
 import { lazy, Suspense, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -31,8 +33,9 @@ export default function HomePage() {
   }
   return <section aria-label={t('公论')} className="home-page" style={{ width: '100%', maxWidth: 680, boxSizing: 'border-box', margin: '64px auto', padding: 32, color: 'var(--text-primary)' }}>
     <div className="home-background-motto" aria-hidden="true">
-      {['大道唯争', '百无禁忌'].map(motto => <svg key={motto} viewBox="0 0 100 400" focusable="false">
-        {[...motto].map((character, index) => <text key={character} x="50" y={88 + index * 100} textLength="96" lengthAdjust="spacingAndGlyphs">{character}</text>)}
+      {[t('大道唯争'), t('百无禁忌')].map(motto => <svg key={motto} viewBox="0 0 100 400" focusable="false">
+        {getLocale() !== sourceLocale ? <text transform="translate(34 200) rotate(90)" style={{ fontSize: 44 }} textLength="382" lengthAdjust="spacingAndGlyphs">{motto}</text>
+          : [...motto].map((character, index) => <text key={character} x="50" y={88 + index * 100} textLength="96" lengthAdjust="spacingAndGlyphs">{character}</text>)}
       </svg>)}
     </div>
     <h1 style={{ fontSize: 30, fontWeight: 700, marginBottom: 12 }}>{t('公论')}</h1>

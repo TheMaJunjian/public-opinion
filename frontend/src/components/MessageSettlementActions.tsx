@@ -25,7 +25,7 @@ export default function MessageSettlementActions({ messageId, counts, openMessag
   function reviewActions(review:ModerationSummary,source:boolean){
     const address={messageId:review.messageId,revision:review.revision};
     const sourceAddress=source?t('来源 {0} 第 {1} 版', review.messageId, review.revision):'';
-    const suffix=source?`（${sourceAddress}）`:'';
+    const suffix=source?t('（{0}）',sourceAddress):'';
     const reason=moderation?.subjectLabel?.(review.messageId)==='这条理由';
     const arbitration=reason?t('审核这条理由'):t('审核仲裁');
     const canOpen=!!moderation||local?.available.has(JSON.stringify([address.messageId,address.revision]));

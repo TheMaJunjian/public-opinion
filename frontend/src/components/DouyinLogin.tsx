@@ -1,5 +1,5 @@
 import { translate } from '../i18n/messages';
-import { useTranslation } from '../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { discussionReturnPath, PARTICIPATION_AGREEMENT_VERSION } from '@gonglun/core';
@@ -62,7 +62,7 @@ export function DouyinLoginReturn() {
   const [name, setName] = useState('');
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorNotice();
   const failure = result === 'confirmed' ? (status && !pending ? failures.expired : '') :
     (Object.hasOwn(failures, result) ? failures[result] : failures.expired);
   async function complete(event: React.FormEvent) {
@@ -74,7 +74,7 @@ export function DouyinLoginReturn() {
       if (!pending.name) localStorage.setItem('registration-guide-pending', 'true');
       navigate(returnTo, {replace:true});
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t('登录失败，请重试'));
+      setError(cause instanceof Error ? cause : '登录失败，请重试');
       setBusy(false);
     }
   }

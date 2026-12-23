@@ -1,5 +1,5 @@
 import { translate } from '../i18n/messages';
-import { useTranslation } from '../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { ExportData } from '../api/client';
@@ -205,7 +205,7 @@ export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey
     : git?.report?.live ? gitStreamLabels[git.report.live] : t('自动');
   const feishuLink = feishu && feishuJoinLink(feishu.source, feishu.invite, feishuDocumentHost(feishu.source));
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
-  const [error, setError] = useState(''), [notice, setNotice] = useState('');
+  const [error, setError] = useErrorNotice(), [notice, setNotice] = useState('');
   const lock = useRef(false), trigger = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => { if (open) closeButton.current?.focus({ preventScroll: true }); }, [open]);
@@ -214,7 +214,7 @@ export default function OfflineMeetingExchange({ data, onSave, viewerInstanceKey
     if (lock.current) return;
     lock.current = true; setBusy(true); setError(''); setNotice('');
     try { setNotice(await work()); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : t('会议文件处理失败')); }
+    catch (cause) { setError(cause instanceof Error ? cause : '会议文件处理失败'); }
     finally { lock.current = false; setBusy(false); }
   }
   const save = (value: unknown, name: string) => {

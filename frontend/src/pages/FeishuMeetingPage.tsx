@@ -1,3 +1,4 @@
+import { systemLabel } from '../i18n/messages';
 import { useTranslation } from '../i18n/useTranslation';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -20,7 +21,7 @@ function JoinTable({ source }: { source: FeishuMeetingSource }) {
   const { hash, search, state } = useLocation();
   const navigate = useNavigate();
   const path = feishuJoinPath(source);
-  const [error, setError] = useState<string>(state?.inviteError ?? (state?.feishuSetupRequired ? t('本站尚未配置飞书会议存储。') : state?.feishuDocumentAccess ? t('飞书应用尚未取得这张表的访问权限。') : ''));
+  const [error, setError] = useState<string>(state?.inviteError ?? (state?.feishuSetupRequired ? '本站尚未配置飞书会议存储。' : state?.feishuDocumentAccess ? '飞书应用尚未取得这张表的访问权限。' : ''));
   const [setup, setSetup] = useState<'open' | 'dismissed' | null>(state?.feishuSetupRequired ? 'open' : null);
   const [documentAccess, setDocumentAccess] = useState(state?.feishuDocumentAccess === true);
   const [inviteRequired, setInviteRequired] = useState(state?.feishuInviteRequired ?? (Boolean(state?.inviteError) && !state?.feishuDocumentAccess && !state?.feishuSetupRequired));
@@ -82,7 +83,7 @@ function JoinTable({ source }: { source: FeishuMeetingSource }) {
   }, [hash, search, path, requestedPath, loading, accountId, navigate, baseToken, tableId, state, attempt]);
 
   return <>{error ? <>
-    <p role="alert" className="viewer-source-error">{error}</p>
+    <p role="alert" className="viewer-source-error">{systemLabel(error)}</p>
     {setup && <>
       <button type="button" style={dialogStyles.button} onClick={() => setSetup('open')}>{t('查看飞书配置步骤')}</button>
       <FeishuSetupDialog open={setup === 'open' && !!accountId && !loading} onClose={() => setSetup('dismissed')}

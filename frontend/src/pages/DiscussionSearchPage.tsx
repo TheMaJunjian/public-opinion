@@ -1,4 +1,4 @@
-import { systemLabel } from '../i18n/messages';
+import { errorLabel, systemLabel } from '../i18n/messages';
 import { useTranslation } from '../i18n/useTranslation';
 import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -134,7 +134,7 @@ export default function DiscussionSearchPage() {
       <div ref={list} className="search-results" onClick={remember} aria-busy={!!view.loading} style={{ minHeight: view.placeholderHeight }}>
         {view.items.map(item => <Result key={item.id} item={item} />)}
       </div>
-      {view.error && <div className="reader-alert" role="alert">{view.error}
+      {view.error && <div className="reader-alert" role="alert">{errorLabel(view.error)}
         <button type="button" onClick={() => void run(view.retry!)}>{view.retry === 'search' && view.items.length ? t('重新搜索') : t('重试')}</button>
       </div>}
       {!view.loading && !view.error && !view.items.length && !view.nextCursor &&

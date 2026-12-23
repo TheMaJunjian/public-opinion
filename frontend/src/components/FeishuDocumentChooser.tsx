@@ -1,4 +1,4 @@
-import { useTranslation } from '../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getFeishuStatus } from '../api/client';
@@ -14,7 +14,7 @@ export default function FeishuDocumentChooser({ disabled = false, expanded = fal
   const t = useTranslation();
   const navigate = useNavigate();
   const [link, setLink] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorNotice();
   const [privateMeeting, setPrivateMeeting] = useState(false);
   const [disclosed, setDisclosed] = useState(false);
   const [setupRequired, setSetupRequired] = useState(false);
@@ -41,7 +41,7 @@ export default function FeishuDocumentChooser({ disabled = false, expanded = fal
       onSelect?.();
     } catch (cause) {
       opening.current = false;
-      setError(cause instanceof Error ? cause.message : t('请检查飞书数据表链接。'));
+      setError(cause instanceof Error ? cause : '请检查飞书数据表链接。');
     }
   }
   async function checkSetup(signal: AbortSignal): Promise<boolean> {

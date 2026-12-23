@@ -1,4 +1,4 @@
-import { useTranslation } from '../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useLocation, useMatch, useNavigate } from 'react-router-dom';
@@ -15,7 +15,7 @@ export default function CloudMeetingLogout({ closeViewers }: { closeViewers: (re
   const [stage, setStage] = useState<'confirm' | 'working' | 'done' | 'error' | null>(null);
   const [includeGonglun, setIncludeGonglun] = useState(false);
   const [wpsAccountAction, setWpsAccountAction] = useState<'visit' | 'stay' | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorNotice();
   const busy = useRef(false), observed = useRef(cloudLogoutStamp());
   const pendingLegacy = useRef<LegacyLogoutTarget>();
   const latestLocation = useRef(location);
@@ -76,7 +76,7 @@ export default function CloudMeetingLogout({ closeViewers }: { closeViewers: (re
         finishLegacyCleanup(verifiedId);
         pendingLegacy.current = undefined;
         setStage(null);
-      } catch { setError(t('本标签页未能清除云端讨论的登录状态，请重试。')); setStage('error'); }
+      } catch { setError('本标签页未能清除云端讨论的登录状态，请重试。'); setStage('error'); }
     };
     const storage = (event: StorageEvent) => { if (event.key === CLOUD_LOGOUT_KEY) void receive(); };
     window.addEventListener(CLOUD_LOGOUT_REQUEST, request);
@@ -119,7 +119,7 @@ export default function CloudMeetingLogout({ closeViewers }: { closeViewers: (re
       if (wpsAccountAction === 'visit') window.location.assign('https://account.wps.cn/usercenter/');
       setStage('done');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t('清除登录状态失败，请重试。'));
+      setError(cause instanceof Error ? cause : '清除登录状态失败，请重试。');
       setStage('error');
     } finally { busy.current = false; }
   }

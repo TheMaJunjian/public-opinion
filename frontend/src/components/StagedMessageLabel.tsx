@@ -32,7 +32,7 @@ export default function StagedMessageLabel({ messageId, message, status, content
       border: selected ? '1px solid var(--line-38bdf8)' : '1px solid transparent',
       background: selected ? 'var(--surface-123047)' : 'transparent', color: 'var(--ink-eee)', fontSize: 12,
       cursor: 'pointer', overflowWrap: 'anywhere' }}>
-    <span style={{ color: 'var(--ink-94a3b8)' }}>【{getMessageTypeLabel(message)}】 </span>
+    <span style={{ color: 'var(--ink-94a3b8)' }}>{t('【{0}】', getMessageTypeLabel(message))} </span>
     <span style={{ whiteSpace: selected ? 'pre-wrap' : 'normal', fontFamily: selected ? 'inherit' : 'monospace' }}>
       {selected ? messageText || t('（暂无消息内容）') : messageId}
     </span>

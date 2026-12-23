@@ -1,9 +1,10 @@
+import { relationDisplayName } from '../i18n/relations';
 import { useTranslation } from '../i18n/useTranslation';
 import { useState, type CSSProperties } from 'react';
 import { EdgeLabelSkin, EdgeSkin, FrameSkin } from './GraphSkin';
 import { SkinOrnament, TypeOrnament } from './StakeTierBadge';
 import type { Theme } from './theme';
-import { STAKE_TIER_RANGES } from '../utils/stakeAppearance';
+import { stakeTierRange } from '../utils/stakeAppearance';
 
 export default function ThemeTierPreview({ theme }: { theme: Theme }) {
   const t = useTranslation();
@@ -14,7 +15,7 @@ export default function ThemeTierPreview({ theme }: { theme: Theme }) {
   if (theme === 'gpt') return <p>{t('原版沿用原来的消息外观，不启用四档材质。选择另一种风格可查看四种载体的等级对照。')}</p>;
   const names = theme === 'gpt-arena' ? [t('素面'), t('精工'), t('辉光'), t('星铸')] : [t('素纸'), t('压边'), t('洒金'), t('鎏金装裱')];
   const paper = theme === 'opus-paper';
-  const types: Record<string, string> = carrier === 'edge' ? { reference: t('引用'), reply: t('回复'), annotation: t('注释'), notification: t('通知'), agree: t('赞同'), disagree: t('反对') }
+  const types: Record<string, string> = carrier === 'edge' ? { reference: t('引用'), reply: t('回复'), annotation: t('注释'), notification: relationDisplayName('notify'), agree: t('赞同'), disagree: t('反对') }
     : carrier === 'frame' ? { classify: t('分类'), summary: t('总结'), merge: t('归并'), arrange: t('排列') }
       : { normal: t('文本'), summary: t('总结'), classify: t('分类'), merge: t('归并'), arrange: t('排列'), governance: t('治理'), correct: t('更正') };
   const previewType = type in types ? type : Object.keys(types)[0];
@@ -32,7 +33,7 @@ export default function ThemeTierPreview({ theme }: { theme: Theme }) {
       {carrier === 'content' && <label><input type="checkbox" checked={reading} onChange={event => setReading(event.target.checked)} />{t('叠加定位、片段与已阅')}</label>}
     </div>}
     <div className="theme-carrier-grid">{names.map((name, level) => <div className="theme-carrier-column" key={level}>
-      <div className="theme-carrier-heading"><b>L{level}</b> {name}<small>{STAKE_TIER_RANGES[level]}</small></div>
+      <div className="theme-carrier-heading"><b>L{level}</b> {name}<small>{stakeTierRange(level)}</small></div>
       {carrier === 'content' && <div className="stake-tier-example" data-stake-level={level} data-skin-type={paper ? previewType : undefined}
         data-whole-selected={paper && selected || undefined} data-view-target={paper && reading || undefined} style={previewStyle}>
         <SkinOrnament /><span data-skin-type-label={paper || undefined}>{paper ? types[previewType] : t('消息正文')}</span>

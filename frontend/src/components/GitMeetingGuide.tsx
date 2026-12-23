@@ -22,7 +22,7 @@ export function GitLiveSetup() {
     <p>{t('管理员为仓库设置一次，所有讨论 Issue 共用同一套贡献点规则。参会者只需在登记的公论站点打开 Issue 链接。')}</p>
     <p><strong>{t('每条文字或关系消耗 1 点。')}</strong>{t('成员登录 GitHub 后，每累计前台使用 1 分钟获得 1 点。 同一账号在多场讨论中的重叠时长只计一次。阅读不消耗贡献点。')}</p>
     <ol>
-      <li>{t('准备好启用 Issues 的仓库。在仓库的 Actions 变量 ')}<code>GONGLUN_PUBLIC_ORIGIN</code>{t(' 填写部署了公论后端的 HTTPS 站点地址。 私有仓库还需设置仅可读取本仓库 Issues 的 Actions 密钥 ')}<code>GONGLUN_ARCHIVE_READ_TOKEN</code>。</li>
+      <li>{t('准备好启用 Issues 的仓库。在仓库的 Actions 变量 ')}<code>GONGLUN_PUBLIC_ORIGIN</code>{t(' 填写部署了公论后端的 HTTPS 站点地址。 私有仓库还需设置仅可读取本仓库 Issues 的 Actions 密钥 ')}<code>GONGLUN_ARCHIVE_READ_TOKEN</code>{t('。')}</li>
       <li><a href={href} download="gonglun-points.yml">{t('下载贡献点工作流')}</a>{t('，提交到默认分支的 ')}<code>.github/workflows/gonglun-points.yml</code>{t('。 允许初始化任务写入 Issues、归档任务提交到默认分支，确认工作流运行成功。')}</li>
       <li>{t('新建或进入讨论，已打开的讨论可点“会议交换 → 立即同步”。看到“会议交换 · 实时”后，点“复制加入信息”邀请成员。')}</li>
     </ol>

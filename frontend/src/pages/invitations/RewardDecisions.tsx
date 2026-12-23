@@ -83,7 +83,7 @@ export function DecisionForm({ owner, id, selection, done }: {
   const immediately = amounts(ready);
   const needsReason = action === 'REVIEW' || action === 'DISPUTE';
   const valid = !!numbers.length && (!needsReason || !!content.trim()) && (action !== 'REVIEW' || !!vote);
-  const label = action === 'CONFIRM' ? (numbers.length > 4 ? t('确认已选的 {0} 问', numbers.length) : t('确认第 {0} 问', numbers.join('、'))) :
+  const label = action === 'CONFIRM' ? (numbers.length > 4 ? t('确认已选的 {0} 问', numbers.length) : t('确认第 {0} 问', numbers.join(t('、')))) :
     action === 'RETURN' ? t('确认退回 {0} 点', total) : action === 'DISPUTE' ? t('提交异议') : t('提交裁决意见');
 
   async function submit(version: number) {
@@ -96,7 +96,7 @@ export function DecisionForm({ owner, id, selection, done }: {
   return <fieldset disabled={busy} className="invite-stack reward-confirm">
     <div role="status" className="invite-highlight">
       {!numbers.length ? t('请勾选上方要处理的问题。') : <>
-        <strong>{t('已选第 {0} 问 · 报酬共 {1} 点', numbers.join('、'), total)}</strong>
+        <strong>{t('已选第 {0} 问 · 报酬共 {1} 点', numbers.join(t('、')), total)}</strong>
         {mine > 0 && <span>{t('，其中我出资 {0} 点', mine)}</span>}
         {action === 'CONFIRM' && <p>
           {immediately > 0 && t('确认后可立即支付 {0} 点。', immediately)}

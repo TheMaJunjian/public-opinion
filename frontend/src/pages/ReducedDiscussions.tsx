@@ -1,4 +1,4 @@
-import { useTranslation } from '../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { FeedPreview } from '@gonglun/core';
@@ -15,7 +15,7 @@ function ReducedList({ saving, restore }: Props) {
   const [rows, setRows] = useState<FeedPreview[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorNotice();
   const [restored, setRestored] = useState(false);
   const request = useRef<AbortController>();
 
@@ -31,7 +31,7 @@ function ReducedList({ saving, restore }: Props) {
         .map(row => [row.id, row])).values()]);
       setCursor(result.nextCursor);
     } catch (failure) {
-      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : t('列表暂时无法读取'));
+      if (!controller.signal.aborted) setError(failure instanceof Error ? failure : '列表暂时无法读取');
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }

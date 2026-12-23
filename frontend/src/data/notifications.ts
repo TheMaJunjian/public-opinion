@@ -1,4 +1,5 @@
-import { translate } from '../i18n/messages';
+import { sourceLocale } from '../i18n/locales';
+import { getLocale, systemLabel, translate } from '../i18n/messages';
 import type {NotificationItem} from '@gonglun/core';
 
 /** Transient router state, never part of a permalink or shared invitation. */
@@ -36,6 +37,24 @@ export function groupNotifications(items: NotificationItem[]) {
     group.push(item); groups.set(item.kind, group);
   }
   return [...groups.values()];
+}
+
+/** The server keeps the action that was recorded at delivery. Only parse
+ * these generated invitation labels, never the excerpts or actor names. */
+export function notificationAction(item: Pick<NotificationItem, 'action' | 'invitationId'>) {
+  const { action } = item;
+  if (!item.invitationId || getLocale() === sourceLocale) return systemLabel(action);
+  const match = /^(回应了|补答了|对)?第 (\d+(?:、\d+)*) 问(提出了异议|报酬已(支付|退回) (\d+) 点)?$/.exec(action);
+  if (!match) return systemLabel(action);
+  const [, verb, list, suffix, outcome, amount] = match;
+  const multiple = list.includes('、');
+  const numbers = list.split('、').join(translate('、'));
+  if (verb === '回应了' && !suffix) return translate(multiple ? '回应了以下问题：{0}' : '回应了第 {0} 问', numbers);
+  if (verb === '补答了' && !suffix) return translate(multiple ? '补答了以下问题：{0}' : '补答了第 {0} 问', numbers);
+  if (verb === '对' && suffix === '提出了异议') return translate(multiple ? '对以下问题提出了异议：{0}' : '对第 {0} 问提出了异议', numbers);
+  if (!verb && outcome === '支付') return translate(multiple ? '以下问题的报酬已支付 {1} 点：{0}' : '第 {0} 问报酬已支付 {1} 点', numbers, amount);
+  if (!verb && outcome === '退回') return translate(multiple ? '以下问题的报酬已退回 {1} 点：{0}' : '第 {0} 问报酬已退回 {1} 点', numbers, amount);
+  return action;
 }
 
 export function notificationTypeLabel(kind: string): string {

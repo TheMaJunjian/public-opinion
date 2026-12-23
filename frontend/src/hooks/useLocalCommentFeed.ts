@@ -1,3 +1,4 @@
+import { useErrorNotice } from '../i18n/useTranslation';
 import { systemLabel, translate } from '../i18n/messages';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { ExportData } from '../api/client';
@@ -67,7 +68,7 @@ export function useLocalCommentFeed(options: Options) {
   const [active, setActive] = useState(false);
   const [report, setReport] = useState('');
   const [queueFull, setQueueFull] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorNotice();
   const [ranked, setRanked] = useState(false);
   const [useModel, setUseModel] = useState(hasLocalCommentMatcher);
   const [countStances, setCountStances] = useState(true);
@@ -126,7 +127,7 @@ export function useLocalCommentFeed(options: Options) {
   const chosen = options.selectionId && options.source?.messages.find(row=>row.id===options.selectionId);
   const takeDown = chosen && chosen.kind === 'TEXT' && canTakeDown(chosen) ? async () => {
     try {await change(source=>takeDownComment(source,chosen.id));}
-    catch (cause) {setError(cause instanceof Error ? cause.message : translate('下屏失败，请稍后重试。'));}
+    catch (cause) {setError(cause instanceof Error ? cause : '下屏失败，请稍后重试。');}
   } : undefined;
   function stop() {
     current.current?.abort();
@@ -148,7 +149,7 @@ export function useLocalCommentFeed(options: Options) {
       if (signal.aborted) return;
       stop();
       if (!(cause instanceof DOMException && cause.name === 'AbortError'))
-        setError(cause instanceof Error ? cause.message : translate('跟读失败，请检查文件权限。'));
+        setError(cause instanceof Error ? cause : '跟读失败，请检查文件权限。');
     };
     try {
       const [handle] = await picker.call(panel?.owner ?? window, { multiple: false, types: [

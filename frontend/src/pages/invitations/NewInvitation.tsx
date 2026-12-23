@@ -1,4 +1,4 @@
-import { useTranslation } from '../../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../../i18n/useTranslation';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -20,7 +20,7 @@ function Picker({ selected, choose }: { selected?: ContactCard; choose: (person?
   const t = useTranslation();
   const [query, setQuery] = useState('');
   const [people, setPeople] = useState<ContactCard[]>();
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorNotice();
   useEffect(() => {
     if (selected) return;
     const controller = new AbortController();
@@ -187,7 +187,7 @@ function Existing({ id, first, cursor }: { id: string; first: InvitationView[]; 
   const [rows, setRows] = useState(first);
   const [next, setNext] = useState(cursor);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorNotice();
   async function more() {
     setLoading(true);
     try {

@@ -1,3 +1,4 @@
+import { displayAuthor } from '../../../utils/messageDisplay';
 import { relationDisplayName } from '../../../i18n/relations';
 import { getLocale } from '../../../i18n/messages';
 import { useTranslation } from '../../../i18n/useTranslation';
@@ -57,7 +58,7 @@ export default function ClassificationHeader({ recordCategory, reviewFolder=fals
                   {currentClassifyRelMsg && <span><span>{currentClassifyRelMsg.id}</span><MessageDisplayMarker messageId={currentClassifyRelMsg.id} /></span>}
                   {correctionRecords}
                   {!isRouteScope && <span>{beforeAuthor}<span style={{ fontWeight: 600, color: "var(--ink-cbd5e1)" }}>
-                    {currentClassifyRelMsg?.author ?? (question ? t('作者未记录') : t('系统'))}
+                    {currentClassifyRelMsg?.author ? displayAuthor(currentClassifyRelMsg, currentClassifyRelMsg.author) : (question ? t('作者未记录') : t('系统'))}
                   </span>{afterAuthor}</span>}
                   <span>{t('💬 {0} 条观点', classifyTargetCount)}</span>
                   {!isRouteScope && currentClassifyRelMsg && (question || classificationTime) && <span>{question ? questionTime : classificationTime}</span>}

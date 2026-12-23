@@ -1,5 +1,5 @@
 import { getLocale, translate } from '../i18n/messages';
-import { useTranslation } from '../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import { messageScopePath } from '../utils/messageRoutes';
 import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -48,7 +48,7 @@ export default function StanceHistoryPanel({ userId, scopeMessageId }: Props) {
   const t = useTranslation();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorNotice();
   const [relations, setRelations] = useState<StanceRelation[]>([]);
   const [stakes, setStakes] = useState<StanceStake[]>([]);
   const [tags, setTags] = useState<StanceTag[]>([]);
@@ -57,7 +57,7 @@ export default function StanceHistoryPanel({ userId, scopeMessageId }: Props) {
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      setError(null);
+      setError('');
       const firstPage = await api.getUserStances(userId, { scopeMessageId, page: 1, limit: STANCE_PAGE_SIZE });
       const pageCount = Math.max(
         1,
@@ -75,7 +75,7 @@ export default function StanceHistoryPanel({ userId, scopeMessageId }: Props) {
       setStakes(pages.flatMap(page => page.stances.stakes));
       setTags(pages.flatMap(page => page.stances.tags ?? []));
     } catch (e: unknown) {
-      setError((e as Error)?.message ?? t('加载失败'));
+      setError(e instanceof Error ? e : '加载失败');
     } finally {
       setLoading(false);
     }

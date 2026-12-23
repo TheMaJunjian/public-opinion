@@ -30,7 +30,7 @@ export function selectedInvitation(message: DemoMessage, units?: readonly UnitSe
   const one = ranges.length === 1;
   return {
     path: selectionPath(message.id, { revision, partId, range: one ? ranges[0] : undefined, items: one ? [] : ranges }),
-    label: one ? '请回应选段' : '请回应这 ' + ranges.length + ' 问',
+    label: one ? translate('请回应选段') : translate('请回应这 {0} 问', ranges.length),
   };
 }
 

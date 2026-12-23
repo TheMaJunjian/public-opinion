@@ -1,4 +1,7 @@
-import { useTranslation } from '../i18n/useTranslation';
+import { displayAuthor } from '../utils/messageDisplay';
+import { archiveNoticeText } from '../i18n/archiveNotice';
+import { systemLabel } from '../i18n/messages';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { UnitSelection } from '../utils/modelBridge';
 import { zhihuStanceReference, zhihuWholeMessageUnit } from '../utils/zhihuSelection';
@@ -45,7 +48,7 @@ export default function ZhihuReplyEditor({ data, sourceUnits, targetUnits, draft
   const t = useTranslation();
   const [busy, setBusy] = useState(false), saving = useRef(false);
   const sendingProgress = useWorkbenchSendingProgress(busy, 'local');
-  const [notice, setNotice] = useState(''), [error, setError] = useState('');
+  const [notice, setNotice] = useState(''), [error, setError] = useErrorNotice();
   const [missingOpen, setMissingOpen] = useState(false), [missingPage, setMissingPage] = useState(0);
   const [content, setContent] = useState(''), [direction, setDirection] = useState<'vertical' | 'horizontal'>('vertical');
   const [fallbackCorrectionMode, setFallbackCorrectionMode] = useState<'text-correction' | 'width-adjustment'>('text-correction');
@@ -137,13 +140,18 @@ export default function ZhihuReplyEditor({ data, sourceUnits, targetUnits, draft
     }
     return numbers;
   }, [data.zhihu.archive.comments]);
+  const sourceAuthor = (id: string) => {
+    const meta = data.zhihu.byMessageId[id];
+    return meta?.authorName && displayAuthor({ authorId: messageById.get(id)?.authorId, missingAuthor: meta.missingAuthor }, meta.authorName);
+  };
   const describe = (id: string) => {
     const meta = data.zhihu.byMessageId[id], message = messageById.get(id);
-    const text = (getRelationTitle(message?.relationPayload as RelationPayload | undefined) || message?.content)?.replace(/\s+/g, ' ').slice(0, 48) || t('无文字正文');
+    const title = getRelationTitle(message?.relationPayload as RelationPayload | undefined);
+    const text = ((title && title === meta?.generatedTitle ? systemLabel(title) : title) || message?.content)?.replace(/\s+/g, ' ').slice(0, 48) || t('无文字正文');
     const number = meta?.kind === 'comment' ? commentNumbers.get(JSON.stringify([meta.threadId, meta.sourceId])) : undefined;
     const itemType = meta?.threadId.startsWith('answer:') ? t('回答') : meta?.threadId.startsWith('article:') ? t('文章') : meta?.threadId.startsWith('pin:') ? t('想法') : t('作品');
     const isOriginal = meta && ['item', 'comment', 'question'].includes(meta.kind);
-    return `${meta?.kind === 'item' ? itemType : meta?.kind === 'question' ? t('问题') : number ? t('第{0}条评论', number) : t('消息')} · ${meta?.authorName || (isOriginal ? t('作者未记录') : t('本地整理'))} · ${text}`;
+    return `${meta?.kind === 'item' ? itemType : meta?.kind === 'question' ? t('问题') : number ? t('第{0}条评论', number) : t('消息')} · ${sourceAuthor(id) || (isOriginal ? t('作者未记录') : t('本地整理'))} · ${text}`;
   };
   const labels = { REPLY: t('回复'), AGREE: t('赞同'), DISAGREE: t('反对'), CLASSIFY: t('分类'), SUMMARY: t('总结'), MERGE: t('归并'), ARRANGE: t('排列'), CORRECT: t('更正') };
   async function apply(change: () => ZhihuViewingData | Promise<ZhihuViewingData>, message: string, clearSelection = false) {
@@ -158,7 +166,7 @@ export default function ZhihuReplyEditor({ data, sourceUnits, targetUnits, draft
         !== JSON.stringify([data.zhihu.overrides, data.zhihu.localOperations]);
       await onSave(next); setNotice(changed ? message : t('阅览设置已保存；关系没有变化。'));
       if (clearSelection) { setContent(''); onSent?.(); }
-    } catch (failure) { setError(failure instanceof Error ? failure.message : t('保存失败，请重试。')); }
+    } catch (failure) { setError(failure instanceof Error ? failure : '保存失败，请重试。'); }
     finally { saving.current = false; setBusy(false); sendingProgress.finish(); }
   }
 
@@ -244,14 +252,17 @@ export default function ZhihuReplyEditor({ data, sourceUnits, targetUnits, draft
       <ul style={{ margin: '6px 0', paddingLeft: 20 }}>{selectedIds.map(id => {
         const meta = data.zhihu.byMessageId[id]; if (!meta) return null;
         const correctedFields = getZhihuCorrectableFields(data, id).filter(field => field.localCorrectionId);
-        return <li key={id} style={{ marginBottom: 6 }}>{meta.authorName || t('作者未记录')} · {meta.createdAtText || meta.createdAt || t('时间未记录')}
-          {!!correctedFields.length && <span>{t(' · 本地补充：{0}（原始记录保留）', correctedFields.map(field => field.label).join('、'))}</span>}
-          {meta.sourceLabels.length > 0 && <span>{t(' · 原站标签：{0}', meta.sourceLabels.join('、'))}</span>}
+        return <li key={id} style={{ marginBottom: 6 }}>{sourceAuthor(id) || t('作者未记录')} · {meta.createdAtText || meta.createdAt || t('时间未记录')}
+          {!!correctedFields.length && <span>{t(' · 本地补充：{0}（原始记录保留）', correctedFields.map(field => field.label).join(t('、')))}</span>}
+          {meta.sourceLabels.length > 0 && <span>{t(' · 原站标签：{0}', (meta.kind === 'local-correction'
+            ? meta.sourceLabels.map(systemLabel) : meta.sourceLabels).join(t('、')))}</span>}
           {meta.sourceUrl && <> · <a href={meta.sourceUrl} target="_blank" rel="noreferrer">{t('查看知乎原文')}</a></>}
         </li>;
       })}</ul>
     </details>}
-    {data.zhihu.warnings.length > 0 && <details><summary>{t('原文件提示（{0}）', data.zhihu.warnings.length)}</summary><ul>{data.zhihu.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></details>}
+    {data.zhihu.warnings.length > 0 && <details><summary>{t('原文件提示（{0}）', data.zhihu.warnings.length)}</summary><ul>{data.zhihu.warnings.map((warning, index) => <li key={index}>
+      {data.zhihu.warningDetails?.[index] ? archiveNoticeText(data.zhihu.warningDetails[index]) : warning}
+    </li>)}</ul></details>}
     <p style={{ margin: 0, opacity: 0.75 }}>{t('{0}要保存 JSON 文件，请使用“下载阅览文件”{1}', notice ? t('已保存到当前浏览器。') : t('本地操作保存到当前浏览器。'), nativeDocument ? t('，可下载新文件或选择已有阅览文件更新。') : t('；不会覆盖打开的原文件。'))}</p>
     </section>
   </section>;

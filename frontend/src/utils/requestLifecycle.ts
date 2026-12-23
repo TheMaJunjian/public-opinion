@@ -1,15 +1,15 @@
-import { translate } from '../i18n/messages';
+import { errorLabel, translate, UiError } from '../i18n/messages';
 export const REQUEST_TIMEOUT_MS = 20_000;
 export const LONG_OPERATION_MS = 800;
 
-export class RequestTimeoutError extends Error {
-  constructor() { super(translate('请求等待超时，请稍后重试')); this.name = 'RequestTimeoutError'; }
+export class RequestTimeoutError extends UiError {
+  constructor() { super('请求等待超时，请稍后重试'); this.name = 'RequestTimeoutError'; }
 }
 
-export class UncertainRequestError extends Error {
+export class UncertainRequestError extends UiError {
   readonly requestId?: string;
   constructor(cause: unknown, requestId?: string) {
-    super(translate('请求结果尚未确认，请先核对记录；重试将核对同一笔请求。'), { cause });
+    super('请求结果尚未确认，请先核对记录；重试将核对同一笔请求。', undefined, { cause });
     this.name = 'UncertainRequestError'; this.requestId = requestId;
   }
 }
@@ -86,12 +86,16 @@ export function beginRequestOperation(label: string, quiet = false, owner = requ
   }, LONG_OPERATION_MS));
   return {
     discard() { removeOperation(id); },
-    finish(state: Exclude<OperationState, 'pending'>, message?: string) {
+    finish(state: Exclude<OperationState, 'pending'>, notice?: string | Error) {
       clearTimeout(timers.get(id)); timers.delete(id);
       const entry = operations.find(operation => operation.id === id);
       if (!entry) return;
       if (state === 'confirmed' && (!entry.long || entry.quiet)) { removeOperation(id); return; }
-      operations = operations.map(operation => operation.id === id ? { ...operation, state, message } : operation); publish();
+      // Keep the diagnostic until dismissal. The same toast can outlive a language change.
+      operations = operations.map(operation => operation.id === id ? {
+        ...operation, state, get message() { return notice && errorLabel(notice); },
+      } : operation);
+      publish();
       // Routine results disappear automatically; failures and uncertain writes
       // remain available until dismissed or superseded by a retry.
       if (state === 'confirmed' || state === 'cancelled') timers.set(id, setTimeout(() => dismissOperation(id), 2500));

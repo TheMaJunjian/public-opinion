@@ -1,3 +1,5 @@
+import { archiveNoticeText, type ArchiveNotice } from '../i18n/archiveNotice';
+import { UiError, type Message } from '../i18n/messages';
 import { referenceKey, resolveReference, resolveStance, resolveMemberships, type Message as CoreMessage, type MembershipAction, type Part, type Reference, type ReferenceContext } from '@gonglun/core';
 import { correctionBase } from './zhihuCorrections';
 import { isCardWidth } from './cardWidth';
@@ -8,7 +10,7 @@ import type {
 
 const ORGANIZATIONS = new Set<string>(['CLASSIFY', 'SUMMARY', 'MERGE', 'ARRANGE']);
 const AUTHOR = { id: 'zhihu:local-editor', name: '本地整理者' };
-function fail(message: string): never { throw new Error(message); }
+function fail(message: Message, field?: string): never { throw new UiError(message, field); }
 function hash(value: string): string {
   let result = 14695981039346656037n;
   for (const character of value) result = BigInt.asUintN(64, (result ^ BigInt(character.codePointAt(0)!)) * 1099511628211n);
@@ -17,7 +19,7 @@ function hash(value: string): string {
 const stanceId = (operation: ZhihuLocalOperation, target: string) => `zhihu:local:${encodeURIComponent(operation.id)}:${hash(target)}`;
 const equal = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
 function selections(value: unknown, label: string, preserveRepeatedIds = false): string[] {
-  if (!Array.isArray(value) || value.some(id => typeof id !== 'string' || !id)) return fail(`${label}必须是消息编号集合`);
+  if (!Array.isArray(value) || value.some(id => typeof id !== 'string' || !id)) return fail('{0}必须是消息编号集合', label);
   return preserveRepeatedIds ? value as string[] : [...new Set(value as string[])];
 }
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -27,36 +29,36 @@ const validRevision = (value: unknown): value is number => typeof value === 'num
 
 /** Retain native addresses; malformed imports must never widen a fragment into a whole message. */
 export function validateZhihuLocalReferences(value: unknown, ids: string[], label: string): Reference[] {
-  if (!Array.isArray(value) || value.length !== ids.length) fail(`${label}地址与消息编号必须逐项对应`);
+  if (!Array.isArray(value) || value.length !== ids.length) fail('{0}地址与消息编号必须逐项对应', label);
   const seen = new Set<string>();
   return value.map((entry, index) => {
     if (!object(entry) || entry.messageId !== ids[index] || !validId(entry.messageId)
-      || Object.keys(entry).some(key => !['messageId', 'revision', 'partId', 'memberId', 'path', 'range', 'context'].includes(key))) fail(`${label}消息地址无效`);
-    for (const field of ['partId', 'memberId']) if (entry[field] !== undefined && !validId(entry[field])) fail(`${label}部件编号无效`);
-    if (entry.revision !== undefined && !validRevision(entry.revision)) fail(`${label}版本无效`);
-    if (entry.memberId !== undefined && entry.partId === undefined) fail(`${label}成员缺少所属部件`);
+      || Object.keys(entry).some(key => !['messageId', 'revision', 'partId', 'memberId', 'path', 'range', 'context'].includes(key))) fail('{0}消息地址无效', label);
+    for (const field of ['partId', 'memberId']) if (entry[field] !== undefined && !validId(entry[field])) fail('{0}部件编号无效', label);
+    if (entry.revision !== undefined && !validRevision(entry.revision)) fail('{0}版本无效', label);
+    if (entry.memberId !== undefined && entry.partId === undefined) fail('{0}成员缺少所属部件', label);
     if (entry.path !== undefined && (!Array.isArray(entry.path) || entry.path.length > 64 || entry.path.some(key =>
       typeof key !== 'string' && !(typeof key === 'number' && Number.isSafeInteger(key) && key >= 0)
-      || ['__proto__', 'prototype', 'constructor'].includes(String(key))))) fail(`${label}字段路径无效`);
+      || ['__proto__', 'prototype', 'constructor'].includes(String(key))))) fail('{0}字段路径无效', label);
     if (entry.range !== undefined && (!object(entry.range) || Object.keys(entry.range).some(key => !['start', 'end'].includes(key))
       || !Number.isSafeInteger(entry.range.start) || !Number.isSafeInteger(entry.range.end)
-      || (entry.range.start as number) < 0 || (entry.range.end as number) <= (entry.range.start as number))) fail(`${label}文字范围无效`);
+      || (entry.range.start as number) < 0 || (entry.range.end as number) <= (entry.range.start as number))) fail('{0}文字范围无效', label);
     if (entry.context !== undefined) {
       const context = entry.context;
       if (!object(context) || !['BODY', 'MEANING', 'MESSAGE', 'CORRECTION', 'ROUND', 'UNKNOWN'].includes(context.kind as string)
         || Object.keys(context).some(key => !['kind', 'version', 'follow'].includes(key))
-        || context.follow !== undefined && (!['BODY', 'MEANING'].includes(context.kind as string) || context.follow !== true)) fail(`${label}正文语境无效`);
+        || context.follow !== undefined && (!['BODY', 'MEANING'].includes(context.kind as string) || context.follow !== true)) fail('{0}正文语境无效', label);
       const version = context.version;
-      if (['BODY', 'MEANING'].includes(context.kind as string) && version === undefined) fail(`${label}正文语境缺少版本`);
+      if (['BODY', 'MEANING'].includes(context.kind as string) && version === undefined) fail('{0}正文语境缺少版本', label);
       if (version !== undefined) {
         if (!['BODY', 'MEANING', 'MESSAGE'].includes(context.kind as string) || !object(version) || version.format !== 2
           || version.messageId !== entry.messageId || !validRevision(version.revision) || !Array.isArray(version.corrections)
-          || version.corrections.length > 10000 || Object.keys(version).some(key => !['format', 'messageId', 'revision', 'corrections'].includes(key))) fail(`${label}正文版本无效`);
+          || version.corrections.length > 10000 || Object.keys(version).some(key => !['format', 'messageId', 'revision', 'corrections'].includes(key))) fail('{0}正文版本无效', label);
         const corrections = new Set<string>();
         for (const correction of version.corrections) {
           if (!object(correction) || !validId(correction.messageId) || !validRevision(correction.revision)
             || !['TEXT', 'MEANING'].includes(correction.kind as string) || corrections.has(correction.messageId)
-            || Object.keys(correction).some(key => !['messageId', 'revision', 'kind'].includes(key))) fail(`${label}正文更正版本无效`);
+            || Object.keys(correction).some(key => !['messageId', 'revision', 'kind'].includes(key))) fail('{0}正文更正版本无效', label);
           corrections.add(correction.messageId);
         }
       }
@@ -69,13 +71,13 @@ export function validateZhihuLocalReferences(value: unknown, ids: string[], labe
       ...(entry.range !== undefined ? { range: { ...entry.range as { start: number; end: number } } } : {}),
       ...(entry.context !== undefined ? { context: structuredClone(entry.context) as ReferenceContext } : {}) };
     const key = referenceKey(reference);
-    if (seen.has(key)) fail(`${label}包含重复地址`); seen.add(key);
+    if (seen.has(key)) fail('{0}包含重复地址', label); seen.add(key);
     return reference;
   });
 }
 function checkedText(value: unknown, label: string, max = 1_000_000): string {
   if (value === undefined) return '';
-  if (typeof value !== 'string' || value.length > max) return fail(`${label}必须是有效文字`);
+  if (typeof value !== 'string' || value.length > max) return fail('{0}必须是有效文字', label);
   return value;
 }
 
@@ -445,7 +447,12 @@ export function projectZhihuLocalAdditions(data: ZhihuViewingData, baseReplies: 
       if (!correction || correction.targetMessageId !== members[0] || !message.content.trim()) fail('本地更正定义与目标或正文不一致');
       const current = correctionBase(data, members[0], correction.field);
       const applicable = current.baseFingerprint === correction.baseFingerprint && current.baseContent === correction.baseContent && current.baseStatus === correction.baseStatus;
-      if (!applicable) data.zhihu.warnings.push(`更正 ${message.id} 的原始${correction.field === 'title' ? '标题' : '正文'}已变化；保留本地记录，未套用到新的原站内容。`);
+      if (!applicable) {
+        const notice: ArchiveNotice = ['更正 {0} 的原始{1}已变化；保留本地记录，未套用到新的原站内容。', message.id,
+          { label: correction.field === 'title' ? '标题' : '正文' }];
+        data.zhihu.warnings.push(archiveNoticeText(notice, true));
+        data.zhihu.warningDetails?.push(notice);
+      }
       addRelation({ id: message.id, type: 'CORRECT', sourceMessageId: null, targets: members, content: message.content,
         createdAt: message.createdAt, kind: 'local-correction', correction, applicable });
       correctionRecords.push({ message, applicable });

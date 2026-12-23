@@ -15,6 +15,7 @@ import DraftReminder from './discussion/DraftReminder';
 import PublicationNotice from './discussion/PublicationNotice';
 import InvitationReply from './discussion/InvitationReply';
 import ParticipationPanel from './discussion/ParticipationPanel';
+import { publicationText, type PublicationReceipt } from './discussion/participation';
 import { useDiscussion } from './discussion/useDiscussion';
 import '../theme/reader.css';
 
@@ -95,9 +96,10 @@ function Topic({ id }: { id: string }) {
     if (top < 60 || top > window.innerHeight * .55) panel.scrollIntoView?.({ block: 'start' });
   }, [people, page?.message.revision, page?.publiclyReadable]);
   // History state survives a reload. An old receipt is not a new payment.
-  const [receipt, setReceipt] = useState(user && state?.visit === performance.timeOrigin && state.publishedBy === user.id &&
-    typeof state.published === 'string' ? state.published : '');
-  const [notice, setNotice] = useState('');
+  const [receipt, setReceipt] = useState<PublicationReceipt>(user && state?.visit === performance.timeOrigin && state.publishedBy === user.id &&
+    (typeof state.published === 'string' || (state.published?.action === 'start' && Number.isSafeInteger(state.published.total)))
+    ? state.published : '');
+  const [notice, setNotice] = useState<PublicationReceipt>('');
   const [localFilter, setLocalFilter] = useState<DiscussionFilter>('all');
   const trip = useContext(ReaderGraphContext);
   useLayoutEffect(() => {
@@ -106,7 +108,7 @@ function Topic({ id }: { id: string }) {
     if (trip.receipt) setLocalFilter('all');
     trip.receipt = undefined;
   }, [trip]);
-  function sent(_id: string, receipt: string) {
+  function sent(_id: string, receipt: PublicationReceipt) {
     setReceipt('');
     setNotice(receipt);
     setLocalFilter('all');
@@ -178,7 +180,7 @@ function Topic({ id }: { id: string }) {
       page={loading || error ? undefined : page} original={original} /></Suspense>}
     {receipt && <div className="reader-success reader-publication">
       <div className="reader-row">
-        <span role="status">{receipt}</span>
+        <span role="status">{publicationText(receipt)}</span>
         <button type="button" className="reader-quiet" aria-label={t('关闭发布提示')} onClick={() => setReceipt('')}>{t('关闭')}</button>
       </div>
       <div className="reader-row">
@@ -243,8 +245,8 @@ function Topic({ id }: { id: string }) {
         <DiscussionComposer key={message.revision} target={message} terms={page.terms} stance={page.stance}
           holdConfirmation={loading || !!error} hasNotice={!!notice || !!receipt}
           onSent={sent} onStart={() => { setReceipt(''); setNotice(''); }}
-          onOriginalChanged={() => { setNotice(t('原文已更新。请核对新版原文和草稿后重新预览。')); void load(); }} />
-        {notice && <p role="status" className="reader-success">{notice}</p>}
+          onOriginalChanged={() => { setNotice('原文已更新。请核对新版原文和草稿后重新预览。'); void load(); }} />
+        {notice && <p role="status" className="reader-success">{publicationText(notice)}</p>}
         <section aria-label={t('回应')} aria-busy={loading} ref={replies} tabIndex={-1}>
           <div className="reader-row discussion-replies-heading"><h2>{t('回应')}{visible.length > 0 && <span> {visible.length}{page.nextCursor && '+'}</span>}</h2>
             {long && <button type="button" className="reader-quiet reader-jump" onClick={() => jumpTo(original.current)}>{t('回到原文 ')}<span aria-hidden="true">↑</span>
@@ -276,7 +278,7 @@ export default function DiscussionPage() {
   const navigate = useNavigate();
   const { state } = useLocation();
   const id = params.get('msg')?.trim();
-  function created(messageId: string, receipt: string) {
+  function created(messageId: string, receipt: PublicationReceipt) {
     navigate(discussionPath(messageId), { replace: true, state: {
       fromFeed: !!state?.fromFeed, publishedBy: user?.id, published: receipt, visit: performance.timeOrigin,
     } });

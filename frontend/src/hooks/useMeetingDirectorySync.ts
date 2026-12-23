@@ -78,7 +78,7 @@ export function useMeetingDirectorySync(data: ExportData, onSave: Save, viewerIn
         if (result.pending) details.push(translate('仍有增量待同步'));
         const message = result.warnings.length
           ? translate('有 {0} 项尚未同步。\n{1}', result.warnings.length, result.warnings.slice(0, 3).join('\n'))
-          : `${details.join('，')}。`;
+          : details.join(translate('，')) + translate('。');
         reportResult(message, !!result.warnings.length);
       } catch (error) {
         nextDelay = errorRetryMs;

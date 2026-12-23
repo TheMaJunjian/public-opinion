@@ -1,5 +1,5 @@
-import { dateFormatter, systemLabel, translate } from '../i18n/messages';
-import { useTranslation } from '../i18n/useTranslation';
+import { dateFormatter, systemLabel, translate, UiError } from '../i18n/messages';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { discussionParts, type FeedItem, type FeedMode, type FeedPage as FeedResult, type FeedPreview } from '@gonglun/core';
@@ -108,16 +108,20 @@ export default function FeedPage({ guest = false, owner }: { guest?: boolean; ow
   const [items, setItems] = useState<FeedItem[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorNotice();
   const [expired, setExpired] = useState(false);
   const [fallback, setFallback] = useState(false);
   const [revision, setRevision] = useState(0);
   const [hidden, setHidden] = useState<FeedPreview | null>(null);
   const [reducedVersion, setReducedVersion] = useState(0);
-  const [feedbackError, setFeedbackError] = useState('');
+  const [feedbackError, setFeedbackError] = useErrorNotice();
   const [saving, setSaving] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
-  const [changes, setChanges] = useState('');
+  const [changes, setChanges] = useState<'failed' | { added: number; moved: number; removed: number } | null>(null);
+  const updateNotice = changes === 'failed' ? t('暂时无法更新排序，当前内容仍可操作。可以点击刷新重试。')
+    : changes && t('{0}已更新：{1}{2} 条位置变化{3}。', mode === 'recommended' ? t('推荐') : t('列表'),
+      changes.added ? t('{0} 条新内容，', changes.added) : '', changes.moved,
+      changes.removed ? t('，{0} 条移出当前列表', changes.removed) : '');
   const [movements, setMovements] = useState<Record<string, number>>({});
   const root = useRef<HTMLElement | null>(null);
   const anchor = useRef<{ id: string; top: number } | null>(null);
@@ -162,7 +166,7 @@ export default function FeedPage({ guest = false, owner }: { guest?: boolean; ow
           pollDelay.current = Math.min(60_000,pollDelay.current*2);
           setCursor(page.nextCursor);
           setError(''); setExpired(false);
-          setChanges(old=>old === t('暂时无法更新排序，当前内容仍可操作。可以点击刷新重试。')?'':old);
+          setChanges(old => old === 'failed' ? null : old);
           return;
         }
         if (page.order) {
@@ -211,7 +215,7 @@ export default function FeedPage({ guest = false, owner }: { guest?: boolean; ow
         const removed = previous.filter(item => !kept.has(item.id)).length;
         if (added || removed || Object.keys(moved).length) {
           setMovements(moved);
-          setChanges(t('{0}已更新：{1}{2} 条位置变化{3}。', mode === 'recommended' ? t('推荐') : t('列表'), added ? t('{0} 条新内容，', added) : '', Object.keys(moved).length, removed ? t('，{0} 条移出当前列表', removed) : ''));
+          setChanges({ added, moved: Object.keys(moved).length, removed });
         }
         setError(''); setExpired(false);
       }
@@ -223,15 +227,15 @@ export default function FeedPage({ guest = false, owner }: { guest?: boolean; ow
     } catch (failure) {
       if (controller.signal.aborted || current !== generation.current) return;
       if (mine && [401, 403].includes((failure as { status?: number }).status ?? 0)) {
-        setItems([]); setCursor(null); setHidden(null); setChanges(''); setMovements({});
-        setError(failure instanceof Error ? failure.message : t('请登录后重试'));
+        setItems([]); setCursor(null); setHidden(null); setChanges(null); setMovements({});
+        setError(failure instanceof Error ? failure : new UiError('请登录后重试'));
       } else if (live) {
         pollDelay.current=Math.min(60_000,pollDelay.current*2);
-        setChanges(t('暂时无法更新排序，当前内容仍可操作。可以点击刷新重试。'));
+        setChanges('failed');
       }
       else {
         setExpired((failure as { code?: string }).code === 'FEED_EXPIRED');
-        setError(failure instanceof Error ? failure.message : t('内容加载失败，请重试'));
+        setError(failure instanceof Error ? failure : new UiError('内容加载失败，请重试'));
       }
     } finally {
       finishRequest();
@@ -246,7 +250,7 @@ export default function FeedPage({ guest = false, owner }: { guest?: boolean; ow
     generation.current++; request.current?.abort(); busy.current = false;
     actualMode.current = mode; setFallback(false);
     setItems([]); setCursor(null); setHidden(null); setFeedbackError(''); setSaving(null);
-    setChanges(''); setMovements({}); setUpdating(false); anchor.current = null;
+    setChanges(null); setMovements({}); setUpdating(false); anchor.current = null;
     readyTiming.current = startEntryTiming('feed-ready');
     void load();
     return () => { generation.current++; request.current?.abort(); busy.current = false; };
@@ -344,7 +348,7 @@ export default function FeedPage({ guest = false, owner }: { guest?: boolean; ow
       }
       return true;
     } catch (failure) {
-      if (current === generation.current) setFeedbackError(failure instanceof Error ? failure.message : t('偏好保存失败，请重试'));
+      if (current === generation.current) setFeedbackError(failure instanceof Error ? failure : new UiError('偏好保存失败，请重试'));
     } finally { if (current === generation.current) setSaving(null); }
   }
 
@@ -398,9 +402,9 @@ export default function FeedPage({ guest = false, owner }: { guest?: boolean; ow
     </details>}
     <div className="feed-live-stack">
       {owner && <DraftReminder key={owner} owner={owner} feed />}
-      {changes && <div className="feed-notice feed-live-notice" role="status">{changes}
+      {updateNotice && <div className="feed-notice feed-live-notice" role="status">{updateNotice}
         <button type="button" onClick={showChanges}>{t('查看前列变化')}</button>
-        <button type="button" onClick={() => { setChanges(''); setMovements({}); }}>{t('收起提示')}</button></div>}
+        <button type="button" onClick={() => { setChanges(null); setMovements({}); }}>{t('收起提示')}</button></div>}
     </div>
     {hidden && <div className="feed-notice" role="status">{t('已减少此讨论的展示。')}<button type="button" disabled={saving !== null} onClick={() => void hide(hidden, true)}>{t('撤销')}</button></div>}
     {fallback && <p className="feed-notice" role="status">{t('推荐暂未准备好，先为你展示最新讨论。')}</p>}

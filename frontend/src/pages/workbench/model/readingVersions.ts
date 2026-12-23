@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/messages';
 import type {CorrectionVersion,DemoMessage} from '../../../utils/modelBridge';
 import {correctionVersionIdentity} from '../../../utils/bodyVersions';
 import {bodyVersionKey,type BodyVersion,type ReadingMark} from '@gonglun/core';
@@ -55,9 +56,26 @@ export type ReadingVersionChoice={value:string;label:string;sameAs:string[];cont
 /** Only the same complete version can share a row. */
 export function readingVersionChoices(original:string,personal:CorrectionVersion|undefined,recommended:CorrectionVersion|undefined,hasPersonalChoice:boolean,versions:CorrectionVersion[]=[],originalVersion?:BodyVersion,perspective?:string):ReadingVersionChoice[]{
   const result:ReadingVersionChoice[]=[];
-  const sources=[{value:'original',label:'原文',content:original,identity:correctionVersionIdentity(undefined,originalVersion)},{value:'recommended',label:'推荐选择',content:recommended?.content??original,identity:correctionVersionIdentity(recommended,originalVersion)},
-    {value:'personal',label:perspective?perspective+' 的选择':'当前用户选择',content:personal?.content??original,identity:correctionVersionIdentity(personal,originalVersion)},
-    ...versions.filter(version=>version.applicable!==false).map(version=>({value:version.correctionId,label:`更正 ${version.correctionId}${version.exclusionReason?`（${({personal:perspective?perspective+' 反对':'本人反对',public:'公共反对',competition:'同处未采用',revision:'基础版本不同',address:'地址不匹配',authorization:'待授权'} as const)[version.exclusionReason]}）`:''}`,content:version.content,identity:correctionVersionIdentity({...version,appliedCorrectionIds:[version.correctionId]})}))];
+  const correctionLabel = (version: CorrectionVersion) => {
+    const label = translate('更正 {0}', version.correctionId);
+    if (!version.exclusionReason) return label;
+    const reason = {
+      personal: perspective ? translate('{0} 反对', perspective) : translate('本人反对'),
+      public: translate('公共反对'), competition: translate('同处未采用'), revision: translate('基础版本不同'),
+      address: translate('地址不匹配'), authorization: translate('待授权'),
+    }[version.exclusionReason];
+    return translate('{0}（{1}）', label, reason);
+  };
+  const sources = [
+    { value: 'original', label: translate('原文'), content: original, identity: correctionVersionIdentity(undefined, originalVersion) },
+    { value: 'recommended', label: translate('推荐选择'), content: recommended?.content ?? original, identity: correctionVersionIdentity(recommended, originalVersion) },
+    { value: 'personal', label: perspective ? translate('{0} 的选择', perspective) : translate('当前用户选择'),
+      content: personal?.content ?? original, identity: correctionVersionIdentity(personal, originalVersion) },
+    ...versions.filter(version => version.applicable !== false).map(version => ({
+      value: version.correctionId, label: correctionLabel(version), content: version.content,
+      identity: correctionVersionIdentity({ ...version, appliedCorrectionIds: [version.correctionId] }),
+    })),
+  ];
   for(const source of sources){
     if(source.value==='personal'&&!hasPersonalChoice)continue;
     const existing=result.find(choice=>choice.identity===source.identity);
@@ -69,7 +87,8 @@ export function readingVersionChoices(original:string,personal:CorrectionVersion
 
 export function readingVersionLabel(choices:ReadingVersionChoice[],content:string,identity?:string){
   const choice=choices.find(item=>identity===undefined?item.content===content:item.identity===identity);
-  return choice?`${choice.label}${choice.sameAs.length?`（与${choice.sameAs.join('、')}相同）`:''}`:'更正预览';
+  if (!choice) return translate('更正预览');
+  return choice.sameAs.length ? translate('{0}（与{1}相同）', choice.label, choice.sameAs.join(translate('、'))) : choice.label;
 }
 
 /** Render a chosen complete version, including changed parts in multipart messages. */

@@ -3,7 +3,7 @@ import React from "react";
 import SettlementMessageContent from '../../../components/SettlementMessageContent';
 import { buildAnnoTree, extractTextTargetsForMessage, renderAnnoNodes } from '../../../utils/graphTextSelection';
 import { getPresentationSpec } from '../../../types';
-import { getMessageProminence, getMessageTypeDetails, hasMetadataOnlyContent } from '../../../utils/messageDisplay';
+import { displayBody, getMessageProminence, getMessageTypeDetails, hasMetadataOnlyContent } from '../../../utils/messageDisplay';
 import { getRelationRecordContentLabel, getStoredRelationRecordLabel } from '../../../utils/attachedRelationLabels';
 import {
   isCardMessage,
@@ -72,7 +72,7 @@ export function renderMessageContentWithAnchorsForList(dependencies: RenderMessa
   const { edges, isFragmentSelected, handleFragmentAnchorClick } = dependencies;
   const targets = extractTextTargetsForMessage(message.id, edges);
   const parts = readableParts(message);
-  const text = parts.length ? parts.map(partText).join('\n') : message.content;
+  const text = parts.length ? parts.map(partText).join('\n') : displayBody(message);
   const readingStyle: React.CSSProperties = {
     margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 'var(--message-leading)',
     fontFamily: parts.some(part => part.type === 'code') ? "Menlo, Monaco, Consolas, monospace" : 'var(--font-reading)',
@@ -106,12 +106,12 @@ export function renderRelationContentWithTargets(dependencies: RenderRelationCon
       {partText(part)}
     </pre>)}</div> : undefined;
     if (targetRefs.length === 0) {
-      return nativeContent ?? <pre style={{ margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontFamily: "Menlo, Monaco, Consolas, 'Courier New', monospace", fontSize: 13 }}>{message.content}</pre>;
+      return nativeContent ?? <pre style={{ margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontFamily: "Menlo, Monaco, Consolas, 'Courier New', monospace", fontSize: 13 }}>{displayBody(message)}</pre>;
     }
     return <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       {nativeContent}
       <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-        {!nativeContent && message.content.split(/目标：/u)[0]}
+        {!nativeContent && displayBody(message).split(/目标：/u)[0]}
         <span>{translate('目标：')}</span>
         {targetRefs.map((target, index) => {
           const targetId = target.kind === 'relation' ? target.relationId : target.messageId;

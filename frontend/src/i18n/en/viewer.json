@@ -611,5 +611,15 @@
   "正在合并新增内容和本地消息…": "Merging new content and local messages…",
   "正在生成阅览文件…": "Generating viewing file…",
   "会议文件只支持本地文字和针对整条发言的回复。请用新建的本地消息文件准备会议。": "Meeting files support local text and replies to whole posts only. Start a new local message file to prepare a meeting.",
-  "会议增量格式或发言记录无效，未导入。": "Invalid meeting update or post records. Nothing imported."
+  "会议增量格式或发言记录无效，未导入。": "Invalid meeting update or post records. Nothing imported.",
+  "邮箱": "Email",
+  "飞书": "Feishu",
+  "同一发言编号对应不同内容，已保留本机记录。": "Another message uses the same ID with different text. Your local record was kept.",
+  "{0} 中已有相同编号、不同内容的发言。": "A message in {0} already uses that ID with different content.",
+  "离线会议": "Offline meeting",
+  "离线会议 · {0}": "Offline meeting · {0}",
+  "知乎资料": "Zhihu archive",
+  "知乎资料 · {0}": "Zhihu archive · {0}",
+  "发言已被修改": "This message has been edited",
+  "（弹幕已下屏）": "(Comment removed from the display)"
 }

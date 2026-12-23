@@ -1,11 +1,11 @@
-import { getLocale, systemLabel } from '../i18n/messages';
-import { useTranslation } from '../i18n/useTranslation';
+import { contextualLabel, getLocale, systemLabel } from '../i18n/messages';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type {NotificationFilter,NotificationItem,NotificationPage} from '@gonglun/core';
 import { getNotifications, markNotificationsSeen, muteNotifications, deleteNotifications } from '../api/client';
-import { groupNotifications, notificationPath, notificationTypeLabel, refreshNotifications, revealCurrentReply, type ReplyNotice } from '../data/notifications';
+import { groupNotifications, notificationAction, notificationPath, notificationTypeLabel, refreshNotifications, revealCurrentReply, type ReplyNotice } from '../data/notifications';
 import { Z_INDEX } from '../constants/zIndex';
 import MessageReferenceControl from './MessageReferenceControl';
 import { discussionPath } from '../utils/discussionRoutes';
@@ -23,7 +23,7 @@ export default function NotificationPanel({revision,onClose,owner}:{revision:num
   const requestedKey=useRef(queryKey);requestedKey.current=queryKey;
   const [loaded,setLoaded] = useState<{key:string;page:NotificationPage}|null>(null);
   const page=loaded?.page??null,currentPage=loaded?.key===queryKey;
-  const [loading,setLoading] = useState(true), [busy,setBusy] = useState(false), [error,setError] = useState<string|null>(null);
+  const [loading,setLoading] = useState(true), [busy,setBusy] = useState(false), [error, setError] = useErrorNotice();
   const [showLoading,setShowLoading]=useState(false);
   const [refresh,setRefresh] = useState(0);
   const [expandedTypes,setExpandedTypes] = useState<Record<string,boolean>>({});
@@ -49,11 +49,11 @@ export default function NotificationPanel({revision,onClose,owner}:{revision:num
   },[]);
   useEffect(() => {
     const abort = new AbortController(), current=++generation.current;
-    setLoading(true); setError(null);
+    setLoading(true); setError('');
     getNotifications({category,unread},abort.signal).then(result=>{
       if(!abort.signal.aborted&&current===generation.current&&requestedKey.current===queryKey)setLoaded({key:queryKey,page:result});
     })
-      .catch(cause=>{if(!abort.signal.aborted&&current===generation.current&&requestedKey.current===queryKey)setError(cause instanceof Error?cause.message:t('通知加载失败'));})
+      .catch(cause=>{if(!abort.signal.aborted&&current===generation.current&&requestedKey.current===queryKey)setError(cause instanceof Error ? cause : '通知加载失败');})
       .finally(()=>{if(!abort.signal.aborted&&current===generation.current&&requestedKey.current===queryKey)setLoading(false);});
     return () => abort.abort();
   },[category,unread,queryKey,revision,refresh]);
@@ -66,18 +66,18 @@ export default function NotificationPanel({revision,onClose,owner}:{revision:num
   const more = async () => {
     if(!currentPage||!page?.nextCursor||loading)return;
     const current=generation.current;
-    setLoading(true);setError(null);
+    setLoading(true);setError('');
     try {
       const next=await getNotifications({category,unread,through:page.through,cursor:page.nextCursor});
       if(current===generation.current&&requestedKey.current===queryKey)setLoaded(previous=>previous?.key===queryKey
         ?{key:queryKey,page:{...next,items:[...previous.page.items,...next.items]}}:previous);
-    } catch(cause){if(current===generation.current&&requestedKey.current===queryKey)setError(cause instanceof Error?cause.message:t('加载失败'));}
+    } catch(cause){if(current===generation.current&&requestedKey.current===queryKey)setError(cause instanceof Error ? cause : '加载失败');}
     finally{if(current===generation.current&&requestedKey.current===queryKey)setLoading(false);}
   };
   const mutate = useCallback(async (operation:()=>Promise<unknown>)=>{
-    setBusy(true);setError(null);
+    setBusy(true);setError('');
     try{await operation();refreshNotifications();if(alive.current)setRefresh(value=>value+1);}
-    catch(cause){if(alive.current)setError(cause instanceof Error?cause.message:t('保存失败，请重试'));}
+    catch(cause){if(alive.current)setError(cause instanceof Error ? cause : '保存失败，请重试');}
     finally{if(alive.current)setBusy(false);}
   },[]);
   const reader = location.pathname === '/' || location.pathname === '/discussion';
@@ -113,7 +113,7 @@ export default function NotificationPanel({revision,onClose,owner}:{revision:num
       (item.category === 'direct' || item.category === 'following') && !item.reviewTarget && !item.roundId;
     return <article key={item.id} className={`notification-item${item.seenAt?'':' is-unseen'}`} data-notification-id={item.id}>
       <button type="button" className="notification-open" disabled={!currentPage} onClick={()=>reply ? read(item) : open(item)}>
-        <span className="notification-item-title">{!item.seenAt&&<span className="notification-dot" aria-label={t('未查看')}/>}{item.actorId==='system'?systemLabel(item.actorName):item.actorName} · {systemLabel(item.action)}</span>
+        <span className="notification-item-title">{!item.seenAt&&<span className="notification-dot" aria-label={t('未查看')}/>}{item.actorId==='system'?systemLabel(item.actorName):item.actorName} · {notificationAction(item)}</span>
         {(item.category!=='review'||item.excerpt)&&<span className="notification-excerpt" title={item.excerpt}>{item.excerpt||t('查看消息详情')}</span>}
         {item.category!=='review'&&item.targetExcerpt&&item.targetExcerpt!==item.excerpt&&<span className="notification-target" title={item.targetExcerpt}>{t('关联：{0}', item.targetExcerpt)}</span>}
         {item.availableDelta!==undefined&&<span className="notification-money">{t('可用 {0} 点{1}', delta(item.availableDelta), item.lockedDelta?t(' · 锁定 {0} 点', delta(item.lockedDelta)):'')}</span>}
@@ -121,7 +121,7 @@ export default function NotificationPanel({revision,onClose,owner}:{revision:num
         {item.invitationId && <span className="notification-read-reply">{t('查看邀答 ')}<span aria-hidden="true">→</span></span>}
       </button>
       {item.category==='review'&&<div className="notification-reference">
-        <MessageReferenceControl messageId={item.reviewTarget?.messageId??item.targetId} type={item.targetMessageType??t('消息')}
+        <MessageReferenceControl messageId={item.reviewTarget?.messageId??item.targetId} type={item.targetMessageType ? contextualLabel('relation', item.targetMessageType) : t('消息')}
           summary={item.targetExcerpt} initialView="summary" wholeMessage={false} disabled={!currentPage} onNavigate={()=>open(item)}/>
       </div>}
       <div className="notification-item-footer">

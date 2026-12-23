@@ -186,9 +186,9 @@
   "收费规则已更新，请核对费用后重新预览。": "Fees have changed. Check the cost and preview again.",
   "提醒未保存，请先复制草稿再离开。": "The reminder could not be saved. Copy your draft before leaving.",
   "发起人小结已发布。": "Author’s recap published.",
-  "讨论已发布，本次共占用 {0} 点。": "Discussion published. Total cost including locked points · {0} pts.",
-  "已公开发布。本次{0}{1}，共占用 {2} 点。": "Published publicly · {0}{1}. Total including locked points · {2} pts.",
-  "理由未发布。": "Your reason was left out. ",
+  "讨论已发布，本次共占用 {0} 点。": "Discussion published. Total cost including locked points · {0} {0|pt|pts}.",
+  "已公开发布。本次{0}{1}，共占用 {2} 点。": "Published publicly · {0}{1}. Total including locked points · {2} {2|pt|pts}.",
+  "理由未发布。": "Your reason was left out.",
   "草稿未能更新，请勿重复发布。": "Could not update the draft. Please avoid posting twice.",
   "可在「回复」中继续编辑，另行发布时计费。": "You can continue editing under Reply. A separate reply has its own fee.",
   "发送失败，请重试": "Could not send. Please try again.",
@@ -585,5 +585,9 @@
   "没有加载到更早的内容，请重试": "Could not load earlier posts. Please try again.",
   "搜索暂时不可用，请稍后重试": "Search is temporarily unavailable. Try again later.",
   "收费规则版本过旧": "These fee rules are out of date.",
-  "暂时无法获取收费规则。": "Could not retrieve fee rules right now."
+  "暂时无法获取收费规则。": "Could not retrieve fee rules right now.",
+  "邀答操作已确认，无需再次发送。": "Invitation action confirmed. No need to send it again.",
+  "已确认上次发布，无需再次发送。": "Your previous post is confirmed. No need to send it again.",
+  "已确认上次发布，无需再次发送。理由未发布，可在「回复」中继续编辑。": "Your previous post is confirmed. Your reason was not posted. Continue editing it in Reply.",
+  "已确认上次发布，无需再次发送。草稿未能更新，请勿重复发布。": "Your previous post is confirmed, but the draft could not be updated. Please avoid posting twice."
 }

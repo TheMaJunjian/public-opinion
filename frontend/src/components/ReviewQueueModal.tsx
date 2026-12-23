@@ -1,4 +1,4 @@
-import { useTranslation } from '../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import {useEffect,useState} from 'react';
 import {useLocation,useNavigate} from 'react-router-dom';
 import {getReviewQueue} from '../api/client';
@@ -9,8 +9,8 @@ import {reviewStatusLabel} from './ModerationContext';
 export default function ReviewQueueModal({onClose}:{onClose:()=>void}){
   const t = useTranslation();
   const navigate=useNavigate(),location=useLocation();
-  const [page,setPage]=useState<Awaited<ReturnType<typeof getReviewQueue>>|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
-  async function load(before?:string,signal?:AbortSignal){setBusy(true);setError('');try{const next=await getReviewQueue(before,signal);if(!signal?.aborted)setPage(old=>({...next,items:before?[...old?.items??[],...next.items]:next.items}));}catch(e){if(!signal?.aborted)setError(e instanceof Error?e.message:t('加载失败'));}finally{if(!signal?.aborted)setBusy(false);}}
+  const [page,setPage]=useState<Awaited<ReturnType<typeof getReviewQueue>>|null>(null),[error, setError] = useErrorNotice(),[busy,setBusy]=useState(false);
+  async function load(before?:string,signal?:AbortSignal){setBusy(true);setError('');try{const next=await getReviewQueue(before,signal);if(!signal?.aborted)setPage(old=>({...next,items:before?[...old?.items??[],...next.items]:next.items}));}catch(e){if(!signal?.aborted)setError(e instanceof Error ? e : '加载失败');}finally{if(!signal?.aborted)setBusy(false);}}
   useEffect(()=>{const abort=new AbortController();void load(undefined,abort.signal);return()=>abort.abort();},[]);
   return <PromptModal open title={t('审核队列')} hideActions onConfirm={onClose} onCancel={onClose} onClose={onClose} dialogProps={{style:{width:'min(680px, calc(100vw - 24px))'}}} message={<div style={{whiteSpace:'normal'}}>
     <p>{t('打开待审版本即可提交审核，已有押注的版本也可以发起结算。')}</p>

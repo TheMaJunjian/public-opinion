@@ -55,7 +55,7 @@ function DecisionForm({data,feed,row,history,show,presenter}: Props & {
     <div style={{display:'grid',gap:5,borderLeft:'2px solid var(--border-default)',paddingLeft:10}}>
       {previous && <span>{t('原判断为「{0}」', editorLabel(previous,rows))}</span>}
       {evidence && activeText(evidence) && <span style={{overflowWrap:'anywhere'}}>{t('本人澄清「{0}」', evidence.content)}</span>}
-      <strong>{current.by === 'host' ? t('主播已确认') : current.by === 'clarification' ? t('AI 已修正为') : current.by==='withdrawal' ? t('目标已下屏，现为') : t('AI 判断为')}「{editorLabel(current,rows)}」</strong>
+      <strong>{current.by === 'host' ? t('主播已确认') : current.by === 'clarification' ? t('AI 已修正为') : current.by==='withdrawal' ? t('目标已下屏，现为') : t('AI 判断为')}{t('「{0}」', editorLabel(current,rows))}</strong>
       {previous?.counted && !current.counted && <small>{t('原来的{0}票已退出统计。', systemLabel(previous.intent))}</small>}
     </div>
     {feed.modelAvailable && presenter !== 'manual' && <>

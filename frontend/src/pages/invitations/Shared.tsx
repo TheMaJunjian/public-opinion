@@ -1,5 +1,5 @@
-import { getLocale, systemLabel, translate } from '../../i18n/messages';
-import { useTranslation } from '../../i18n/useTranslation';
+import { errorLabel, getLocale, systemLabel, translate, UiError } from '../../i18n/messages';
+import { useErrorNotice, useLocale, useTranslation } from '../../i18n/useTranslation';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { contactWaivers, type ContactPolicy, type Participant } from '@gonglun/core';
@@ -11,9 +11,9 @@ import './invitations.css';
 export const dateTime = (date: string) => new Date(date).toLocaleString(getLocale(), {
   month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
 });
-export const failure = (error: unknown) => error instanceof Error ? error.message : translate('暂时无法完成操作，请稍后重试');
+export const failure = (error: unknown) => error instanceof Error ? error : new UiError('暂时无法完成操作，请稍后重试');
 export function Person({ person }: { person: Participant }) {
-  return person.id === 'system' ? <span>{person.username}</span> :
+  return person.id === 'system' ? <span>{systemLabel(person.username)}</span> :
     <Link className="invite-person" to={personPath(person.id)}>{person.username}</Link>;
 }
 export function SignIn({ children }: { children: ReactNode }) {
@@ -38,10 +38,11 @@ export function PageHeader({ title, back = '/', label = translate('公开讨论'
 /** Each route key includes the viewer. Never render a previous person's
  * private status while loading the next route or switching accounts. */
 export function usePage<T>(key: string, load: (signal: AbortSignal) => Promise<T>, source?: object) {
+  useLocale();
   const loader = useRef(load);
   loader.current = load;
   const [refresh, setRefresh] = useState(0);
-  const [result, setResult] = useState<{ key: string; source?: object; value?: T; error?: string }>();
+  const [result, setResult] = useState<{ key: string; source?: object; value?: T; error?: Error }>();
   useEffect(() => {
     const pending = new AbortController();
     setResult(undefined);
@@ -54,7 +55,7 @@ export function usePage<T>(key: string, load: (signal: AbortSignal) => Promise<T
   }, [key, refresh, source]);
   const current = result?.key === key && result.source === source ? result : undefined;
   const reload = useCallback(() => setRefresh(n => n + 1), []);
-  return { data: current?.value, error: current?.error, reload };
+  return { data: current?.value, error: current?.error && errorLabel(current.error), reload };
 }
 export function Loading({ error, reload }: { error?: string; reload: () => void }) {
   const t = useTranslation();
@@ -72,7 +73,7 @@ export function CostAndSubmit({ owner, label, kind, extraRelation, lock = 0, loc
   const t = useTranslation();
   const quote = useParticipationQuote(true, owner, kind === 'relation' ? 'follow' : kind === 'reason' ? 'start' : 'reply');
   const { rules, cost, available } = quote;
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorNotice();
   const sending = useRef(false);
   const extra = extraRelation ? 1 : 0;
   const total = rules && cost ? cost.total + (rules.protocolFee + 1) * extra + lock : null;

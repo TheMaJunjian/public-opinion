@@ -1,14 +1,17 @@
 import type { ExportData } from '../api/client';
 import type { WorkbenchSnapshot } from '../data/workbench';
 import type { Message, Relation } from '../types';
-import { convertMessagesToDemoModel } from './modelBridge';
+import { convertMessagesToDemoModel, type DemoMessage } from './modelBridge';
 import {messageAuthorInvestment} from './messageAuthorship';
 import { isNativeZhihuView } from './nativeZhihuView';
 import { nativeZhihuEditingView } from './nativeZhihuEditor';
 import { meetingAppendParent } from './meetingAppend';
 
 /** Online snapshots and archive viewing must derive exactly the same display data. */
-export function projectWorkbenchSnapshot(snapshot: WorkbenchSnapshot, options?: { loadedOnly?: boolean }) {
+export function projectWorkbenchSnapshot(snapshot: WorkbenchSnapshot, options?: {
+  loadedOnly?: boolean;
+  sourceInfo?: Record<string, Pick<DemoMessage, 'generatedTitle' | 'missingAuthor'>>;
+}) {
   const active = snapshot.messages.filter(message => !message.supersededBy);
   const activeIds = new Set(active.map(message => message.id));
   const relations = snapshot.relations.filter(relation => activeIds.has(relation.id));
@@ -17,7 +20,12 @@ export function projectWorkbenchSnapshot(snapshot: WorkbenchSnapshot, options?: 
   const authorAmounts: Record<string, number> = {};
   const bettors: Record<string, number> = {};
   const byId = new Map(converted.messages.map(message => [message.id, message]));
-  for(const message of converted.messages)message.authorInvestment=messageAuthorInvestment(message,snapshot.stakes[message.id]);
+  for (const message of converted.messages) {
+    message.authorInvestment = messageAuthorInvestment(message, snapshot.stakes[message.id]);
+    const info = options?.sourceInfo?.[message.id];
+    if (info?.missingAuthor) message.missingAuthor = true;
+    if (info?.generatedTitle) message.generatedTitle = info.generatedTitle;
+  }
   for (const [id, stakes] of Object.entries(snapshot.stakes)) {
     const visibleStakes=(stakes.stakes??[]).filter(stake=>stake.user);
     counts[id] = { truth: stakes.countsByType?.TRUTH ?? stakes.counts ?? { pro: 0, con: 0 }, value: stakes.countsByType?.VALUE ?? { pro: 0, con: 0 } };

@@ -1,3 +1,4 @@
+import { displayRelationTitle } from '../utils/messageDisplay';
 import { relationDisplayName } from '../i18n/relations';
 import { delegationFields } from './workbench/model/delegationFields';
 import { useTranslation } from '../i18n/useTranslation';
@@ -1580,7 +1581,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   const isRelatedView = traceEntries.some(entry => entry.relatedView);
   // The unread/home filter describes the view we came from. An explicit related
   // view must retain both endpoints, including already-read context messages.
-  const homeFilterResult = useMemo(() => isRelatedView || homeFilterMode===null ? null : workerFilters ? globalFilters.result?.home ?? null : deriveHomeFilterResult({ displayUser, homeFilterMode, msgMap, messages, readStatusByMessageId, edges, traceContainerMemberships,relations,readingMarks:homeFilterReadingMarks,corrections:personalCorrectionVersions }), [isRelatedView, workerFilters, globalFilters.result, displayUser?.username, displayUser?.id, edges, effectiveSuppressedRelIdsForLayout, homeFilterMode, isPreloaded, messages, msgMap, readStatusByMessageId, relations, traceContainerMemberships, user?.id,homeFilterReadingMarks,personalCorrectionVersions]);
+  const homeFilterResult = useMemo(() => isRelatedView || homeFilterMode===null ? null : workerFilters ? globalFilters.result?.home ?? null : deriveHomeFilterResult({ displayUser, homeFilterMode, msgMap, messages, readStatusByMessageId, edges, traceContainerMemberships,relations,readingMarks:homeFilterReadingMarks,corrections:personalCorrectionVersions }), [t, isRelatedView, workerFilters, globalFilters.result, displayUser?.username, displayUser?.id, edges, effectiveSuppressedRelIdsForLayout, homeFilterMode, isPreloaded, messages, msgMap, readStatusByMessageId, relations, traceContainerMemberships, user?.id,homeFilterReadingMarks,personalCorrectionVersions]);
   const homeNavigationRef=useRef({mode:homeFilterMode,result:homeFilterResult});
   homeNavigationRef.current={mode:homeFilterMode,result:homeFilterResult};
 
@@ -2723,7 +2724,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   const hasAttentionNotifyTarget = localMessageData ? notifyTargets.length > 0 : isPreloaded ? notifyTargets.length > 0 && notifyTargets.every(target => attentionTargetMessageIds.has(target.messageId))
     : notificationRecipients.users.length>0&&!notificationRecipients.loading;
   const notifyRecipientLabel = notificationRecipients.loading ? t('正在确认通知接收者…') : notificationRecipients.error ? t('接收者加载失败：{0}', notificationRecipients.error)
-    : notificationRecipients.users.length ? t('发送通知（{0}{1}，共 {2} 人）', notificationRecipients.users.slice(0,3).map(user=>user.username).join('、'), notificationRecipients.users.length>3?t('等'):'', notificationRecipients.users.length) : undefined;
+    : notificationRecipients.users.length ? t('发送通知（{0}{1}，共 {2} 人）', notificationRecipients.users.slice(0,3).map(user=>user.username).join(t('、')), notificationRecipients.users.length>3?t('等'):'', notificationRecipients.users.length) : undefined;
 
   // Whether any draft unit points to a relation message (vs. text message or fragment)
   const draftHasRelationTarget = draftUnits.some(u => msgMap.get(u.messageId)?.kind === 'relation' && !msgMap.get(u.messageId)?.parts);
@@ -2974,7 +2975,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   const currentQuestionFields = currentZhihuQuestion && zhihuData && currentClassifyRelMsg ? getZhihuDisplayFields(zhihuData, currentClassifyRelMsg.id) : undefined;
   const classificationTitle = currentClassifyRelMsg
     ? currentZhihuQuestion ? currentQuestionFields?.title || currentZhihuQuestion.questionTitle || (currentZhihuQuestion.titleCompleteness === 'complete' ? t('（空标题）') : t('问题标题未取得'))
-      : (correctionVersions.get(currentClassifyRelMsg.id)?.current?.content ?? getRelationTitle(currentClassifyRelMsg.relationPayload) ?? `${classifyKindLabel}（${classifyTargetCount}）`)
+      : (correctionVersions.get(currentClassifyRelMsg.id)?.current?.content ?? displayRelationTitle(currentClassifyRelMsg) ?? t('{0}（{1}）', classifyKindLabel, classifyTargetCount))
     : "";
   const isTemporaryJoinCategory = joinFilterTargetId !== null;
   const temporaryJoinCount = joinFilterTargetId
@@ -4173,7 +4174,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
               stickyTop={panelStickyTop}
               isPreviewMode={isPreviewMode}
               singleSideReview={containerPreview ? {
-                title: correctionPreviewId?t('更正后的正文'):getRelationTitle(containerPreview.target.relationPayload) || containerPreview.target.id,
+                title: correctionPreviewId?t('更正后的正文'):displayRelationTitle(containerPreview.target) || containerPreview.target.id,
                 kind: correctionPreviewId?'correction':isContainerType(containerPreview.target.relationType)?'container':'relation',
                 onExit: exitContainerPreview,
               } : undefined}

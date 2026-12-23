@@ -1,3 +1,4 @@
+import { useErrorNotice } from '../i18n/useTranslation';
 import {createContext,useCallback,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {api} from '../api';
 import type {ReviewDetail} from '../api/client';
@@ -10,7 +11,7 @@ export function useReviewDetail(messageId?:string,revision?:number,previewPages?
   const viewerId=useOptionalAuth()?.user?.id;
   const key=messageId?JSON.stringify([viewerId??null,messageId,revision??'current']):null;
   const [state,setState]=useState<{key:string;detail:ReviewDetail}|null>(null);
-  const [error,setError]=useState('');
+  const [error, setError] = useErrorNotice();
   const generation=useRef(0),active=useRef<{key:string;controller:AbortController}>();
   const lastSummary=useRef('');
   const refresh=useCallback(async()=>{
@@ -39,7 +40,7 @@ export function useReviewDetail(messageId?:string,revision?:number,previewPages?
   useLayoutEffect(()=>{
     if(!messageId||!key)return;
     const controller=new AbortController();active.current={key,controller};lastSummary.current='';setError('');
-    const load=()=>void refresh().catch(error=>{if(!controller.signal.aborted)setError(error.message);});
+    const load=()=>void refresh().catch(error=>{if(!controller.signal.aborted)setError(error instanceof Error ? error : '加载失败');});
     const changed=(event:Event)=>{if((event as CustomEvent).detail?.messageId===messageId)load();};
     const committed=(event:Event)=>{
       const pages=(event as CustomEvent<WorkbenchSnapshot[]>).detail;

@@ -1,4 +1,4 @@
-import { useTranslation } from '../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import { useContext, useEffect, useRef, useState, type RefObject } from 'react';
 import { WorkbenchDrawingContext } from '../context/WorkbenchDrawingContext';
 
@@ -20,13 +20,13 @@ export default function MessagePagination({ parent, loadedCount, hasMore, loadin
   const footerRef = useRef<HTMLDivElement>(null);
   const inFlight = useRef<Promise<void> | null>(null);
   const failed = useRef(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorNotice();
   const [retry, setRetry] = useState(0);
   const mounted = useRef(true);
   const scope = useRef({ parent });
   if (scope.current.parent !== parent) scope.current = { parent };
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  useEffect(() => { failed.current = false; setError(null); }, [parent]);
+  useEffect(() => { failed.current = false; setError(''); }, [parent]);
   useEffect(() => {
     if (!hasMore || loading || !loadedCount) return;
     const panel = panelRef.current;
@@ -42,7 +42,7 @@ export default function MessagePagination({ parent, loadedCount, hasMore, loadin
       void promise.catch(error => {
         // Loading/row-count updates replace the observer effect while a body
         // request is pending. Its error still belongs to this mounted scope.
-        if (mounted.current && scope.current === requestedScope) { failed.current = true; const message = error instanceof Error ? error.message : t('消息加载失败'); setError(message); onError(message); }
+        if (mounted.current && scope.current === requestedScope) { failed.current = true; setError(error instanceof Error ? error : '消息加载失败'); onError(error instanceof Error ? error.message : t('消息加载失败')); }
       }).finally(() => { if (inFlight.current === promise) inFlight.current = null; });
     };
     const check = () => {
@@ -79,7 +79,7 @@ export default function MessagePagination({ parent, loadedCount, hasMore, loadin
       <div role={error ? 'alert' : 'status'} aria-live="polite" style={{ position: 'absolute', bottom: 0, left: 12, maxWidth: 'calc(100% - 24px)', padding: '6px 10px',
         borderRadius: 4, background: 'var(--surface-141414)', color: 'var(--ink-94a3b8)', fontSize: 12, pointerEvents: error ? 'auto' : 'none' }}>
         {error ? t('消息加载失败：{0}', error) : t('正在加载消息…')}
-        {error && <button type="button" onClick={() => { failed.current = false; setError(null); setRetry(value => value + 1); }} style={{ marginLeft: 8 }}>{t('重试加载消息')}</button>}
+        {error && <button type="button" onClick={() => { failed.current = false; setError(''); setRetry(value => value + 1); }} style={{ marginLeft: 8 }}>{t('重试加载消息')}</button>}
       </div>
     </div>}
   </>;

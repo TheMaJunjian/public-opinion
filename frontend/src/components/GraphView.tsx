@@ -50,7 +50,7 @@ import { useCardMeasurements } from '../hooks/useCardMeasurements';
 import { useVirtualMessageMounts, type VirtualMessageRevealDetail } from '../hooks/useVirtualMessageMounts';
 import { intersectsViewport } from '../hooks/useCanvasViewport';
 import { createMessageJumpGroups, registerMessageJumpGroups } from '../utils/messageJumpDisplay';
-import { getMessageProminence, getMessageTypeLabel, getOrganizationTitle, hasMetadataOnlyContent, isBodyCorrection, needsSeparateStanceCard } from '../utils/messageDisplay';
+import { displayBody, getMessageProminence, getMessageTypeLabel, getOrganizationTitle, hasMetadataOnlyContent, isBodyCorrection, needsSeparateStanceCard } from '../utils/messageDisplay';
 import { activateMessageFromKeyboard } from '../utils/messageKeyboard';
 import MessageTextPart from './MessageTextPart';
 import MessageBody from './MessageBody';
@@ -356,12 +356,12 @@ function ComparisonGraphPair(props: GraphViewProps) {
         <button type="button" disabled={!changeIndex} onClick={()=>setChangeIndex(index=>index-1)}>{t('上一个差异')}</button>
         <button type="button" disabled={changeIndex>=changes.length-1} onClick={()=>setChangeIndex(index=>index+1)}>{t('下一个差异')}</button>
         {changes.length>0&&<select aria-label={t('选择受影响消息')} value={focusedChange?.id} onChange={event=>setChangeIndex(changes.findIndex(change=>change.id===event.target.value))}>
-          {changes.map(change=><option key={change.id} value={change.id}>【{getMessageTypeLabel(change.message)}】{change.id} · {change.reasons.join('、')} · {change.message.content.slice(0,40)}</option>)}
+          {changes.map(change=><option key={change.id} value={change.id}>{t('【{0}】', getMessageTypeLabel(change.message))}{change.id} · {change.reasons.map(reason => t(reason)).join(t('、'))} · {displayBody(change.message).slice(0,40)}</option>)}
         </select>}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: `${agreeRatio}fr 10px ${1 - agreeRatio}fr`, gap: 8, alignItems: 'stretch' }}>
       <ComparisonPane side="agree" label={annotation&&inverse?annotationLabel(annotation):undefined} recommended={props.comparisonRecommendedDisplay === 'agree'}>
-        {focusedChange&&<div style={{padding:6,fontSize:12}}>{focusedChange.id} · {focusedChange.reasons.join('、')}{focusTargets?.agree.missing?t(' · 此侧不显示')+(focusTargets.agree.id?t('，已定位关联框架或消息'):''):''}</div>}
+        {focusedChange&&<div style={{padding:6,fontSize:12}}>{focusedChange.id} · {focusedChange.reasons.map(reason => t(reason)).join(t('、'))}{focusTargets?.agree.missing?t(' · 此侧不显示')+(focusTargets.agree.id?t('，已定位关联框架或消息'):''):''}</div>}
         <WorkbenchScrollViewport ref={agreeViewportRef} data-comparison-viewport="agree" aria-label={t('对比左侧')} style={viewportStyle}>
           {targetId&&focusTargets?.agree.missing&&!focusTargets.agree.id&&<div data-comparison-missing={targetId} role="status" style={{padding:12}}>{t('此侧不显示此消息')}</div>}
           <GraphView {...props} {...props.comparisonAgreeContext} messages={displayPair.agree.messages} edges={displayPair.agree.edges} correctionVersions={props.comparisonAgreeCorrectionVersions ?? props.correctionVersions} cardWidths={props.comparisonAgreeCardWidths ?? props.cardWidths} invalidCorrectionIds={props.comparisonAgreeSuppressedRelIds ?? props.invalidCorrectionIds} hideMessageIds={props.comparisonAgreeMessages ? props.comparisonAgreeHideMessageIds : props.hideMessageIds} pendingMessageIds={focusTargets?.agree.id?[focusTargets.agree.id]:[]} highlightedMessageIds={new Set(focusTargets?.agree.id?[focusTargets.agree.id]:[])} expandAllFrames comparisonPair={false} comparisonSingle={false} comparisonDisplay="agree" comparisonSuppressedRelIds={props.comparisonAgreeSuppressedRelIds} autoCenterMessageId={null} />
@@ -370,7 +370,7 @@ function ComparisonGraphPair(props: GraphViewProps) {
       <div data-comparison-divider="true" onPointerDown={handleSplitPointerDown} role="separator" aria-orientation="vertical" aria-label={t('调整对比视图宽度')}
         style={{ minWidth: 0, cursor: 'col-resize', background: 'var(--surface-3a3a3a)', borderRadius: 4, touchAction: 'none', userSelect: 'none' }} />
       <ComparisonPane side="disagree" label={inverse?annotationLabel(inverse):undefined} recommended={props.comparisonRecommendedDisplay === 'disagree'}>
-        {focusedChange&&<div style={{padding:6,fontSize:12}}>{focusedChange.id} · {focusedChange.reasons.join('、')}{focusTargets?.disagree.missing?t(' · 此侧不显示')+(focusTargets.disagree.id?t('，已定位关联框架或消息'):''):''}</div>}
+        {focusedChange&&<div style={{padding:6,fontSize:12}}>{focusedChange.id} · {focusedChange.reasons.map(reason => t(reason)).join(t('、'))}{focusTargets?.disagree.missing?t(' · 此侧不显示')+(focusTargets.disagree.id?t('，已定位关联框架或消息'):''):''}</div>}
         <WorkbenchScrollViewport ref={disagreeViewportRef} data-comparison-viewport="disagree" aria-label={t('对比右侧')} style={viewportStyle}>
           {targetId&&focusTargets?.disagree.missing&&!focusTargets.disagree.id&&<div data-comparison-missing={targetId} role="status" style={{padding:12}}>{t('此侧不显示此消息')}</div>}
           <GraphView {...props} {...props.comparisonDisagreeContext} messages={displayPair.disagree.messages} edges={displayPair.disagree.edges} correctionVersions={props.comparisonDisagreeCorrectionVersions ?? props.correctionVersions} cardWidths={props.comparisonDisagreeCardWidths ?? props.cardWidths} invalidCorrectionIds={props.comparisonDisagreeSuppressedRelIds ?? props.invalidCorrectionIds} hideMessageIds={props.comparisonDisagreeMessages ? props.comparisonDisagreeHideMessageIds : props.hideMessageIds} pendingMessageIds={focusTargets?.disagree.id?[focusTargets.disagree.id]:[]} highlightedMessageIds={new Set(focusTargets?.disagree.id?[focusTargets.disagree.id]:[])} expandAllFrames comparisonPair={false} comparisonSingle={false} comparisonDisplay="disagree" comparisonSuppressedRelIds={props.comparisonDisagreeSuppressedRelIds} autoCenterMessageId={null} />
@@ -1304,7 +1304,7 @@ function GraphViewCanvas(props: GraphViewProps) {
   function renderContent(message: DemoMessage, partId?: string) {
     const fontSize = getMessageProminence(message).cssFontSize;
     const part = message.parts?.find(candidate => candidate.id === partId);
-    const text = part?.type === 'text' ? part.text : part?.type === 'web' ? part.excerpt : part?.type === 'code' ? part.source : message.content;
+    const text = part?.type === 'text' ? part.text : part?.type === 'web' ? part.excerpt : part?.type === 'code' ? part.source : displayBody(message);
     const hints = typeof readingLinks === 'object' ? readingLinks.linksForMessage(message.id) : undefined;
     const display = (content: React.ReactNode) => readingLinks && part?.type !== 'code' ? renderReadingTextLinks(content, text, hints) : content;
     const targets = extractTextTargetsForMessage(message.id, edges, partId, message.revision);
@@ -1593,7 +1593,7 @@ function GraphViewCanvas(props: GraphViewProps) {
               )}
               {msg.executedStance && needsSeparateStanceCard(msg, msgMap) && (
                 <div style={{ fontSize: 11, color: msg.executedStance.side === 'pro' ? 'var(--ink-86efac)' : 'var(--ink-fca5a5)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-                  {msg.executedStance.side === 'pro' ? t('赞同') : t('反对')}：{describeUnit({ messageId: msg.executedStance.target.messageId, reference: msg.executedStance.target, selection: { kind: 'whole' } }, msgMap.get(msg.executedStance.target.messageId))}
+                  {msg.executedStance.side === 'pro' ? t('赞同') : t('反对')}{t('：')}{describeUnit({ messageId: msg.executedStance.target.messageId, reference: msg.executedStance.target, selection: { kind: 'whole' } }, msgMap.get(msg.executedStance.target.messageId))}
                 </div>
               )}
               {isText&&<div style={{fontSize:11,color:"var(--ink-0b84ff)",marginBottom:4}}>{t('拖选文字即可选择片段，或点击已有高亮片段')}</div>}
@@ -1622,7 +1622,7 @@ function GraphViewCanvas(props: GraphViewProps) {
               {(notifyUsersByRelationMsg.get(msg.id)?.length ?? 0) > 0 && (
                 <div style={{ marginTop: 6, fontSize: 11, color: 'var(--ink-67e8f9)' }}>{t('通知与会者：')}{notifyUsersByRelationMsg.get(msg.id)!.map((notifyUser, index) => (
                     <React.Fragment key={notifyUser.id}>
-                      {index > 0 && '、'}
+                      {index > 0 && t('、')}
                       <span
                         style={{ color: 'var(--ink-a5f3fc)' }}
                         title={t('通知与会者 {0}', notifyUser.username)}

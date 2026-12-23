@@ -1,5 +1,5 @@
-import { getLocale } from '../i18n/messages';
-import { useTranslation } from '../i18n/useTranslation';
+import { contextualLabel, getLocale } from '../i18n/messages';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import {useEffect,useState} from 'react';
 import {api} from '../api';
 import type {PointTransaction,PointTransactionMessage} from '../types';
@@ -13,7 +13,7 @@ export default function PointsTransactionDetails({transaction,onClose,onNavigate
   transaction:PointTransaction;onClose:()=>void;onNavigate:(reference:PointTransactionMessage)=>void;
 }){
   const t = useTranslation();
-  const [summary,setSummary]=useState<PointTransaction|null>(null),[error,setError]=useState(''),[attempt,setAttempt]=useState(0);
+  const [summary,setSummary]=useState<PointTransaction|null>(null),[error, setError] = useErrorNotice(),[attempt,setAttempt]=useState(0);
   useEffect(()=>{
     let active=true;setSummary(null);setError('');
     const query=transactionSummaryQuery(transaction);
@@ -21,8 +21,8 @@ export default function PointsTransactionDetails({transaction,onClose,onNavigate
     api.getPointsTransactions(query).then(response=>{
       if(!active)return;
       const value=response.data[0];
-      if(value)setSummary(value);else setError(t('未找到这条记录的汇总'));
-    }).catch(()=>{if(active)setError(t('详情加载失败，请重试'));});
+      if(value)setSummary(value);else setError('未找到这条记录的汇总');
+    }).catch(()=>{if(active)setError('详情加载失败，请重试');});
     return()=>{active=false;};
   },[transaction,attempt]);
   const usage=transaction.type==='USAGE_REWARD',entries=summary?.entries??(summary?[summary]:[]);
@@ -74,7 +74,7 @@ export default function PointsTransactionDetails({transaction,onClose,onNavigate
               <td className="py-3 pr-3" style={{overflowWrap:'anywhere'}}>
                 <div>{new Date(entry.createdAt).toLocaleString(getLocale())}</div><div className="font-medium">{pointsReasonLabel(reason)}</div>
                 {explanation&&<p className="my-1 text-[color:var(--text-muted)]" style={{lineHeight:1.5}}>{explanation}</p>}
-                {entry.messageId&&<MessageReferenceControl messageId={entry.messageId} type={reference.messageType??t('消息')} summary={reference.summary} wholeMessage={false} truncateSummary={false}
+                {entry.messageId&&<MessageReferenceControl messageId={entry.messageId} type={reference.messageType ? contextualLabel('relation', reference.messageType) : t('消息')} summary={reference.summary} wholeMessage={false} truncateSummary={false}
                   onNavigate={()=>onNavigate(reference)} navigateLabel={t('定位明细消息 {0}', entry.messageId)} />}
                 {entry.id===transaction.id&&<span className="text-[color:var(--text-muted)]">{t('当前查看')}</span>}
               </td>
@@ -88,7 +88,7 @@ export default function PointsTransactionDetails({transaction,onClose,onNavigate
       {!!references.length&&<div className="mt-4 pt-3 border-t border-[color:var(--dialog-border)]" style={{overflowWrap:'anywhere'}}>
         <div className="text-[color:var(--text-muted)] mb-1">{t('关联消息')}</div>
         {references.map(reference=><div key={`${reference.messageId}:${reference.messageRevision??''}`}>
-          <MessageReferenceControl messageId={reference.messageId} type={reference.messageType??t('消息')} summary={reference.summary} wholeMessage={false} truncateSummary={false}
+          <MessageReferenceControl messageId={reference.messageId} type={reference.messageType ? contextualLabel('relation', reference.messageType) : t('消息')} summary={reference.summary} wholeMessage={false} truncateSummary={false}
             navigateLabel={t('定位消息 {0}', reference.messageId)} onNavigate={()=>onNavigate(reference)}/>
         </div>)}
       </div>}

@@ -78,7 +78,7 @@ function correctableFields(data: ZhihuViewingData, messageId: string, index: Cor
       return /正文|缺字|内容.*(?:缺|未|截断)|(?:body|content|text).*(?:partial|missing|truncat)|(?:partial|missing|truncat).*(?:body|content|text)/i.test(`${entry?.code || ''} ${text}`) ? [text || translate('原站记录指出正文可能不完整')] : [];
     }).filter(Boolean) : [];
     const originalStatus = issues.length || completeness?.body === 'partial' ? 'partial' : completeness?.body === 'complete' ? 'complete' : 'unknown';
-    const issue = issues.join('；') || (originalStatus === 'partial' ? translate('原站正文未完整取得') : originalStatus === 'unknown' ? translate('未记录可确认的原站正文完整性') : undefined);
+    const issue = issues.join(translate('；')) || (originalStatus === 'partial' ? translate('原站正文未完整取得') : originalStatus === 'unknown' ? translate('未记录可确认的原站正文完整性') : undefined);
     return [field('body', meta.kind === 'comment' ? translate('评论正文') : translate('作品正文'), message.content || '', originalStatus, issue)];
   }
   if (meta.kind === 'local-text') return [field('body', translate('本地文本'), message.content || '', 'complete')];

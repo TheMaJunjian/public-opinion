@@ -135,7 +135,7 @@ export function AnswerEditor({ row, input, change, draft, canDispute, supplement
         })}
       </ol>}
     </>}
-    {!!items.length && (!reusing || published) && <p className="reader-note" role="status">{t('本次已标注 {0} 问。{1}', draft.marks.length, unmarked.length ? t('第 {0} 问仍未标注。', unmarked.join('、')) : t('每一问都有对应片段。'))}{row.rewards && !!draft.marks.length && <>{t('本次对应第 {0} 问，涉及报酬 {1} 点。', draft.marks.map(m => m.number).join('、'), draft.marks.reduce((sum, m) =>
+    {!!items.length && (!reusing || published) && <p className="reader-note" role="status">{t('本次已标注 {0} 问。{1}', draft.marks.length, unmarked.length ? t('第 {0} 问仍未标注。', unmarked.join(t('、'))) : t('每一问都有对应片段。'))}{row.rewards && !!draft.marks.length && <>{t('本次对应第 {0} 问，涉及报酬 {1} 点。', draft.marks.map(m => m.number).join(t('、')), draft.marks.reduce((sum, m) =>
           sum + (row.rewards?.[m.number - 1]?.amount ?? 0), 0))}</>}
       {!row.rewards && draft.text.trim() && !!unmarked.length && (row.answer ? t('本次是唯一一次补答。') :
         canDispute ? t('提交后仅在出资人提出异议时可补答一次。') : t('本次提交后无法再补答。'))}

@@ -1,6 +1,6 @@
 import LanguageSwitcher from '../components/LanguageSwitcher';
-import { systemLabel, translate } from '../i18n/messages';
-import { useTranslation } from '../i18n/useTranslation';
+import { translate } from '../i18n/messages';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import { useCallback, useContext, useEffect, useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -26,7 +26,7 @@ export default function RegisterPage({ onClose, onLogin, onSuccess, closeText = 
   const location = useLocation();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useErrorNotice();
   const [loading, setLoading] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const exit = !onClose && location.pathname === '/register' ? readerExit(location.state) : undefined;
@@ -63,7 +63,7 @@ export default function RegisterPage({ onClose, onLogin, onSuccess, closeText = 
       if (err instanceof ApiError && err.status === 428 && err.code === 'AGREEMENT_REQUIRED') {
         setAccepted(false);
         setError('参与协议版本已更新，请刷新页面后重新阅读。');
-      } else setError(err instanceof Error ? err.message : '注册失败，请重试');
+      } else setError(err instanceof Error ? err : '注册失败，请重试');
     } finally {
       setLoading(false);
     }
@@ -75,7 +75,7 @@ export default function RegisterPage({ onClose, onLogin, onSuccess, closeText = 
         {exit && <p className="text-center text-[color:var(--ink-d1d5db)] text-sm mb-6">{t('注册后{0}，不会自动发布或扣点。', exit.back ? t('打开消息图') : exit.label)}</p>}
         {error && (
           <div role="alert" className="bg-[color:var(--surface-450a0a)] border border-[color:var(--line-991b1b)] text-[color:var(--ink-fecaca-2)] rounded px-3 py-2 text-sm mb-4">
-            {systemLabel(error)}
+            {error}
           </div>
         )}
         <form onSubmit={handleSubmit} className="space-y-4">

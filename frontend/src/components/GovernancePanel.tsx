@@ -1,5 +1,5 @@
 import { getLocale } from '../i18n/messages';
-import { useTranslation } from '../i18n/useTranslation';
+import { useErrorNotice, useTranslation } from '../i18n/useTranslation';
 import { useState, useEffect } from 'react';
 import { api } from '../api';
 import type { Message } from '../types';
@@ -9,7 +9,7 @@ export default function GovernancePanel({ scopeMessageId }: { scopeMessageId: st
   const [proposals, setProposals] = useState<Message[]>([]);
   const [content, setContent] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorNotice();
   const [loading, setLoading] = useState(true);
 
   // Load governance proposals from regular message list (now includes kind: GOVERNANCE)
@@ -28,7 +28,7 @@ export default function GovernancePanel({ scopeMessageId }: { scopeMessageId: st
   async function handleSubmit() {
     if (!content.trim()) return;
     setSubmitting(true);
-    setError(null);
+    setError('');
     try {
       await api.createMessage(scopeMessageId, {
         kind: 'GOVERNANCE',
@@ -43,7 +43,7 @@ export default function GovernancePanel({ scopeMessageId }: { scopeMessageId: st
       const govMsgs = r.data.filter(m => m.kind === 'GOVERNANCE');
       setProposals(govMsgs);
     } catch (e: unknown) {
-      setError((e as Error)?.message ?? t('提交失败'));
+      setError(e instanceof Error ? e : '提交失败');
     } finally {
       setSubmitting(false);
     }

@@ -1,6 +1,6 @@
 import { useTranslation } from '../../../i18n/useTranslation';
 import React, {useLayoutEffect, useMemo, useRef, type ComponentProps, type ReactNode } from 'react';
-import {formatCorrectionSummary} from '@gonglun/core';
+import { correctionSummaryFields } from '@gonglun/core';
 import RelatedMessages from '../../../components/RelatedMessages';
 import CrossCanvasRelatedMessages from '../../../components/CrossCanvasRelatedMessages';
 import { deriveCrossCanvasRelations } from '../../../utils/crossCanvasRelations';
@@ -17,7 +17,7 @@ import RoundHistory from '../../../components/RoundHistory';
 import SettlementPanel from '../../../components/SettlementPanel';
 import ReviewPanel from '../../../components/ReviewPanel';
 import type { Relation } from '../../../types';
-import { getOrganizationTitle, hasMetadataOnlyContent } from '../../../utils/messageDisplay';
+import { correctionDisplayText, getOrganizationTitle, hasMetadataOnlyContent } from '../../../utils/messageDisplay';
 import { isWholeMessageSelection } from '../../../utils/messageElementSelection';
 import { messageScopePath } from '../../../utils/messageRoutes';
 import { type CorrectionVersion, type DemoEdge, type DemoMessage, isCardMessage, isContentKind, isReviewBallot, type RelationType, type UnitSelection } from '../../../utils/modelBridge';
@@ -379,7 +379,7 @@ export default function WorkbenchMessageList(props: Props) {
                           >
                             {notifyUsers.map((notifyUser, index) => (
                               <React.Fragment key={notifyUser.id}>
-                                {index > 0 && '、'}
+                                {index > 0 && t('、')}
                                 <span
                                   role="link"
                                   tabIndex={0}
@@ -468,7 +468,7 @@ export default function WorkbenchMessageList(props: Props) {
                     {msg.relationPayload?.correctionKind === 'WIDTH' ? <div style={{color:'var(--ink-5eead4)'}}>{t('宽度调整 · {0} px', msg.relationPayload.correctionWidth)}</div> : <>
                     <div style={{ fontSize: 11, color: 'var(--ink-5eead4)', marginBottom: 3 }}>{t('修正文字')} · start={correctionRange.start} len={correctionRange.len}</div>
                     <div style={{ whiteSpace: 'pre-wrap', color: 'var(--ink-fca5a5)' }}>
-                      {formatCorrectionSummary(correctionTargetText, correctionReplacement)}
+                      {correctionDisplayText(correctionSummaryFields(correctionTargetText, correctionReplacement))}
                     </div>
                     </>}
                   </div>

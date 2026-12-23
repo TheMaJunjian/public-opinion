@@ -46,6 +46,8 @@ case "$1" in
       *" ps -q postgres "*) [ "$MOCK_NO_DB" = 1 ] || echo postgres-container ;;
       *" ps -aq api "*) echo api-container ;;
       *" exec -T api node "*)
+        # Like Compose, consume any stdin accidentally forwarded to the probe.
+        cat >/dev/null
         [ "$MOCK_OFFLINE_API" != 1 ] || exit 1
         if [ "$MOCK_REHEARSAL" = 1 ]; then printf 'verified_rehearsal\tbusiness\trehearsal\n'; else printf 'actual_final\tpublic\tproduction\n'; fi ;;
       *" pg_dump "*) printf archive-data; [ "$MOCK_DUMP_FAIL" != 1 ] ;;

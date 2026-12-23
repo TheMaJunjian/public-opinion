@@ -6,6 +6,65 @@ import { resolve, join, dirname, basename, posix } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import yaml from 'js-yaml';
 import { databaseConfiguration, verifyExistingDatabase } from './image-database.mjs';
+import { verifiedManifest } from '../deploy/verify-release.mjs';
+
+const productionBranch = 'codex/issue-first-discussions';
+const targetSha = '0'.repeat(40);
+const priorSha = '1'.repeat(40);
+
+function workflowFixture() {
+  const { jobs } = yaml.load(readFileSync(resolve('.github/workflows/tests.yml'), 'utf8'));
+  const run = {
+    id: 123, head_sha: targetSha, head_branch: productionBranch, event: 'push',
+    head_repository: { full_name: 'TheMaJunjian/public-opinion', id: 1165646791, owner: { id: 140671690 } },
+    actor: { id: 140671690 }, path: '.github/workflows/tests.yml',
+    status: 'completed', conclusion: 'success',
+  };
+  const names = [jobs.verify.name, ...jobs.images.strategy.matrix.include.map(({ arch }) =>
+    jobs.images.name.replace('${{ matrix.arch }}', arch)), jobs.publish.name];
+  const results = names.map(name => ({ name, run_id: run.id, head_sha: targetSha, status: 'completed', conclusion: 'success' }));
+  const release = {
+    draft: false, prerelease: true, tag_name: 'server-' + targetSha, target_commitish: targetSha,
+    assets: ['SHA256SUMS', 'gonglun-linux-amd64.tar.gz', 'gonglun-linux-arm64.tar.gz'].map(name =>
+      ({ name, state: 'uploaded', size: 42, digest: 'sha256:' + 'b'.repeat(64) })),
+  };
+  async function get(path) {
+    if (path === `actions/workflows/tests.yml/runs?branch=codex%2Fissue-first-discussions&event=push&head_sha=${targetSha}&per_page=1`) {
+      return { workflow_runs: [run] };
+    }
+    if (path === 'actions/runs/123/jobs?filter=latest&per_page=100') return { jobs: results };
+    assert.equal(path, 'releases/tags/server-' + targetSha);
+    return release;
+  }
+  return { run, results, release, get };
+}
+
+test('only the exact successful official push and complete published server release qualify', async () => {
+  assert.equal(await verifiedManifest(targetSha, workflowFixture().get), 'b'.repeat(64));
+  await assert.rejects(verifiedManifest('main', workflowFixture().get), /full commit/);
+  await assert.rejects(verifiedManifest(targetSha, async () => { throw new Error('HTTP 403'); }), /403/);
+  assert.equal(await verifiedManifest(targetSha, async () => ({ workflow_runs: [] })), null);
+  for (const conclusion of [null, 'failure', 'cancelled', 'skipped']) {
+    const fixture = workflowFixture();
+    fixture.run.conclusion = conclusion;
+    assert.equal(await verifiedManifest(targetSha, fixture.get), null);
+  }
+  for (const change of [
+    f => { f.run.head_branch = 'main'; }, f => { f.run.head_sha = priorSha; },
+    f => { f.run.event = 'pull_request'; }, f => { f.run.head_repository.full_name = 'other/repo'; },
+    f => { f.run.actor.id++; }, f => { f.run.head_repository.id++; }, f => { f.run.head_repository.owner.id++; },
+    f => { f.run.path = '.github/workflows/other.yml'; }, f => { f.results[0].conclusion = 'skipped'; },
+    f => { f.results[1].head_sha = priorSha; }, f => { f.results[2].run_id++; },
+    f => { f.results.pop(); }, f => { f.results.push(f.results[0]); },
+    f => { f.release.target_commitish = priorSha; }, f => { f.release.draft = true; },
+    f => { f.release.assets.pop(); }, f => { f.release.assets[0].digest = null; },
+    f => { f.release.assets[1].state = 'new'; }, f => { f.release.assets.push(f.release.assets[0]); },
+  ]) {
+    const fixture = workflowFixture();
+    change(fixture);
+    await assert.rejects(verifiedManifest(targetSha, fixture.get), /workflow identity|successful job|server release|release asset/);
+  }
+});
 
 const target = { GONGLUN_REHEARSAL: '1', MIGRATION_TARGET_DATABASE_URL: 'postgresql://gonglun:test-password@127.0.0.1:54330/gonglun_v2_rehearsal', MIGRATION_TARGET_SCHEMA: 'public' };
 test('rehearsal keeps the exact migrated DB, schema and credentials when using container networking', () => {
@@ -115,6 +174,19 @@ function deploy(t, flags = [], overrides = {}, entry = 'deploy.sh') {
   mkdirSync(deployment); mkdirSync(bin);
   copyFileSync(resolve('deploy/deploy.sh'), join(deployment, 'deploy.sh'));
   copyFileSync(resolve('deploy/update.sh'), join(deployment, 'update.sh'));
+  const automatic = ['--auto', '--check-auto'].includes(flags[0]);
+  const record = sha => `GONGLUN_IMAGE=gonglun:sha-${sha}\nGONGLUN_DEPLOY_MODE=production\n`;
+  if (automatic) {
+    for (const file of ['auto-update.sh', 'verify-release.mjs']) copyFileSync(resolve('deploy', file), join(deployment, file));
+    writeFileSync(join(deployment, '.env.image'), record(overrides.MOCK_CURRENT || priorSha));
+    if (overrides.MOCK_ATTEMPT) writeFileSync(join(deployment, '.env.auto-attempt'), record(targetSha));
+    writeFileSync(join(bin, 'flock'), '#!/usr/bin/env bash\n[ "$MOCK_LOCKED" != 1 ]\n', { mode: 0o755 });
+    writeFileSync(join(deployment, 'manage.sh'), `#!/usr/bin/env bash
+printf 'manage\\t%s\\n' "$1" >> "$DOCKER_TEST_LOG"
+read -r env; read -r db; read -r directory
+[ -z "$env$directory" ] && [ "$db" = gonglun ] && [ "$MOCK_BACKUP_FAILURE" != 1 ]
+`);
+  }
   copyFileSync(resolve('deploy/Caddyfile'), join(deployment, 'Caddyfile'));
   writeFileSync(join(deployment, '.env.prod'), 'POSTGRES_PASSWORD=keep-existing-password\nGONGLUN_DATABASE_NAME=existing-final\n');
   if (overrides.MOCK_NGINX === '1') writeFileSync(join(deployment, '.env.prod.nginx'), 'GONGLUN_NGINX_TLS_DIR=/certs\n');
@@ -126,10 +198,17 @@ case "$1" in
   inspect)
     case "$3" in
       '{{.State.Running}}') echo true ;;
-      '{{.Config.Image}}') if [ "$MOCK_WRONG_IMAGE" = 1 ]; then echo gonglun:previous; else printf 'gonglun:sha-%040d\\n' 0; fi ;;
+      '{{.Config.Image}}')
+        if [ "$MOCK_WRONG_IMAGE" = 1 ]; then echo gonglun:previous
+        elif [ "$MOCK_AUTO" = 1 ] && [ ! -f "$DOCKER_TEST_LOG.loaded" ]; then echo gonglun:sha-${priorSha}
+        else printf 'gonglun:sha-%040d\\n' 0; fi ;;
       *) if [ "$4" = "current-$MOCK_UNHEALTHY-container" ]; then echo 'running unhealthy'; elif [ "$4" = current-caddy-container ]; then echo 'running none'; else echo 'running healthy'; fi ;;
     esac ;;
   info) echo x86_64 ;;
+  exec)
+    [ "$MOCK_GITHUB_ERROR" != 1 ] || exit 22
+    if [ -n "$MOCK_MANIFEST" ]; then echo "$MOCK_MANIFEST"
+    else printf image-data | sha256sum | awk '{ print $1 "  gonglun-linux-amd64.tar.gz" }' | sha256sum | awk '{print $1}'; fi ;;
   load) touch "$DOCKER_TEST_LOG.loaded" ;;
   image)
     if [ "$3" = --format ]; then printf '%040d\\n' 0
@@ -141,7 +220,9 @@ case "$1" in
       *" ps -q caddy "*) echo current-caddy-container ;;
       *" ps -q nginx "*) echo current-nginx-container ;;
       *" nginx nginx -t "*) [ "$MOCK_BAD_TLS" != 1 ] ;;
+      *" run "*" --auto "*) [ "$MOCK_BAD_TARGET" != 1 ] || exit 1; echo "gonglun public \${MOCK_PENDING:-0}" ;;
       *" run "*) [ "$MOCK_BAD_TARGET" != 1 ] ;;
+      *" exec "*"Automatic updates cannot switch databases"*) [ "$MOCK_SWITCH_DB" != 1 ] ;;
       *" exec "*"/api/health"*) [ "$MOCK_HEALTH_FAILURE" != 1 ] ;;
       *" up "*" api "*) [ "$MOCK_STARTUP_FAILURE" != 1 ] ;;
       *" logs "*) printf '失败时间：2026-10-23T01:00:00Z\\n失败原因：模拟转换错误\\n回滚结果：已回滚\\n' ;;
@@ -151,8 +232,19 @@ esac
   writeFileSync(join(bin, 'git'), `#!/usr/bin/env bash
 printf 'git\\t' >> "$DOCKER_TEST_LOG"; printf '%s\\t' "$@" >> "$DOCKER_TEST_LOG"; printf '\\n' >> "$DOCKER_TEST_LOG"
 case " $* " in
-  *" symbolic-ref --quiet --short HEAD "*) [ "$MOCK_DETACHED" != 1 ] && echo main ;;
-  *" rev-parse --abbrev-ref --symbolic-full-name "*) [ "$MOCK_NO_UPSTREAM" != 1 ] && echo origin/main ;;
+  *" symbolic-ref --quiet --short HEAD "*) [ "$MOCK_DETACHED" != 1 ] && echo "$MOCK_BRANCH" ;;
+  *" rev-parse --abbrev-ref --symbolic-full-name "*) [ "$MOCK_NO_UPSTREAM" != 1 ] && echo "$MOCK_UPSTREAM" ;;
+  *" remote get-url origin "*|*" config --get remote.origin.url "*) echo "$MOCK_ORIGIN" ;;
+  *" ls-remote --refs origin refs/tags/"*)
+    [ "$MOCK_NO_TAG" != 1 ] || exit 0
+    printf '%s\\t%s\\n' "\${MOCK_TAG:-${targetSha}}" "\${!#}" ;;
+  *" ls-remote --exit-code --refs origin "*)
+    tip=${targetSha}
+    if [ "$MOCK_MOVED_LATE" = 1 ] && [ -f "$DOCKER_TEST_LOG.loaded" ]; then tip=${priorSha}; fi
+    printf '%s\\t%s\\n' "$tip" "\${!#}" ;;
+  *" fetch "*) [ "$MOCK_FETCH_ERROR" != 1 ] ;;
+  *" merge-base "*) [ "$MOCK_DIVERGED" != 1 ] ;;
+  *" merge --ff-only "*) [ "\${!#}" = ${targetSha} ] ;;
   *" status --porcelain --untracked-files=no "*) if [ "$MOCK_DIRTY_CHECKOUT" = 1 ]; then echo ' M deploy/deploy.sh'; fi ;;
   *" pull --ff-only "*)
     [ "$MOCK_PULL_FAILURE" != 1 ] || exit 1
@@ -175,12 +267,86 @@ esac
   const result = spawnSync(bash, ['-c', `
 if command -v cygpath >/dev/null 2>&1; then bin=$(cygpath -u "$1"); script=$(cygpath -u "$2"); log=$(cygpath -u "$3"); else bin="$1"; script="$2"; log="$3"; fi
 shift 3; export PATH="$bin:$PATH" DOCKER_TEST_LOG="$log"; exec bash "$script" "$@"
-`, 'deployment-test', bin, join(deployment, entry), log, ...flags], { encoding: 'utf8', timeout: 20000, env: { ...process.env, ...overrides } });
+`, 'deployment-test', bin, join(deployment, entry), log, ...flags], { encoding: 'utf8', timeout: 20000, env: {
+    ...process.env, MOCK_AUTO: automatic ? '1' : '0', MOCK_BRANCH: automatic ? productionBranch : 'main',
+    MOCK_UPSTREAM: automatic ? 'origin/' + productionBranch : 'origin/main',
+    MOCK_ORIGIN: automatic ? 'https://github.com/TheMaJunjian/public-opinion.git' : 'https://github.com/owner/repository.git',
+    ...overrides,
+  } });
   assert.equal(readFileSync(join(deployment, '.env.prod'), 'utf8'), 'POSTGRES_PASSWORD=keep-existing-password\nGONGLUN_DATABASE_NAME=existing-final\n');
   assert.equal(readFileSync(join(directory, '.env.migration'), 'utf8'), 'MIGRATION_TARGET_DATABASE_URL=keep-existing-migrated-target\n');
   const commands = existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map(line => line.split('\t').filter(Boolean)) : [];
   const marker = existsSync(join(deployment, '.env.image'));
-  return { ...result, commands, marker, markerContents: marker ? readFileSync(join(deployment, '.env.image'), 'utf8') : undefined };
+  return { ...result, commands, marker, pending: existsSync(join(deployment, '.env.auto-attempt')),
+    markerContents: marker ? readFileSync(join(deployment, '.env.image'), 'utf8') : undefined };
+}
+
+test('automatic deployment checks the exact revision, backs up before migrations and verifies health', t => {
+  const r = deploy(t, ['--auto'], { MOCK_PENDING: '4' }, 'update.sh');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const position = (...args) => r.commands.findIndex(command => args.every(arg => command.includes(arg)));
+  const steps = [position('exec', '--input-type=module', targetSha), position('fetch'), position('merge', '--ff-only', targetSha),
+    position('load'), position('run', '--check', '--auto'), position('manage', 'backup'), position('up', 'api'),
+    position('up', 'caddy'), r.commands.findIndex(command => command.some(arg => arg.includes('/api/health')))];
+  assert.ok(steps.every((step, index) => step > (steps[index - 1] ?? -1)), steps.join(', '));
+  assert.equal(position('pull'), -1);
+  assert.equal(r.pending, false);
+  assert.ok(r.markerContents.includes(targetSha));
+});
+
+test('automatic deployment skips backups without migrations and checks the configured Nginx proxy', t => {
+  const r = deploy(t, ['--auto'], { MOCK_NGINX: '1' }, 'update.sh');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(!r.commands.some(command => command.includes('backup')));
+  assert.deepEqual(r.commands.filter(command => command.includes('up')).map(command => command.at(-1)), ['api', 'nginx']);
+  assert.ok(r.markerContents.includes(targetSha));
+});
+
+for (const [scenario, environment, expected, dryRun] of [
+  ['check without applying', {}, 0, true],
+  ['already running', { MOCK_CURRENT: targetSha }, 0],
+  ['unpublished revision', { MOCK_NO_TAG: '1' }, 0],
+  ['unfinished or failed workflow', { MOCK_MANIFEST: 'waiting' }, 0],
+  ['another push during verification', { MOCK_AHEAD: '1' }, 0],
+  ['concurrent update', { MOCK_LOCKED: '1' }, 1],
+  ['wrong branch', { MOCK_BRANCH: 'codex/frontend-implementation-rewrite' }, 1],
+  ['wrong upstream', { MOCK_UPSTREAM: 'origin/main' }, 1],
+  ['different repository', { MOCK_ORIGIN: 'https://github.com/other/public-opinion.git' }, 1],
+  ['moved tag', { MOCK_TAG: priorSha }, 1],
+  ['failed GitHub request', { MOCK_GITHUB_ERROR: '1' }, 22],
+  ['local work', { MOCK_DIRTY_CHECKOUT: '1' }, 1],
+  ['failed fetch', { MOCK_FETCH_ERROR: '1' }, 1],
+  ['divergent local branch', { MOCK_DIVERGED: '1' }, 1],
+  ['live image mismatch', { MOCK_WRONG_IMAGE: '1' }, 1],
+  ['previous failed replacement', { MOCK_ATTEMPT: '1' }, 1],
+]) {
+  test(`automatic check leaves checkout and services alone: ${scenario}`, t => {
+    const r = deploy(t, [dryRun ? '--check-auto' : '--auto'], environment, 'update.sh');
+    assert.equal(r.status, expected, r.stdout + r.stderr);
+    assert.ok(!r.commands.some(c => ['pull', 'merge', 'load', 'up', 'run', 'backup'].some(arg => c.includes(arg))));
+    if (dryRun) assert.ok(!r.commands.some(c => c.includes('fetch')));
+    assert.ok(r.markerContents.includes(environment.MOCK_CURRENT || priorSha));
+  });
+}
+
+for (const [scenario, environment] of Object.entries({
+  'incorrect manifest': { MOCK_MANIFEST: 'a'.repeat(64) },
+  'invalid database': { MOCK_BAD_TARGET: '1' },
+  'change of database': { MOCK_SWITCH_DB: '1' },
+  'failed backup': { MOCK_PENDING: '4', MOCK_BACKUP_FAILURE: '1' },
+  'another push during download': { MOCK_MOVED_LATE: '1' },
+  'failed startup': { MOCK_STARTUP_FAILURE: '1' },
+  'failed health probe': { MOCK_HEALTH_FAILURE: '1' },
+})) {
+  test(`automatic deployment keeps the last good record: ${scenario}`, t => {
+    const r = deploy(t, ['--auto'], environment, 'update.sh');
+    assert.notEqual(r.status, 0, r.stdout + r.stderr);
+    const replaced = Boolean(environment.MOCK_STARTUP_FAILURE || environment.MOCK_HEALTH_FAILURE);
+    assert.equal(r.commands.some(c => c.includes('up')), replaced, r.stdout + r.stderr);
+    assert.equal(r.pending, replaced);
+    assert.ok(r.markerContents.includes(priorSha));
+    if (environment.MOCK_MANIFEST) assert.ok(!r.commands.some(c => c.includes('load')));
+  });
 }
 
 test('only an explicit TLS configuration selects Nginx, checks it and verifies its health',t=>{

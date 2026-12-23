@@ -40,13 +40,14 @@ detected_schema=''
 if [ -n "$api_id" ]; then
   current_image="$(docker inspect --format '{{.Config.Image}}' "$api_id")"
   printf '  应用镜像：%s\n' "$current_image"
+  # Keep the caller's answers on stdin. Compose otherwise forwards them to Node.
   runtime="$("${compose[@]}" exec -T api node -e '
     const rehearsal = process.env.GONGLUN_REHEARSAL === "1";
     const value = rehearsal ? process.env.MIGRATION_TARGET_DATABASE_URL : process.env.DATABASE_URL;
     const database = decodeURIComponent(new URL(value).pathname.slice(1));
     const schema = (rehearsal ? process.env.MIGRATION_TARGET_SCHEMA : process.env.DATABASE_SCHEMA) || "public";
     console.log([database, schema, rehearsal ? "rehearsal" : "production"].join("\t"));
-  ' 2>/dev/null)" || runtime=''
+  ' </dev/null 2>/dev/null)" || runtime=''
   if [ -n "$runtime" ]; then
     IFS=$'\t' read -r detected_db detected_schema deployed_mode <<< "$runtime"
     printf '  运行模式：%s\n  当前数据库：%s\n  当前 schema：%s\n' "$deployed_mode" "$detected_db" "$detected_schema"

@@ -352,6 +352,14 @@ try {
   const migratedWrite=await request('/api/messages','POST',{requestId:randomUUID(),recommendation:1,parts:[{id:'body',type:'text',text:'Migrated production write'}]},{cookie:oldLogin.headers['set-cookie'][0].split(';')[0],'x-csrf-token':oldLogin.body.csrf});
   assert.equal(migratedWrite.status,201,JSON.stringify(migratedWrite.body));
   assert.equal(migratedWrite.body.account.available,oldLogin.body.account.available-publicationCost);
+  // The unattended updater must see the real pending count before deciding to back up.
+  function checkAutomaticPlan(pending) {
+    const plan = spawnSync('docker', [...args, 'run', '--rm', '--no-deps', '-T', 'api',
+      'node', 'scripts/start-existing.mjs', '--check', '--auto'], { encoding: 'utf8' });
+    assert.equal(plan.status, 0, plan.stderr);
+    assert.equal(plan.stdout.trim(), `gonglun migrated_fixture ${pending}`);
+  }
+  checkAutomaticPlan(0);
   // The packaged server launches its separate migrator automatically on restart.
   const upgradePool=new Pool({connectionString:databaseUrl});
   try{
@@ -363,6 +371,7 @@ try {
     await upgradePool.query('DELETE FROM migrated_fixture.schema_migrations WHERE version>=7');
   }
   finally{await upgradePool.end();}
+  checkAutomaticPlan(DATABASE_MIGRATIONS.length - 6);
   compose('restart','api');
   await waitForProxy();
   const afterUpgrade=await request('/api/login','POST',{name:'legacy-user',password:'old',acceptedAgreementVersion:setup.agreementVersion});

@@ -1,0 +1,14 @@
+[Unit]
+Description=Deploy the verified Gonglun production branch
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/projects/public-opinion
+ExecStart=/bin/bash deploy/update.sh --auto
+Environment=GIT_TERMINAL_PROMPT=0
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+TimeoutStartSec=30min

@@ -6,11 +6,16 @@ mode=production
 env_file="$SCRIPT_DIR/.env.prod"
 migration_env="$REPO_ROOT/.env.migration"
 image_override=''
+verified_commit=''
+manifest=''
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --rehearsal) mode=rehearsal; shift ;;
     --production) mode=production; shift ;;
     --no-pull|-n) shift ;; # Update code before running this script.
+    --verified)
+      [ "$#" -ge 3 ] && [[ "$2" =~ ^[0-9a-f]{40}$ && "$3" =~ ^[0-9a-f]{64}$ ]] || exit 2
+      verified_commit="$2"; manifest="$3"; shift 3 ;;
     --image|--env-file|--migration-env-file)
       [ "$#" -ge 2 ] || { echo "Missing value for $1" >&2; exit 2; }
       case "$1" in
@@ -22,6 +27,9 @@ while [ "$#" -gt 0 ]; do
     *) echo 'Usage: bash deploy/deploy.sh [--rehearsal|--production] [--image EXISTING_LOCAL_IMAGE] [--env-file PATH] [--migration-env-file PATH]' >&2; exit 2 ;;
   esac
 done
+if [ -n "$verified_commit" ]; then
+  [ "$mode" = production ] && [ -z "$image_override" ] && [ "$env_file" = "$SCRIPT_DIR/.env.prod" ] || exit 2
+fi
 [ -f "$env_file" ] || { echo 'Missing deploy/.env.prod; preserve and configure the existing database credentials first.' >&2; exit 1; }
 env_file="$(cd "$(dirname "$env_file")" && pwd)/$(basename "$env_file")"
 if [ "$mode" = rehearsal ]; then
@@ -52,8 +60,9 @@ if [ -n "$image_override" ]; then
   docker image inspect "$GONGLUN_IMAGE" >/dev/null
 else
   commit="$(git -C "$REPO_ROOT" rev-parse HEAD)"
+  [ -z "$verified_commit" ] || [ "$commit" = "$verified_commit" ] || { echo 'Expected the verified checkout.' >&2; exit 1; }
   export GONGLUN_IMAGE="gonglun:sha-$commit"
-  if ! docker image inspect "$GONGLUN_IMAGE" >/dev/null 2>&1; then
+  if [ -n "$verified_commit" ] || ! docker image inspect "$GONGLUN_IMAGE" >/dev/null 2>&1; then
     case "$(docker info --format '{{.Architecture}}')" in
       x86_64|amd64) arch=amd64 ;;
       aarch64|arm64) arch=arm64 ;;
@@ -85,6 +94,9 @@ else
       echo 'Resolve any failed checks and retry after "Publish verified server images" succeeds.' >&2
       exit 1
     fi
+    if [ -n "$manifest" ]; then
+      (cd "$download_dir" && printf '%s  SHA256SUMS\n' "$manifest" | sha256sum -c -)
+    fi
     curl --fail --show-error --location --retry 3 --output "$download_dir/$archive" "$release/$archive"
     awk -v archive="$archive" '$2 == archive { print }' "$download_dir/SHA256SUMS" > "$download_dir/selected.sha256"
     [ "$(wc -l < "$download_dir/selected.sha256")" -eq 1 ] || { echo 'Missing or duplicate image checksum.' >&2; exit 1; }
@@ -97,10 +109,43 @@ fi
 
 # Only query the target, in a disposable container with a read-only transaction.
 # Wrong/empty/legacy targets fail before the running API is replaced.
-"${compose[@]}" run --rm --no-deps -T api node scripts/start-existing.mjs --check
+if [ -n "$verified_commit" ]; then
+  plan="$("${compose[@]}" run --rm --no-deps -T api node scripts/start-existing.mjs --check --auto)"
+  [[ "$plan" =~ ^([a-z_][a-z0-9_]{0,62})\ ([a-z_][a-z0-9_]{0,62})\ ([0-9]+)$ ]] || {
+    echo 'Could not verify the database migration plan.' >&2; exit 1
+  }
+  database="${BASH_REMATCH[1]}"; schema="${BASH_REMATCH[2]}"; pending="${BASH_REMATCH[3]}"
+  "${compose[@]}" exec -T api node -e '
+    const db = new URL(process.env.DATABASE_URL);
+    if (process.env.GONGLUN_REHEARSAL === "1" || db.hostname !== "postgres" ||
+        decodeURIComponent(db.pathname.slice(1)) !== process.argv[1] ||
+        (process.env.DATABASE_SCHEMA || "public") !== process.argv[2]) {
+      throw new Error("Automatic updates cannot switch databases or schemas");
+    }' "$database" "$schema"
+else
+  "${compose[@]}" run --rm --no-deps -T api node scripts/start-existing.mjs --check
+fi
 if [ "$proxy" = nginx ]; then
   # Catch broken certificates and templates before replacing any running service.
   "${compose[@]}" run --rm --no-deps -T nginx nginx -t
+fi
+if [ -n "$verified_commit" ]; then
+  ref=refs/heads/codex/issue-first-discussions
+  if [ "$pending" -gt 0 ]; then
+    echo "Backing up the existing database before $pending pending migration(s)."
+    printf '\n%s\n\n' "$database" | bash "$SCRIPT_DIR/manage.sh" backup
+  fi
+  tip="$(git -C "$REPO_ROOT" ls-remote --exit-code --refs origin "$ref")"
+  local_changes="$(git -C "$REPO_ROOT" status --porcelain --untracked-files=no)"
+  [ -z "$local_changes" ] && [ "$tip" = "$verified_commit"$'\t'"$ref" ] &&
+    [ "$(git -C "$REPO_ROOT" symbolic-ref --quiet --short HEAD)" = "${ref#refs/heads/}" ] &&
+    [ "$(git -C "$REPO_ROOT" rev-parse HEAD)" = "$verified_commit" ] || {
+    echo 'Checkout changed during preparation. Running services have not been replaced.' >&2; exit 1
+  }
+  # Do not repeatedly restart a failed revision. Only update.sh promotes this
+  # pending record after checking the actual image, services and API.
+  umask 077
+  printf 'GONGLUN_IMAGE=%s\nGONGLUN_DEPLOY_MODE=production\n' "$GONGLUN_IMAGE" > "$SCRIPT_DIR/.env.auto-attempt"
 fi
 # Cover the image's five-minute migration grace plus failed health probes.
 "${compose[@]}" up -d --no-deps --no-build --pull never --wait --wait-timeout 360 api || {
@@ -118,6 +163,11 @@ elif [ "$mode" = production ]; then
   "${compose[@]}" exec -T caddy caddy reload --config - --adapter caddyfile < "$SCRIPT_DIR/Caddyfile"
 fi
 umask 077
+if [ -n "$verified_commit" ]; then
+  [ "$("${compose[@]}" ps -q postgres)" = "$postgres_id" ] || { echo 'PostgreSQL container changed.' >&2; exit 1; }
+  echo "Existing PostgreSQL container preserved: $postgres_id"
+  exit 0
+fi
 printf 'GONGLUN_IMAGE=%s\nGONGLUN_DEPLOY_MODE=%s\n' "$GONGLUN_IMAGE" "$mode" > "$SCRIPT_DIR/.env.image"
 echo "Ready ($mode): $GONGLUN_IMAGE"
 echo "Existing PostgreSQL container preserved: $postgres_id"

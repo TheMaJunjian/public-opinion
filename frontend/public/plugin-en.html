@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gonglun browser extension · GitHub / Hacker News</title>
+<meta name="description" content="Read GitHub discussions by branch. Follow replies, quotes and objections back to the original posts.">
+<link rel="icon" href="/gonglun.svg">
+<link rel="alternate" hreflang="zh-CN" href="/plugin.html"><link rel="alternate" hreflang="zh-Hant" href="/plugin-tw.html"><link rel="alternate" hreflang="en" href="/plugin-en.html">
+<link rel="stylesheet" href="/lens/guide.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="/about-en.html"><img alt="" src="/gonglun.svg">Gonglun</a>
+  <nav><a lang="zh-CN" hreflang="zh-CN" href="/plugin.html">简体</a><a lang="zh-Hant" hreflang="zh-Hant" href="/plugin-tw.html">繁體</a><a href="#install">Install</a><a href="#privacy">Privacy</a></nav>
+</header>
+<main>
+<section class="hero">
+  <div>
+    <p class="tag">Gonglun browser extension　/　0.5.0</p>
+    <h1>Hundreds of posts.<span>One branch at a time.</span></h1>
+    <p class="intro">One group debates the proposal. Another questions the evidence. Open Gonglun on GitHub to see answers beside their questions and follow the thread you care about.</p>
+    <div class="cta"><a href="#download">Get the extension ↓</a><a href="#try">Try a real thread</a></div>
+    <small>Desktop Chrome or Edge 120+ · No model or API key needed to read.</small>
+  </div>
+  <figure>
+    <input id="graph" type="radio" name="view" checked>
+    <input id="list" type="radio" name="view">
+    <div class="meta"><strong>Same posts, two views</strong>
+      <div class="switch"><label for="list">List</label><label for="graph">Graph</label></div>
+    </div>
+    <a class="shot graph" href="/lens/graph.png" target="_blank" rel="noopener"><img src="/lens/graph.png" width="2116" height="1548" alt="The graph separates the case for chronological order from the case for relevance."></a>
+    <a class="shot list" href="/lens/list.png" target="_blank" rel="noopener"><img src="/lens/list.png" width="2116" height="1548" alt="The chronological list interleaves replies to both proposals."></a>
+    <figcaption class="caption">Actual workbench · Sample posts in Chinese · Click to enlarge</figcaption>
+  </figure>
+</section>
+<section>
+  <h2>Follow the disagreement</h2>
+  <div class="grid">
+    <div><strong>Trace a claim</strong><p>Replies and quotes link back to the source. AI can suggest connections without rewriting posts. Inferred links are labelled and can be wrong.</p></div>
+    <div><strong>Fold a busy branch</strong><p>Replies to the same post can share one arrow. Expand it to inspect the links, or use Ctrl+F to find words and authors inside folded branches.</p></div>
+    <div><strong>Reuse a shared graph</strong><p>When someone shares a graph, readers who opt in can open the same thread and reuse matching links. No file import or repeat model call.</p></div>
+  </div>
+</section>
+<section id="download">
+  <h2>Choose your download</h2>
+  <div class="packs">
+    <article>
+      <h3>GitHub Reader</h3>
+      <p>Start here for public GitHub issues, discussions and pull request conversations. Includes nine example indexes. No helper software required.</p>
+      <a class="download" href="/lens/gonglun-reader-0.5.0.zip" download>Download Reader ↓</a>
+      <small>ZIP · 1.02 MiB · v0.5.0</small>
+    </article>
+    <article>
+      <h3>Full edition</h3>
+      <p>Organize new threads and choose whether to share them. Also supports public Hacker News threads while signed out. Organizing requires Node.js 22+ and Ollama or your own OpenAI API key.</p>
+      <a class="download" href="/lens/gonglun-full-0.5.0.zip" download>Download Full ↓</a>
+      <small>ZIP · 1.10 MiB · v0.5.0</small>
+    </article>
+  </div>
+  <small>Manual install only. Enable one edition at a time. <a href="/lens/SHA256SUMS.txt">SHA-256</a></small>
+</section>
+
+<section id="install">
+  <h2>Install in your browser</h2>
+  <ol>
+    <li>Extract the ZIP and keep the extracted folder in place.</li>
+    <li>In the address bar, enter <code>chrome://extensions</code> or <code>edge://extensions</code>, enable Developer mode and choose “Load unpacked”.</li>
+    <li>For Reader select <code>GitHub只读插件</code>. For Full select <code>插件</code>. The folder must contain <code>manifest.json</code>.</li>
+    <li>Reload the thread. Select 公论 in the lower right or press <kbd>Alt + Shift + G</kbd>.</li>
+  </ol>
+  <details><summary>How do I organize and share a new thread?</summary>
+    <p>Install Node.js 22 or later. For local inference, set up a model in Ollama. On Windows run 本机服务/Start.cmd. Elsewhere run node server.mjs inside 本机服务. Leave it running. Choose 用模型整理 on the thread and check the preview before starting.</p>
+    <p>Choose 开启查询并在整理后自动共享 to opt in to sharing. You can decline for an individual run. Only share public threads you have permission to share. Wait for 关系已共享. Shared indexes hold up to 1,000 records. Longer threads can be read locally in sections.</p>
+  </details>
+</section>
+<section id="try">
+  <h2>Try it on GitHub</h2>
+  <p>Once installed, open a thread below. Switch between the list and graph, fold a branch, then try Ctrl+F. Counts include the opening post at capture time. The workbench supports English. Some extension controls are in Chinese.</p>
+  <div class="grid">
+    <div><strong>TypeScript · 213</strong><a href="https://github.com/microsoft/TypeScript/issues/19573#gonglun-guide" target="_blank" rel="noreferrer">Ignoring a block of code ↗</a></div>
+    <div><strong>Dart · 390</strong><a href="https://github.com/dart-lang/language/issues/314#gonglun-guide" target="_blank" rel="noreferrer">Designing data classes ↗</a></div>
+    <div><strong>Black · 71</strong><a href="https://github.com/psf/black/issues/118#gonglun-guide" target="_blank" rel="noreferrer">Should quote style be configurable? ↗</a></div>
+  </div>
+</section>
+<section id="privacy">
+  <h2>Permissions and privacy</h2>
+  <p>The extension reads visible posts on supported pages. Edited, missing or unloaded comments can break links. Local drafts and downloaded documents may contain original posts and annotations.</p>
+  <details><summary>How do I find graphs other people shared?</summary>
+    <p>Open 更多 → 生成页, choose 同意并开启查询 and keep automatic opening enabled. Direct links to a single comment keep their original position. You can disable lookups at any time.</p>
+    <p>Directory access is off by default. An opted-in lookup checks a bucket, then requests a matching page hash. Sharing sends hashes, line numbers and numeric relations. The provider can see IP addresses, times and buckets. Hashes can be linked to known public pages.</p>
+    <code>gonglun-index.gonglun-lens.workers.dev</code>
+  </details>
+  <details><summary>What goes to a model?</summary>
+    <p>Reading and searching need no model. Full can check public comments with GitHub and use a local Ollama model through the helper. If you explicitly confirm OpenAI, the helper sends the previewed text to OpenAI. API charges may apply.</p>
+  </details>
+  <details><summary>How can I report an issue or request removal?</summary>
+    <p><a href="https://github.com/TheMaJunjian/public-opinion/issues" target="_blank" rel="noreferrer">GitHub Issues ↗</a> · Include the public thread URL and a description. Do not post keys, private drafts or restricted information.</p>
+  </details>
+</section>
+</main>
+<footer><a href="/about-en.html">About Gonglun</a><a href="#download">Downloads ↑</a></footer>
+</body>
+</html>

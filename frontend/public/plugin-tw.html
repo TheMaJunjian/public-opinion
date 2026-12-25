@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>公論瀏覽器擴充功能 · GitHub / Hacker News</title>
+<meta name="description" content="在 GitHub 原頁沿著討論分支讀原文，查看每則回覆、引用和質疑指向哪則發言。">
+<link rel="icon" href="/gonglun.svg">
+<link rel="alternate" hreflang="zh-CN" href="/plugin.html"><link rel="alternate" hreflang="zh-Hant" href="/plugin-tw.html"><link rel="alternate" hreflang="en" href="/plugin-en.html">
+<link rel="stylesheet" href="/lens/guide.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="/about.html"><img alt="" src="/gonglun.svg">公論</a>
+  <nav><a lang="zh-CN" hreflang="zh-CN" href="/plugin.html">简体</a><a lang="en" hreflang="en" href="/plugin-en.html">English</a><a href="#install">安裝</a><a href="#privacy">隱私</a></nav>
+</header>
+<main>
+<section class="hero">
+  <div>
+    <p class="tag">公論瀏覽器擴充功能　/　0.5.0</p>
+    <h1>幾百則發言，<span>看清每條分支。</span></h1>
+    <p class="intro">有人討論提案，有人質疑證據，新回覆又把兩條線索沖散了。在 GitHub 原頁打開公論，讓回答回到問題旁邊，沿著感興趣的分支讀下去。</p>
+    <div class="cta"><a href="#download">下載擴充功能 ↓</a><a href="#try">試讀真實討論</a></div>
+    <small>桌面 Chrome 或 Edge 120+ · 閱讀版無需模型或金鑰</small>
+  </div>
+  <figure>
+    <input id="graph" type="radio" name="view" checked>
+    <input id="list" type="radio" name="view">
+    <div class="meta"><strong>同一組發言，兩種讀法</strong>
+      <div class="switch"><label for="list">訊息表</label><label for="graph">訊息圖</label></div>
+    </div>
+    <a class="shot graph" href="/lens/graph.png" target="_blank" rel="noopener"><img src="/lens/graph.png" width="2116" height="1548" alt="訊息圖中，依時間和依相關性排序的意見各自展開"></a>
+    <a class="shot list" href="/lens/list.png" target="_blank" rel="noopener"><img src="/lens/list.png" width="2116" height="1548" alt="訊息表中，兩種排序意見的回覆依時間交錯排列"></a>
+    <figcaption class="caption">公論工作台截圖 · 範例發言 · 點圖放大</figcaption>
+  </figure>
+</section>
+<section>
+  <h2>從原文看見分歧</h2>
+  <div class="grid">
+    <div><strong>沿著關係讀原文</strong><p>保留原站回覆與逐字引用的出處。AI 只協助辨識發言之間的關係，不改寫發言。推論會標示出來，也可能有誤。</p></div>
+    <div><strong>收起重複的連線</strong><p>同類回覆指向同一個目標時，可以合併成一條箭頭。點開查看每一條關係，或按 Ctrl+F 搜尋原文和作者，直接跳到收起的訊息。</p></div>
+    <div><strong>一人整理，其他人也能讀</strong><p>有人自願分享後，開啟查詢的讀者再打開同一篇討論，就能沿用相符的關係。無需匯入檔案，也不用重複呼叫模型。</p></div>
+  </div>
+</section>
+<section id="download">
+  <h2>選擇下載版本</h2>
+  <div class="packs">
+    <article>
+      <h3>GitHub 閱讀版</h3>
+      <p>初次體驗建議選這個版本。支援公開的 Issue、Discussion 和 Pull Request 對話。內含 9 份 GitHub 範例索引，無需執行本機服務。</p>
+      <a class="download" href="/lens/gonglun-reader-0.5.0.zip" download>下載閱讀版 ↓</a>
+      <small>ZIP · 1.02 MiB · v0.5.0</small>
+    </article>
+    <article>
+      <h3>整理與分享完整版</h3>
+      <p>自己整理新討論並選擇是否分享。另支援未登入的 Hacker News 公開主題。整理需要 Node.js 22+，並使用本機模型或自備 OpenAI API 金鑰。</p>
+      <a class="download" href="/lens/gonglun-full-0.5.0.zip" download>下載完整版 ↓</a>
+      <small>ZIP · 1.10 MiB · v0.5.0</small>
+    </article>
+  </div>
+  <small>目前提供手動安裝包，尚未上架擴充功能商店。只啟用一個版本。 <a href="/lens/SHA256SUMS.txt">SHA-256</a></small>
+</section>
+
+<section id="install">
+  <h2>安裝到瀏覽器</h2>
+  <ol>
+    <li>解壓縮 ZIP，保留解壓縮後的資料夾。</li>
+    <li>在網址列輸入 <code>chrome://extensions</code> 或 <code>edge://extensions</code>，開啟開發人員模式，選擇「載入未封裝項目」。</li>
+    <li>閱讀版選取 <code>GitHub只读插件</code>，完整版選取 <code>插件</code>。選取的資料夾中應有 <code>manifest.json</code>。</li>
+    <li>重新整理原頁，點右下角「公論」或按 <kbd>Alt + Shift + G</kbd>。</li>
+  </ol>
+  <details><summary>完整版如何整理與分享？</summary>
+    <p>安裝 Node.js 22 或更新版本。使用本機模型時需先在 Ollama 中安裝並啟動模型。Windows 使用者執行「本机服务/Start.cmd」，其他系統在「本机服务」資料夾執行 node server.mjs。保持服務運作，在原頁選「用模型整理」，確認擷取範圍後再開始。</p>
+    <p>首次選「开启查询并在整理后自动共享」。已開啟查詢時可另行勾選分享。每次都可取消。只分享有權分享的公開討論。出現「关系已共享」後，其他人就能查到。每份索引最多 1,000 筆，超長討論可在本機分段閱讀。</p>
+  </details>
+</section>
+<section id="try">
+  <h2>在 GitHub 上試讀</h2>
+  <p>安裝後開啟下方的原文。切換訊息表和訊息圖，試著收起分支，再用 Ctrl+F 搜尋。數字為製作範例時可見的發言數，含首篇。</p>
+  <div class="grid">
+    <div><strong>TypeScript · 213</strong><a href="https://github.com/microsoft/TypeScript/issues/19573#gonglun-guide" target="_blank" rel="noreferrer">能否忽略一段程式碼的型別檢查？ ↗</a></div>
+    <div><strong>Dart · 390</strong><a href="https://github.com/dart-lang/language/issues/314#gonglun-guide" target="_blank" rel="noreferrer">如何支援資料類別？ ↗</a></div>
+    <div><strong>Black · 71</strong><a href="https://github.com/psf/black/issues/118#gonglun-guide" target="_blank" rel="noreferrer">引號樣式應該可以設定嗎？ ↗</a></div>
+  </div>
+</section>
+<section id="privacy">
+  <h2>權限與隱私</h2>
+  <p>擴充功能在支援的原站頁面讀取可見發言。編輯、刪除或未載入的內容可能使部分關係失效。本機草稿與下載的檔案可能包含原文及註記。</p>
+  <details><summary>別人整理過，怎樣自動開啟？</summary>
+    <p>在「更多 → 生成页」選「同意并开启查询」，保留自動開啟。一般連結有相符的圖時會自動開啟，指向個別留言的連結保留原站定位。可隨時關閉查詢。</p>
+    <p>獨立目錄預設關閉。啟用後先查分組，相符時再取得頁面校驗值對應的索引。分享時只提交校驗值、依據行號與關係編號。服務商可能看見 IP、時間和查詢分組，校驗值可與已知公開頁面關聯。</p>
+    <code>gonglun-index.gonglun-lens.workers.dev</code>
+  </details>
+  <details><summary>模型會收到哪些資料？</summary>
+    <p>讀圖和搜尋無需呼叫模型。完整版整理時可向 GitHub 公開介面核對留言，透過本機服務連接 Ollama。若另行確認使用 OpenAI，本機服務會送出預覽範圍內的討論文字，並可能產生 API 費用。</p>
+  </details>
+  <details><summary>如何回報問題或要求撤下索引？</summary>
+    <p><a href="https://github.com/TheMaJunjian/public-opinion/issues" target="_blank" rel="noreferrer">GitHub Issues ↗</a> · 請提供公開原文連結與問題說明。請勿提交金鑰、私人草稿或未公開內容。</p>
+  </details>
+</section>
+</main>
+<footer><a href="/about.html">認識公論</a><a href="#download">下載擴充功能 ↑</a></footer>
+</body>
+</html>

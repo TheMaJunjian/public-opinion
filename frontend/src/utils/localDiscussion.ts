@@ -99,8 +99,13 @@ export class LocalDiscussion {
   private parent(id: string) {
     if (id !== 'root' && !containers.has(this.message(id).relationType ?? '')) throw new Error(translate('只有组织消息可以接收成员'));
   }
-  private append(parts: Part[], type?: string, refs: Reference[] = [], sources: Reference[] = [], payload: Record<string, unknown> = {}): Message & Relation {
-    const id = `local:${crypto.randomUUID()}`, createdAt = new Date().toISOString();
+  private append(parts: Part[], type?: string, refs: Reference[] = [], sources: Reference[] = [], payload: Record<string, unknown> = {}, stableId?: string): Message & Relation {
+    // Only the host may allocate stable source records. They live outside
+    // the local: namespace and can never replace a meeting or prior record.
+    if (stableId !== undefined && (this.source.meeting || this.source.meetingIntegrity || this.source.journal ||
+        !/^[a-z]{2}:[a-zA-Z0-9:_-]{1,160}$/.test(stableId) || this.data.messages.some(m => m.id === stableId)))
+      throw new Error(translate('来源编号无效或已被使用。'));
+    const id = stableId ?? `local:${crypto.randomUUID()}`, createdAt = new Date().toISOString();
     const sequence = ++this.sequence;
     const nativeParts: Part[] = [...parts, { id: 'local-origin', type: 'data', value: {
       format: 'gonglun-local-message', version: 1, ...(this.speakerTitle && { speakerTitle: this.speakerTitle }),
@@ -154,14 +159,14 @@ export class LocalDiscussion {
     Object.assign(this.data.relations.at(-1)!, { payload, parts });
     return message;
   }
-  createMessage = async (parent: string, input: Parameters<typeof createMessage>[1]): Promise<Message> => this.guarded(() => {
+  createMessage = async (parent: string, input: Parameters<typeof createMessage>[1], stableId?: string): Promise<Message> => this.guarded(() => {
     this.parent(parent);
     if (!input.content?.trim()) throw new Error(translate('消息内容不能为空'));
-    const message = this.append([{ id: 'body', type: 'text', text: input.content }]);
+    const message = this.append([{ id: 'body', type: 'text', text: input.content }], undefined, [], [], {}, stableId);
     if (parent !== 'root') this.join(parent, message.id);
     return message;
   });
-  createRelation = async (parent: string, input: Parameters<typeof createRelation>[1]): Promise<Relation> => this.guarded(() => {
+  createRelation = async (parent: string, input: Parameters<typeof createRelation>[1], stableId?: string): Promise<Relation> => this.guarded(() => {
     this.parent(parent);
     const type = input.relationType.toUpperCase(), payload: Record<string, unknown> = { ...object(input.payload), uiType: type };
     const refs = input.targetRefs.map(ref => this.reference(ref.reference ?? { messageId: ref.kind === 'relation' ? ref.relationId : ref.messageId }));
@@ -218,7 +223,7 @@ export class LocalDiscussion {
     parts.push({ id: 'data', type: 'data', value: payload as Json });
     const commonParents = refs.map(ref => this.containing(ref.messageId));
     const outer = isContainer && commonParents.length ? commonParents.every(value => value === commonParents[0]) ? commonParents[0] : null : parent === 'root' ? null : parent;
-    const message = this.append(parts, type, refs, sources, payload);
+    const message = this.append(parts, type, refs, sources, payload, stableId);
     if(reason&&refs[0]){
       const original={messageId:refs[0].messageId,revision:refs[0].revision??this.message(refs[0].messageId).revision??1};
       this.append([{id:'body',type:'text',text:reason},reviewContextPart(original),reviewReasonPart({messageId:message.id,revision:1})]);

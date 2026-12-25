@@ -16,6 +16,7 @@ import '../theme/compact-navbar.css';
 const ReviewQueueModal = lazy(() => import('./ReviewQueueModal'));
 
 interface NavbarProps {
+  embedded?: {left:React.ReactNode;right:React.ReactNode};
   onOpenViewer?: () => void;
   onOpenTutorial?: () => void;
   onOpenWelfare?: () => void;
@@ -24,7 +25,7 @@ interface NavbarProps {
 }
 
 /** 顶部导航栏：展示系统名称"公论"与登录/注销入口 */
-export default function Navbar({ onOpenViewer, onOpenTutorial, onOpenWelfare, onOpenGuide, guideEnabled = false }: NavbarProps) {
+export default function Navbar({ embedded, onOpenViewer, onOpenTutorial, onOpenWelfare, onOpenGuide, guideEnabled = false }: NavbarProps) {
   const t = useTranslation();
   const interfaceZoom = useInterfaceZoom();
   const { user, logout } = useAuth();
@@ -107,7 +108,7 @@ export default function Navbar({ onOpenViewer, onOpenTutorial, onOpenWelfare, on
         </Link>
         {user && <Link to="/" aria-current={location.pathname === '/' ? 'page' : undefined} className="text-sm font-medium hover:opacity-80">{t('首页')}</Link>}
         {user && reading && <Link to="/invitations" className="text-sm font-medium hover:opacity-80">{t('邀答')}</Link>}
-        <AboutLink className="text-[color:var(--ink-c7d2fe)] hover:text-[color:var(--ink-fff-2)] text-sm font-medium transition-colors">{t('介绍')}</AboutLink>
+        {embedded ? embedded.left : <><AboutLink className="text-[color:var(--ink-c7d2fe)] hover:text-[color:var(--ink-fff-2)] text-sm font-medium transition-colors">{t('介绍')}</AboutLink>
         {!reading && <><button
           type="button"
           data-guide-button="true"
@@ -127,13 +128,13 @@ export default function Navbar({ onOpenViewer, onOpenTutorial, onOpenWelfare, on
           onClick={onOpenWelfare}
           className="text-[color:var(--ink-c7d2fe)] hover:text-[color:var(--ink-fff-2)] text-sm font-medium transition-colors"
           title={t('打开工具')}
-        >{t('工具')}</button></>}
+         >{t('工具')}</button></>}</>}
       </div>
       <div aria-hidden="true" className="min-w-0 flex-1" />
       <div ref={rightControlsRef} className="app-navbar-account sticky flex shrink-0 items-center gap-4 bg-[color:var(--surface-4338ca)] pl-2" style={{ right: `${rightControlsRightOffset}px`, zIndex: Z_INDEX.popup }}>
         <LanguageSwitcher />
         <ThemeSwitcher />
-        {user ? (
+        {embedded ? embedded.right : user ? (
           <>
             <button
               data-open-viewer

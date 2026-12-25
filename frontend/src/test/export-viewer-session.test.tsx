@@ -6,12 +6,21 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useWorkbenchData } from '../pages/workbench/useWorkbenchData';
 import * as cache from '../utils/exportViewerCache';
 import * as archive from '../utils/exportArchive';
-import { createExportViewerState, getPreparedViewerExport, RETAINED_VIEWER_MESSAGE_LIMIT } from '../utils/exportViewerSession';
+import { createLocalMessageFile } from '../utils/localMessageFile';
+import { localFileEntry, createExportViewerState, getPreparedViewerExport, RETAINED_VIEWER_MESSAGE_LIMIT } from '../utils/exportViewerSession';
 import { prepareZhihuForViewing } from '../utils/zhihuArchive';
 
 vi.mock('../api', () => ({ api: { getWorkbenchSnapshot: vi.fn(), subscribeChanges: vi.fn() } }));
 beforeEach(() => { vi.stubGlobal('indexedDB', new IDBFactory()); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); sessionStorage.clear(); });
+
+it('hands prepared local files to the shared viewer without cloning or changing the document', () => {
+  const data = createLocalMessageFile();
+  const { pathname, state } = localFileEntry(data);
+  expect(pathname).toBe('/viewer');
+  expect(getPreparedViewerExport(state.viewerInstanceKey)).toBe(data);
+  expect(state.exportData).toBe(data);
+});
 
 it('hands off verified data once without history copies or a second preparation, and reloads by reference after unmount', async () => {
   const data = prepareZhihuForViewing({ format: 'gonglun-zhihu-archive', version: 1,

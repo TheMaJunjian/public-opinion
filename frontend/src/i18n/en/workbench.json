@@ -1,4 +1,9 @@
 {
+  "收起正文": "Collapse body",
+  "仅显示标题": "Header only",
+  "显示首行": "Show first line",
+  "收起已读": "Collapse read",
+  "全部展开": "Expand all",
   "发送时间: {0} 至 {1}": "Sent from {0} to {1}",
   "不限开始": "Any start",
   "不限结束": "Any end",
@@ -639,5 +644,17 @@
   "⚖️ 发起真假仲裁\n—— 目标消息进入投票阶段\n双击卡片查看结算详情": "⚖️ Truth vote started\nVoting is open on the target message.\nDouble-click the card for settlement details.",
   "💎 价值仲裁结算完成\n—— 资金池已按投票结果分配\n双击卡片查看分账明细": "💎 Value vote settled\nThe pool was distributed according to the vote.\nDouble-click the card for payout details.",
   "⚖️ 真假仲裁结算完成\n—— 资金池已按投票结果分配\n双击卡片查看分账明细": "⚖️ Truth vote settled\nThe pool was distributed according to the vote.\nDouble-click the card for payout details.",
-  "[关系消息]": "[Relation message]"
+  "[关系消息]": "[Relation message]",
+  "搜索文字": "Find text",
+  "搜索当前讨论": "Search this discussion",
+  "输入原文、作者或消息编号": "Text, author or message number",
+  "可搜索 {0} 条消息": "{0} searchable messages",
+  "没有匹配的消息": "No matching messages",
+  "找到 {0} 条消息": "{0} matching messages",
+  "第 {0} 条，共 {1} 条": "{0} of {1}",
+  "未能定位这条消息": "Could not locate this message",
+  "上一条": "Previous",
+  "结果列表": "Results",
+  "关闭文字搜索": "Close search",
+  "显示更多结果": "Show more results"
 }

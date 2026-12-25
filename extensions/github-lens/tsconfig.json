@@ -1,0 +1,11 @@
+{
+  "extends": "../../frontend/tsconfig.app.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./dist/cache.tsbuildinfo",
+    "types": ["vite/client"],
+    "allowJs": true,
+    "resolveJsonModule":true,
+    "noEmit": true
+  },
+  "include": ["src", "../../frontend/src/vite-env.d.ts"]
+}

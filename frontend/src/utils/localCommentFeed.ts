@@ -1,13 +1,18 @@
 import { translate } from '../i18n/messages';
 import type { ExportData } from '../api/client';
 import type { User } from '../types';
+import type { Part } from '@gonglun/core';
 import { LocalDiscussion } from './localDiscussion';
 import type { CommentCandidate, CommentMatch, CommentMatcher } from './localCommentInference';
 import { type Decision, type DecisionEdit, decisions, decisionPart, imported, isPlainLocalFile,
   activeText, isOpinion, isStance, nativeRelation, parentOf, reviseLocalComment, takeDownComment } from './localCommentReview';
 export { isPlainLocalFile } from './localCommentReview';
 
-export type CommentLine = { id: string; text: string; actor?: string; replyTo?: string; literal?: true };
+/** Created by host adapters only. File events cannot supply native IDs or parts. */
+export type SourceCandidate = {
+  recordId:string; origin:Extract<Part,{type:'data'}>; time?:string; parentId?:string;
+};
+export type CommentLine = { id: string; text: string; actor?: string; replyTo?: string; literal?: true; candidate?:SourceCandidate };
 export type CommentEvent = CommentLine & { action?: 'remove' };
 export type HostPlacement = Pick<Decision,'intent'|'targetId'>;
 type Topic = { id: string; number: number; text: string };
@@ -124,7 +129,7 @@ export async function previewLocalComment(data:ExportData, line:CommentLine, sig
   }
   const first = data.messages.find(m => !!imported(m));
   const key = line.replyTo && first && await digest(imported(first)!.session+'/event/'+line.replyTo);
-  let replyToId:string|undefined;
+  let replyToId=line.candidate?.parentId;
   for (const row of data.messages) {
     if (!activeText(row) || !row.content) continue;
     const parentId = parents.get(row.id);
@@ -132,7 +137,7 @@ export async function previewLocalComment(data:ExportData, line:CommentLine, sig
     history.set(row.id,{authorId:row.authorId,text:{id:row.id,text:row.content.replace(/^\d+ · /,''),parentId,
       role:isOpinion(decisions(row).at(-1)?.intent) ? 'stance' : parentId ? 'reply' : imported(row) ? 'topic' : 'native'}});
   }
-  if (line.replyTo && !replyToId) return;
+  if (line.replyTo && !replyToId || replyToId && !history.has(replyToId)) return;
   const candidates = candidatesOf(history,replyToId);
   const suggestion = await match(line.text,candidates,{replyToId,signal});
   if (suggestion && permitted.has(suggestion.intent) && candidates.some(c=>c.id===suggestion.targetId)) return suggestion;
@@ -264,6 +269,9 @@ export async function appendLocalComments(source: ExportData, lines: CommentEven
   for (const line of lines) {
     options.signal?.throwIfAborted();
     if (line.action === 'remove' || blocked.has(line.id)) continue;
+    // Only an explicit presenter action can promote a candidate. A withdrawn
+    // source still occupies its ID, so a later refresh cannot resurrect it.
+    if (line.candidate && (!placement || data.messages.some(m=>m.id===line.candidate!.recordId))) { skipped++; continue; }
     const event = await digest(session + '/event/' + line.id);
     if (events.has(event)) { skipped++; continue; }
     const id = 'local:user:' + (await digest(session + '/actor/' + (line.actor ?? ''))).slice(0, 32);
@@ -319,7 +327,7 @@ export async function appendLocalComments(source: ExportData, lines: CommentEven
         topic = ++lastTopic;
         if (!placement && !literal && (proposal || !infer)) body = prefix(topic) + (proposal ? proposal[1] : body);
       }
-      const text = await draft.createMessage('root', { content: body });
+      const text = await draft.createMessage('root', { content: body }, line.candidate?.recordId);
       if (placement) {
         decision = {by:'host',intent:placement.intent,targetId:parentId??'',relationId:'',counted:false};
       } else if (infer && !prior && !explicit && !proposal && !failed && (!line.replyTo || prediction)) {
@@ -351,6 +359,11 @@ export async function appendLocalComments(source: ExportData, lines: CommentEven
       } };
       // Native messages share their newly-created parts with the relation row.
       first.parts!.push(origin);
+      if (line.candidate) {
+        first.parts!.push(line.candidate.origin);
+        const time = line.candidate.time;
+        if (time && Number.isFinite(Date.parse(time))) first.createdAt = new Date(time).toISOString();
+      }
       if (decision) first.parts!.push(decisionPart([decision]));
       remember(first);
       if (ballot) votes.add(id + '/' + ballot);

@@ -1,4 +1,6 @@
+import {ReadingFolds,useReadingFolds} from '../components/ReadingFold';
 import { displayRelationTitle } from '../utils/messageDisplay';
+import { LocalDocumentHostContext } from '../context/LocalDocumentHost';
 import { relationDisplayName } from '../i18n/relations';
 import { delegationFields } from './workbench/model/delegationFields';
 import { useTranslation } from '../i18n/useTranslation';
@@ -1581,6 +1583,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
   const isRelatedView = traceEntries.some(entry => entry.relatedView);
   // The unread/home filter describes the view we came from. An explicit related
   // view must retain both endpoints, including already-read context messages.
+  const folds=useReadingFolds(JSON.stringify([user?.id,isPreloaded?messages[0]?.id:'online',scopeMessageId]),readStatusByMessageId,messages);
   const homeFilterResult = useMemo(() => isRelatedView || homeFilterMode===null ? null : workerFilters ? globalFilters.result?.home ?? null : deriveHomeFilterResult({ displayUser, homeFilterMode, msgMap, messages, readStatusByMessageId, edges, traceContainerMemberships,relations,readingMarks:homeFilterReadingMarks,corrections:personalCorrectionVersions }), [t, isRelatedView, workerFilters, globalFilters.result, displayUser?.username, displayUser?.id, edges, effectiveSuppressedRelIdsForLayout, homeFilterMode, isPreloaded, messages, msgMap, readStatusByMessageId, relations, traceContainerMemberships, user?.id,homeFilterReadingMarks,personalCorrectionVersions]);
   const homeNavigationRef=useRef({mode:homeFilterMode,result:homeFilterResult});
   homeNavigationRef.current={mode:homeFilterMode,result:homeFilterResult};
@@ -3352,6 +3355,16 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     setScrollKey(k => k + 1);
   }, [cleanMode, joinFilterTargetId, joinFilterDirection, recordCategory, correctionFilterTargetId, msgFilter, clearCleanView, showAlert, hiddenInGraphView, isPreloaded, onDemand, viewerStructure, containerEffect, scopeMessageId, ensureMessages, openSettlement, beginLoading]);
   navigateToMessageRef.current=handleNavigateToMessage;
+  const documentHost = React.useContext(LocalDocumentHostContext);
+  React.useLayoutEffect(() => {
+    if (commentFeed?.change) return documentHost?.bindInput?.(commentFeed.change);
+  }, [documentHost, commentFeed?.change]);
+  useEffect(() => {
+    if (!localMessageData || !documentHost?.bindNavigation) return;
+    return documentHost.bindNavigation((id, onComplete) => handleNavigateToMessage(id, {
+      select: false, recordHistory: false, onComplete,
+    }));
+  }, [documentHost, localMessageData, handleNavigateToMessage]);
 
   const pendingRemoteNavigationRef = useRef<{ messageId: string; options?: MessageNavigationOptions } | null>(null);
   useMessageLinkNavigation(!loading && !loadError,
@@ -3877,7 +3890,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                 classifyTargetCount={isRouteScope ? messages.filter(message => message.kind !== 'relation').length : classifyTargetCount} classifyExitLabel={classifyExitLabel} onExitTemporary={comparisonMode?exitComparison:exitTemporaryCategory} onExitClassify={isRouteScope ? () => navigate('/messages') : handleExitClassification} /></DeferredWorkbench>:null;
 
   return (
-    <CoveredBodyContext.Provider value={exitCoveredTextSelection}><MessageViewerContext.Provider value={displayUser}>
+    <ReadingFolds.Provider value={folds}><CoveredBodyContext.Provider value={exitCoveredTextSelection}><MessageViewerContext.Provider value={displayUser}>
     <LocalReviewRecordsContext.Provider value={isPreloaded?{...reviewStatistics,available:localReviewContexts,open:openReviewSummary}:null}>
     <ReviewDetailContext.Provider value={review}><ModerationContext.Provider value={isPreloaded?null:{...reviewStatistics,subjectLabel:id=>{
       const message=reviewedMessage?.id===id?reviewedMessage:msgMap.get(id);
@@ -3926,6 +3939,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
                   speaker: sendDestination === 'feishu' ? user?.username ?? null : undefined,
                   disabled: sendInFlight || sendPreview.active || !!readerPreview || !!comparisonMode || !!comparisonReviewed } : undefined}
                 onJump={confirmMessageIdNavigation}
+                onFind={localMessageData ? (id, onComplete) => { folds.reveal(id); handleNavigateToMessage(id, { select: false, onComplete }); } : undefined}
                 multiSelect={allowMultiSelect ? { active: !!bulkSelection, toggle: multiSelect.toggle, notice: multiSelect.notice } : undefined}
                 history={browsingHistory}
                 scopeHeader={!containerPreview && !comparisonReviewed ? classificationHeader : undefined}
@@ -4423,7 +4437,7 @@ function MessageWorkbenchContent({ routeState }: { routeState: unknown }) {
     </CardWidthContext.Provider>
     </DeferredWorkbench>
     </ModerationContext.Provider></ReviewDetailContext.Provider></LocalReviewRecordsContext.Provider>
-    </MessageViewerContext.Provider></CoveredBodyContext.Provider>
+    </MessageViewerContext.Provider></CoveredBodyContext.Provider></ReadingFolds.Provider>
   );
 }
 

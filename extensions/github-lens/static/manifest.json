@@ -1,0 +1,57 @@
+{
+  "manifest_version": 3,
+  "name": "公论视图",
+  "description": "将网页讨论、消息文件和直播弹幕放在同一张公论消息图里。支持原帖跟读、窗口识别和本机主持。",
+  "version": "0.6.1",
+  "minimum_chrome_version": "120",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoWtfRn3OkdG291UNh3nR126y8n2IkxYJunjNZNVyTn/sTPdCo5zTOobQX91zOJUvY7e5map616PFaA2Xj7OqQXPi3vQBrQUpZD/KJ+40gqcZEs6uug9S1R2cYsFVGXYDwNKriXWVwH08saGGeqtiiFn9iWAPPKwUSvykFV+Jk1AvsSl38JqTP3LFbMEej7tHf1BRmGAwIzU4ms5kzVZjH1v9cKM5b3tC8E+X5I+rqjs9/cYgpCqmUk91b+sgaZZ5Ld1rTm44Z47W2pZjlPI7j2x9k9vVSpn+MLds201p9PlRtFXLJusozVr3Q7/qiOfWKOU76wa8alAfvhQjV0R96wIDAQAB",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "action": {
+    "default_title": "打开公论视图 · 网页、文件与直播"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+G"
+      }
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://github.com/*/*/discussions/*",
+        "https://github.com/*/*/issues/*",
+        "https://github.com/*/*/pull/*",
+        "https://news.ycombinator.com/item?*"
+      ],
+      "js": [
+        "entry.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "index.html"
+      ],
+      "matches": [
+        "https://github.com/*",
+        "https://news.ycombinator.com/*"
+      ]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://127.0.0.1:18947 https://api.github.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"
+  }
+}

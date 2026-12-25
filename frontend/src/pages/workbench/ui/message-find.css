@@ -1,0 +1,27 @@
+::highlight(gonglun-message-find) { background-color: #ffe08d; color: #2e200c; }
+.message-find { position: relative; padding: 3px 8px 7px; font-size: 13px; }
+.message-find-line { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.message-find-input {
+  flex: 1 1 245px; min-width: 120px; padding: 6px 10px; background: var(--surface-card);
+  border: 1px solid var(--button-secondary-border); color: var(--text-primary); border-radius: var(--button-radius);
+}
+.message-find-input:focus-visible, .message-find-hit:focus-visible {
+  outline: 2px solid var(--fragment-accent); outline-offset: -2px;
+}
+.message-find-status { padding: 0 6px; color: var(--text-secondary); white-space: nowrap; }
+.message-find-line button { white-space: nowrap; }
+.message-find-line button:disabled { opacity: .55; cursor: default; }
+.message-find-results {
+  position: absolute; left: 8px; top: calc(100% - 4px); width: min(610px, calc(100% - 16px)); max-height: min(46vh, 385px);
+  overflow-y: auto; overscroll-behavior: contain; background: var(--surface-card); color: var(--text-primary);
+  border: 1px solid var(--button-secondary-border); box-shadow: 0 6px 18px #0002; border-radius: var(--button-radius); z-index: 3;
+}
+.message-find-hit {
+  display: grid; gap: 3px; width: 100%; text-align: left; padding: 9px 13px; font-size: 13px; line-height: 1.55;
+  border: 0; border-bottom: 1px solid var(--border-default); background: transparent; color: inherit;
+  cursor: pointer; overflow-wrap: anywhere;
+}
+.message-find-hit:hover,.message-find-hit[aria-current=true] { background: var(--surface-hover); }
+.message-find-hit b { font-weight: 600; font-size: 12px; color: var(--text-secondary); }
+.message-find-hit mark { color: #291e06; background: #ffe08d; padding: 0; }
+.message-find-more { margin: 8px 12px; }

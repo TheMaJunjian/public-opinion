@@ -1,5 +1,8 @@
 {
   "手动主持": "Manual",
+  "来源编号无效或已被使用。": "The source ID is invalid or already in use.",
+  "来源发言": "Source post",
+  "原帖回复对象": "Original reply target",
   "AI 建议": "AI suggestions",
   "自动上屏": "Auto-display",
   "直播主持 · 公论": "Live presenter · Gonglun",

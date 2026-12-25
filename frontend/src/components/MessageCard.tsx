@@ -6,6 +6,7 @@ import HomeFilterBadge from './HomeFilterBadge';
 import { relationDisplayName } from '../i18n/relations';
 import { getRelationMessageLabel } from '../utils/attachedRelationLabels';
 import MessageTextPart from './MessageTextPart';
+import {FoldButton} from './ReadingFold';
 import MessageBody from './MessageBody';
 import GitCommentHistory from './GitCommentHistory';
 import SettlementMessageContent from './SettlementMessageContent';
@@ -203,6 +204,7 @@ export default function MessageCard({
         <div className="message-card-header-row" style={{ display: 'flex', justifyContent: isRelationRecord ? 'flex-start' : 'space-between', alignItems: 'center', width: '100%', flexWrap: 'wrap', gap: '4px 8px' }}>
         <span className="message-card-header-main" style={{ minWidth: 0, maxWidth:'100%', overflowWrap: 'anywhere' }}>
           <span className="message-card-type-group">
+          <FoldButton message={msg}/>
           {selectionControl}
           {headerLeading}
           <StakeTierBadge counts={stakeCounts} />

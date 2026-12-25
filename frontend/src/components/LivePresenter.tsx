@@ -1,6 +1,8 @@
 import { getLocale, systemLabel, translate } from '../i18n/messages';
 import { useTranslation } from '../i18n/useTranslation';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { LocalDocumentHostContext } from '../context/LocalDocumentHost';
+import { publicPostSource, sourceMessageLabel } from '../utils/publicPostSource';
 import { createPortal } from 'react-dom';
 import type { ExportData } from '../api/client';
 import type { useLocalCommentFeed } from '../hooks/useLocalCommentFeed';
@@ -110,9 +112,21 @@ function Controls({feed,data,win}:{win:Window}&Props) {
   }, [t, win]);
   const [proof,setProof]=useState<{id:string;text:string}>();
   const held=useRef(new Set<string>()),state=useRef({mode,size:0});
+  const host=useContext(LocalDocumentHostContext);
+  const latestData=useRef(data);
+  useLayoutEffect(()=>{latestData.current=data;},[data]);
+  useLayoutEffect(()=>host?.bindReview?.(lines=>{
+    if(win.closed)return {added:0,overflow:lines.length};
+    const known=new Set(latestData.current.messages.map(m=>m.id));
+    const fresh=lines.filter(line=>line.candidate&&!known.has(line.candidate.recordId)&&!held.current.has(line.id));
+    const accepted=fresh.slice(0,Math.max(0,maxPending-state.current.size));
+    if(accepted.length)receive(accepted,new Set());
+    return {added:accepted.length,overflow:fresh.length-accepted.length};
+  }),[host,win]);
   const items=data.messages.filter(activeText);
   const selectedRow=items.find(m=>m.id===feed.selectionId);
   const target=items.find(m=>m.id===anchor);
+  const author=(row:ExportData['messages'][number])=>publicPostSource(row)?.author||sourceMessageLabel(row)?.author||row.author;
   const answerTo=items.find(m=>m.id===replyId);
   const speaker=feed.host().name;
   const agenda=useMemo(()=>hostAgenda(data,speaker).filter(item=>!spoken.has(item.row.id)),[data,speaker,spoken]);
@@ -120,6 +134,7 @@ function Controls({feed,data,win}:{win:Window}&Props) {
   const actors=useRef(new Map<string,number>());
   const visible=filter.trim() ? queue.filter(line=>line.text.includes(filter.trim())) : queue;
   const current=visible.find(r=>r.id===selected)??visible[0];
+  const proposed=current?.candidate?.parentId && items.find(m=>m.id===current.candidate?.parentId);
   const optical=current?.id.startsWith('window:');
   const editing=!!current && proof?.id===current.id;
   const last=items.slice().reverse().find(m=>canTakeDown(m)&&decisions(m).length);
@@ -150,6 +165,8 @@ function Controls({feed,data,win}:{win:Window}&Props) {
   },[mode,current,data,editing]);
   function receive(lines:CommentLine[],removed:ReadonlySet<string>) {
     const fresh=lines.filter(line=>!removed.has(line.id)&&!held.current.has(line.id));
+    // Two independent sources can deliver before React paints the queue.
+    state.current.size+=fresh.length;
     for(const line of fresh){
       if(!line.id.startsWith('window:'))held.current.add(line.id);
       if(line.actor&&!actors.current.has(line.actor))actors.current.set(line.actor,actors.current.size+1);
@@ -246,11 +263,12 @@ function Controls({feed,data,win}:{win:Window}&Props) {
       {(queue.length>8||filter)&&<input type="search" aria-label={t('筛选待选弹幕')} placeholder={t('输入关键词筛选待选弹幕')} disabled={editing} value={filter} onChange={e=>setFilter(e.target.value)}/>}
       {visible.length?<div className="queue">{visible.map(r=><button key={r.id} aria-pressed={current===r} disabled={busy||editing}
         onClick={()=>{if(r!==current){setSelected(r.id);setStatus('');setAdvice(undefined);}}}>
-        <b title={t('主持窗口中的临时代号')}>{r.id.startsWith('window:')?t('读窗'):r.actor?t('观众 {0}',String(actors.current.get(r.actor)).padStart(2,'0')):t('匿名')}</b>
+        <b title={t('主持窗口中的临时代号')}>{r.candidate?t('来源发言'):r.id.startsWith('window:')?t('读窗'):r.actor?t('观众 {0}',String(actors.current.get(r.actor)).padStart(2,'0')):t('匿名')}</b>
         <span>{r.text}</span></button>)}</div>:filter?<div className="empty">{t('没有符合条件的弹幕。')}</div>:
         <div className="empty">{reading?t('从窗口读到的新弹幕会显示在这里。'):mode==='auto'?t('自动上屏已开启，粘贴的发言仍可单独选择。'):t('尚无弹幕，候选只出现在这里。')}</div>}
       {current&&<>
         <div className="quote">{current.text}</div>
+        {proposed&&<button className="minor" onClick={()=>setAnchor(proposed.id)}>{t('原帖回复对象')} · {proposed.content?.slice(0,70)}</button>}
         {optical?<div className="bar">
           <small>{t('窗口文字可能有误。匿名处理，不计人数。')}</small>
           {!editing&&<button className="minor" disabled={busy} onClick={()=>setProof({id:current.id,text:current.text})}>{t('校对文字')}</button>}
@@ -274,7 +292,7 @@ function Controls({feed,data,win}:{win:Window}&Props) {
       </div>
       <select aria-label={t('当前回复对象')} value={target?.id??''} onChange={e=>setAnchor(e.target.value)}>
         <option value="">{t('挑一条发言或直接作为新话题')}</option>
-        {items.slice().reverse().map(row=><option key={row.id} value={row.id}>{row.content?.slice(0,78)} · {row.author}</option>)}
+        {items.slice().reverse().map(row=><option key={row.id} value={row.id}>{row.content?.slice(0,78)} · {author(row)}</option>)}
       </select>
       {replyId!==undefined&&!collapsed&&<div className="advice grid">
         <strong>{replyId?t('答复「{0}」', answerTo?.content?.slice(0,68)??t('原发言已下屏')):t('发起独立话题')}</strong>

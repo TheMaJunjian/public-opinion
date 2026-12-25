@@ -3,7 +3,8 @@ import { useWorkbenchRecords } from './useWorkbenchRecords';
 import { useWorkbenchPerspective } from './useWorkbenchPerspective';
 import { filePerspectives, type ReadingIdentity } from '../../utils/readingIdentity';
 import { currentDiscussionPath } from '../../utils/authReturnPath';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { LocalDocumentHostContext } from '../../context/LocalDocumentHost';
 import { gitMeetingAccount, gitMeetingBinding, subscribeGitCredentials } from '../../utils/gitMeetingSession';
 import { useLocation, type NavigateFunction } from 'react-router-dom';
 import { flushSync } from 'react-dom';
@@ -46,6 +47,7 @@ export interface WorkbenchDataInput {
 
 /** Owns snapshot loading, incremental synchronization and exported-data viewing. */
 export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, viewMode }: WorkbenchDataInput) {
+  const localHost = useContext(LocalDocumentHostContext);
   const records = useWorkbenchRecords();
   const { limit: scopeCacheLimit } = useViewCacheSettings();
   const { tagCounts, scope, messages, edges, relations, attentionUsersByTarget, stakeCounts, messageBettorCounts, authorStakes, registeredUsers, setMessages, setEdges, setRelations, setStakeCounts, setMessageBettorCounts, setAuthorStakes } = records;
@@ -344,7 +346,8 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
     let preparedScopeKey = structuralScopeKey(viewerScope.current), preparedIdentity = projectionIdentity.current;
     let projection = await projectViewer(next, viewerScope.current, preparedIdentity);
     assertActive?.();
-    if (options) await saveLastExportPersistent(next, baseline, options);
+    if (localHost && !next.meeting && !options) await localHost.save(next, baseline);
+    else if (options) await saveLastExportPersistent(next, baseline, options);
     else await saveLastExportPersistent(next, baseline);
     assertActive?.();
     if (!mounted.current || locationRef.current.key !== origin.key || locationRef.current.pathname !== origin.pathname
@@ -373,7 +376,7 @@ export function useWorkbenchData({ user, authLoading, scopeMessageId, navigate, 
     // The durable cache owns reload recovery. Replacing browser history here
     // clones the whole archive and can restart loading, unmounting the canvas.
     setRestoredViewer({ key: origin.key, data: next });
-  }, [preloadedData, loadedExport, viewerUser?.username, records.replace]);
+  }, [preloadedData, loadedExport, viewerUser?.username, records.replace, localHost]);
 
   const meetingWrites = useRef(Promise.resolve());
   const persistMeetingExport = useCallback((next: ExportData, expected: ExportData, localEdit = false, callbacks?: {

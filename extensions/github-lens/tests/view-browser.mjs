@@ -1,0 +1,258 @@
+// Load the packaged MV3 extension into a fresh browser. Only the two
+// synthetic pages below are served. No account, API or network is required.
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {join,resolve} from 'node:path'
+import {chromium} from 'playwright-core'
+import {findTestChrome,flags} from '../preview.mjs'
+
+const dir=resolve(process.env.GONGLUN_ADDON||'dist')
+const evidence=process.env.GV_EVIDENCE
+const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!/KEY|TOKEN|PASS/i.test(key)))
+const c=await chromium.launchPersistentContext('',{
+  headless:true,env,executablePath:process.env.CHROME_FOR_TESTING||findTestChrome(),
+  ignoreDefaultArgs:['--disable-extensions'],args:[...flags(dir),'--enable-unsafe-extension-debugging'],
+  viewport:{width:1520,height:1000},locale:'zh-CN',acceptDownloads:true
+})
+c.setDefaultTimeout(10500)
+const errors=[],traffic=[]
+const gh='https://github.com/example/repo/discussions/77'
+const other='https://forum.example.test/topic/21?demo=private-key'
+const site='<title>社区讨论</title><article class="comment" id="d1"><b class="author">阿禾</b><div class="body">如何保留离线数据？<span aria-hidden="true">不要读隐藏发言</span><i style="opacity:0">不要读隐藏发言</i></div></article>'+
+  '<article class="comment" id="d2" data-parent="d1"><b class="author">南星</b><div class="body">建议每天备份。</div></article>'+
+  '<article class="comment" id="d3" hidden><div class="body">不要读隐藏发言</div></article>'+
+  '<div style="opacity:0"><article class="comment" id="secret"><div class="body">不要读隐藏发言</div></article></div><article class="comment" id="d4"><div class="body"><textarea>编辑草稿</textarea></div></article>'
+const comment=(id,text)=>'<div id="discussioncomment-'+id+'" class="js-comment"><a href="/bob">bob</a><div class="markdown-body">'+text+'</div></div>'
+const fixture='<meta name="octolytics-dimension-repository_public" content="true"><meta name="octolytics-dimension-repository_nwo" content="example/repo">'+
+  '<h1>离线缓存讨论 #77</h1><div id="discussion-77" class="js-comment"><a href="/ana">ana</a><div class="markdown-body">离线时能否继续阅读？</div></div>'+
+  comment(101,'建议把缓存保留十分钟。')
+const button=(p,name)=>p.getByRole('button',{name,exact:true}).first()
+const shot=async(p,name)=>{if(evidence)await p.screenshot({path:join(evidence,name+'.png')})}
+const watch=p=>{
+  p.on('pageerror',e=>errors.push(e.message))
+  p.on('console',v=>{if(v.type()==='error')console.warn('console:',v.text().slice(0,250))})
+}
+c.on('page',watch)
+const source=c.pages()[0]
+watch(source)
+await c.route('**/*',r=>{
+  const url=r.request().url()
+  if(url===gh||url===other)return r.fulfill({contentType:'text/html; charset=utf-8',body:url===gh?fixture:site})
+  if(url.startsWith('chrome-extension:'))return r.continue()
+  if(/^https?:/.test(url))traffic.push(url)
+  return r.abort()
+})
+const ready=async f=>{
+  await f.locator('[data-workbench-view-toolbar]').first().waitFor()
+  await button(f,'直播主持').waitFor()
+  await f.locator('[data-workbench-progress-active=true]').first().waitFor({state:'hidden'})
+}
+const download=async f=>{
+  const page=typeof f.page==='function'?f.page():f
+  const [out]=await Promise.all([page.waitForEvent('download'),button(f,'下载阅览文件').click()])
+  return JSON.parse(await readFile(await out.path(),'utf8'))
+}
+const host=async f=>{
+  const [popup]=await Promise.all([c.waitForEvent('page'),button(f,'直播主持').click()])
+  await popup.setViewportSize({width:505,height:980})
+  await button(popup,'读取弹幕窗口').waitFor()
+  return popup
+}
+async function paste(p,text) {
+  await button(p,'粘贴弹幕').click()
+  await p.getByLabel('粘贴弹幕原话').fill(text)
+  await button(p,'加入待选区').click()
+  await p.getByText('待选弹幕 · 1',{exact:true}).waitFor()
+}
+try{
+  const sw=c.serviceWorkers()[0]||await c.waitForEvent('serviceworker')
+  const id=new URL(sw.url()).host
+  const control=await c.browser().newBrowserCDPSession()
+  const {targetInfos}=await control.send('Target.getTargets',{filter:[{type:'tab'}]})
+  const trigger=()=>control.send('Extensions.triggerAction',{id,targetId:targetInfos[0].targetId})
+  await source.goto(other)
+  const [studio]=await Promise.all([c.waitForEvent('page'),trigger()])
+  await button(studio,'读取预览').waitFor()
+  await studio.getByLabel('回复目标属性').fill('data-parent')
+  await button(studio,'读取预览').click()
+  await studio.getByText(/读到 2 条/).waitFor()
+  await studio.getByLabel('记住本站规则').check()
+  await shot(studio,'custom-reader')
+  await button(studio,'打开消息图').click()
+  await ready(studio)
+  const originalWork=studio.url()
+  const custom=await download(studio)
+  assert.equal(custom.messages.filter(m=>m.kind==='TEXT').length,2)
+  assert.equal(custom.messages[0].content,'如何保留离线数据？')
+  assert.equal(custom.relations.length,1)
+  assert.equal(custom.relations[0].relationType,'REPLY')
+  assert.doesNotMatch(JSON.stringify(custom),/不要读隐藏发言|编辑草稿|private-key/)
+  await button(studio,'消息来源').click()
+  await button(studio,'跟读原帖').click()
+  await studio.getByText(/已有 2 条/).waitFor()
+  await source.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<article class="comment" id="d5" data-parent="d2"><div class="body">第三条新评论。</div></article>'))
+  await studio.getByText(/跟读已新增 1 条/).waitFor()
+  await button(studio,'停止跟读').click()
+  await button(studio,'回到讨论').click()
+  const updated=await download(studio)
+  assert.equal(updated.relations.length,2)
+  assert.equal(updated.messages.filter(m=>m.kind==='TEXT').length,3)
+  const moderator=await host(studio)
+  await source.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<article class="comment" id="d6" data-parent="d2"><div class="body">能否保留多个备份？</div></article>'))
+  await button(studio,'消息来源').click()
+  const review=studio.getByLabel('新发言先送到主持人待选区')
+  await review.check()
+  await button(studio,'更新原帖').click()
+  await studio.getByText(/送入待选 1 条/).waitFor()
+  await button(studio,'更新原帖').click()
+  await studio.getByText(/送入待选 0 条/).waitFor()
+  await button(studio,'回到讨论').click()
+  await moderator.getByText('待选弹幕 · 1',{exact:true}).waitFor()
+  assert.doesNotMatch(JSON.stringify(await download(studio)),/能否保留多个备份/)
+  await moderator.getByRole('button',{name:/原帖回复对象.*每天备份/}).click()
+  await button(moderator,'追问').click()
+  await moderator.getByText('待选弹幕 · 0',{exact:true}).waitFor()
+  const published=await download(studio)
+  assert.equal(published.relations.at(-1).targetRefs[0].messageId,updated.messages[1].id)
+  assert.equal(published.relations.at(-1).payload.label,'追问')
+  await button(studio,'消息来源').click()
+  await review.uncheck()
+  await button(studio,'更新原帖').click()
+  await studio.getByText(/新增 0 条发言/).waitFor()
+  await button(studio,'回到讨论').click()
+  await button(moderator,'下屏').click()
+  await moderator.getByText(/已下屏，关联票数/).waitFor()
+  await button(studio,'消息来源').click()
+  await button(studio,'更新原帖').click()
+  await studio.getByText(/新增 0 条发言/).waitFor()
+  await button(studio,'回到讨论').click()
+  assert.doesNotMatch(JSON.stringify(await download(studio)),/能否保留多个备份/)
+  await button(studio,'消息来源').click()
+  await review.check()
+  await button(studio,'跟读原帖').click()
+  await moderator.close()
+  await studio.getByText(/主持窗口已关闭/).waitFor()
+  await button(studio,'回到讨论').click()
+  console.log('PASS Source to private presenter, no duplicate on refresh, manual target, takedown and unsubscribe on close')
+  await button(studio,'本机工作稿').click()
+  await source.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<article class="comment" id="d7" data-parent="d1"><div class="body">恢复后的一条回复。</div></article>'))
+  await button(studio,'读取预览').click()
+  await button(studio,'继续并更新工作稿').click()
+  await ready(studio)
+  assert.equal(studio.url(),originalWork)
+  const resumed=await download(studio)
+  assert.equal(resumed.relations.filter(r=>r.relationType==='REPLY'&&!r.supersededBy).length,3)
+  assert.doesNotMatch(JSON.stringify(resumed),/能否保留多个备份/)
+  await button(studio,'消息来源').click()
+  await button(studio,'跟读原帖').waitFor()
+  await button(studio,'回到讨论').click()
+  console.log('PASS Reconnect to an explicitly previewed page and keep original draft, selectors and takedown')
+  await button(studio,'本机工作稿').click()
+  await button(studio,'直播主持').click()
+  await shot(studio,'home')
+  console.log('PASS Active tab, explicit selectors, preview, hidden rows excluded, native replies and live follow')
+  await studio.getByPlaceholder('例如，开源项目每周答疑').fill('主持测试')
+  await button(studio,'新建讨论').click()
+  await ready(studio)
+  const blank=await host(studio)
+  await paste(blank,'先聊离线缓存。')
+  await button(blank,'独立发言').click()
+  await blank.getByText('待选弹幕 · 0',{exact:true}).waitFor()
+  await blank.close()
+  await studio.reload()
+  await ready(studio)
+  const reopened=await download(studio)
+  assert.equal(reopened.messages.filter(m=>m.kind==='TEXT').length,1)
+  assert.equal(reopened.messages[0].content,'先聊离线缓存。')
+  console.log('PASS Blank discussion, host placement and reload')
+  const mixedKey=studio.url()
+  await studio.close()
+  await source.bringToFront()
+  const [attach]=await Promise.all([c.waitForEvent('page'),trigger()])
+  await button(attach,'读取预览').click()
+  await attach.getByText('先筛选发言，或接到已有讨论',{exact:true}).click()
+  await attach.getByLabel('目标工作稿').selectOption(mixedKey.split('#')[1])
+  await button(attach,'连接网页').click()
+  await ready(attach)
+  assert.equal(attach.url(),mixedKey)
+  assert.equal((await download(attach)).messages.filter(m=>m.kind==='TEXT').length,1)
+  const screen=await host(attach)
+  await button(attach,'消息来源').click()
+  await attach.getByLabel('新发言先送到主持人待选区').check()
+  await button(attach,'更新原帖').click()
+  await attach.getByText(/送入待选 5 条/).waitFor()
+  await button(attach,'回到讨论').click()
+  await screen.getByText('待选弹幕 · 5',{exact:true}).waitFor()
+  await screen.getByLabel('当前回复对象').selectOption(reopened.messages[0].id)
+  await button(screen,'追问').click()
+  await screen.getByText('待选弹幕 · 4',{exact:true}).waitFor()
+  const mixed=await download(attach)
+  assert.equal(mixed.messages.filter(m=>m.kind==='TEXT').length,2)
+  assert.equal(mixed.relations[0].targetRefs[0].messageId,reopened.messages[0].id)
+  assert.doesNotMatch(JSON.stringify(mixed),/建议每天备份|第三条新评论|能否保留多个备份/)
+  await screen.close()
+  await attach.close()
+  console.log('PASS Connect a page to an existing live discussion without displaying the raw feed')
+  await source.goto(gh)
+  const [f]=await Promise.all([source.waitForEvent('framenavigated',{predicate:f=>f.url().startsWith('chrome-extension:')}),trigger()])
+  await button(f,'按原文打开').click()
+  await ready(f)
+  const presenter=await host(f)
+  await paste(presenter,'为什么要把缓存保留十分钟？')
+  await presenter.getByLabel('当前回复对象').selectOption('gh:dc101')
+  await button(presenter,'AI 建议').click()
+  await presenter.getByText(/建议「|没把握|模型不可用/).first().waitFor({timeout:35000})
+  assert.match(await presenter.locator('body').innerText(),/建议「追问」.*建议把缓存保留十分钟/)
+  await shot(presenter,'host')
+  await button(presenter,'追问').click()
+  await presenter.getByText('待选弹幕 · 0',{exact:true}).waitFor()
+  await paste(presenter,'这条待选不能进入工作稿')
+  await source.evaluate(html=>document.body.insertAdjacentHTML('beforeend',html),comment(102,'打开时再同步一次。'))
+  await button(f,'消息来源').click()
+  await button(f,'更新原帖').click()
+  await f.getByText(/新增 1 条发言/).waitFor()
+  await shot(source,'refresh')
+  await button(f,'更新原帖').click()
+  await f.getByText(/新增 0 条发言/).waitFor()
+  await button(f,'回到讨论').click()
+  await presenter.getByText('待选弹幕 · 1',{exact:true}).waitFor()
+  await presenter.close()
+  const result=await download(f)
+  assert.doesNotMatch(JSON.stringify(result),/这条待选不能/)
+  const check=data=>{
+    const q=data.messages.find(m=>m.content==='为什么要把缓存保留十分钟？')
+    assert(q)
+    const link=data.relations.find(r=>r.sourceMessageId===q.id)
+    assert.equal(link.targetRefs[0].messageId,'gh:dc101')
+    assert.equal(link.payload.label,'追问')
+    assert.equal(data.messages.filter(m=>m.kind==='TEXT').length,4)
+    assert.equal(data.messages.filter(m=>m.id==='gh:dc102').length,1)
+  }
+  check(result)
+  await f.locator('.gl-options summary').click()
+  await button(f,'← 生成页').click()
+  await button(f,'打开工作稿').click()
+  await ready(f)
+  check(await download(f))
+  await shot(source,'combined')
+  console.log('PASS GitHub + local AI + presenter, update twice, private pending queue, original target and draft resume')
+  await f.locator('.gl-options summary').click()
+  const [standalone]=await Promise.all([
+    c.waitForEvent('page'),f.getByRole('link',{name:/本机工作稿与直播/}).click()
+  ])
+  await standalone.getByRole('button',{name:/example\/repo #77/}).click()
+  await ready(standalone)
+  check(await download(standalone))
+  console.log('PASS Same mixed draft in the original page and independent studio')
+  assert.deepEqual(errors,[])
+  assert.deepEqual(traffic,[])
+}catch(e){
+  console.error('errors',errors,'traffic',traffic)
+  for(const [index,p] of c.pages().entries()) {
+    try{
+      console.log('surface',index,p.url(),(await p.locator('body').innerText({timeout:1200})).slice(-620))
+      await shot(p,'failure-'+index)
+    }catch{}
+  }
+  throw e
+}finally{await c.close()}

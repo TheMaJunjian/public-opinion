@@ -32,6 +32,11 @@ export function createExportViewerState(data: ExportData, navigation?: ExportNav
   };
 }
 
+/** One handoff for the native chooser and embedded, already prepared local files. */
+export function localFileEntry(data: ExportData, navigation: ExportNavigation | null = null) {
+  return { pathname: '/viewer' as const, state: createExportViewerState(data, navigation) };
+}
+
 export function getPreparedViewerExport(key: unknown): ExportData | null {
   return typeof key === 'string' && pending?.key === key ? pending.data : null;
 }

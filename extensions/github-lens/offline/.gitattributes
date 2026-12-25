@@ -1,0 +1,7 @@
+*.onnx binary
+*.wasm binary
+ort*.mjs -text linguist-vendored
+*.txt -text
+*.json -text
+NOTICES.txt whitespace=cr-at-eol,-blank-at-eof
+ort*.mjs -whitespace

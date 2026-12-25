@@ -1,0 +1,52 @@
+[
+  {
+    "key": "claude",
+    "url": "https://github.com/anthropics/claudes-c-compiler/issues/1",
+    "n": 370
+  },
+  {
+    "key": "ts",
+    "url": "https://github.com/microsoft/TypeScript/issues/19573",
+    "n": 213
+  },
+  {
+    "key": "dart",
+    "url": "https://github.com/dart-lang/language/issues/314",
+    "n": 390
+  },
+  {
+    "key": "black",
+    "url": "https://github.com/psf/black/issues/118",
+    "n": 71
+  },
+  {
+    "key": "mdn",
+    "url": "https://news.ycombinator.com/item?id=36542267",
+    "n": 77
+  },
+  {
+    "key": "lerna",
+    "url": "https://github.com/lerna/lerna/issues/1639",
+    "n": 96
+  },
+  {
+    "key": "nix",
+    "url": "https://github.com/NixOS/foundation/issues/110",
+    "n": 45
+  },
+  {
+    "key": "deep",
+    "url": "https://github.com/iperov/DeepFaceLive/issues/41",
+    "n": 133
+  },
+  {
+    "key": "sus",
+    "url": "https://github.com/greatsuspender/thegreatsuspender/issues/1175",
+    "n": 181
+  },
+  {
+    "key": "sustrue",
+    "url": "https://github.com/greatsuspender/thegreatsuspender/issues/1263",
+    "n": 554
+  }
+]

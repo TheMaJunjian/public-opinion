@@ -158,3 +158,23 @@ it('reports a failed write and can retry without losing the document or replacin
   expect(await cache.loadExportDiscussionView(data)).toEqual(view('2'));
   expect(await cache.loadLastExport()).toEqual(data);
 });
+
+it('stores embedded folds independently without caching the body or borrowing a native archive identity', async () => {
+  const cache = await import('../utils/exportViewerCache');
+  const data = sameMetadataDocument('1'), a = 'a'.repeat(64), b = 'b'.repeat(64);
+  await Promise.all([cache.saveExportDiscussionView(data, view('1'), a), cache.saveExportDiscussionView(data, view('2'), a)]);
+  expect(await cache.loadExportDiscussionView(sameMetadataDocument('1'), a)).toEqual(view('2'));
+  expect(await cache.loadExportDiscussionView(data, b)).toBeNull();
+  expect(await cache.loadExportDiscussionView(data)).toBeNull();
+  expect(await cache.loadLastExport()).toBeNull();
+  expect(cache.getExportCacheReference(data)).toBeFalsy();
+  await cache.saveLastExport(data);
+  await cache.saveExportDiscussionView(data, view('3'));
+  await cache.saveExportDiscussionView(data, view('4'), b);
+  expect(await cache.loadExportDiscussionView(data)).toEqual(view('3'));
+  expect(await cache.loadExportDiscussionView(data, a)).toEqual(view('2'));
+  expect(await cache.loadExportDiscussionView(data, b)).toEqual(view('4'));
+  vi.resetModules();
+  const after = await import('../utils/exportViewerCache');
+  expect(await after.loadExportDiscussionView(sameMetadataDocument('1'), a)).toEqual(view('2'));
+});

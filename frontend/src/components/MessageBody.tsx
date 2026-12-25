@@ -1,3 +1,4 @@
+import {ReadingFolds} from './ReadingFold';
 import { useTranslation } from '../i18n/useTranslation';
 import {createContext,useContext,useEffect,useState,type ReactNode,type SyntheticEvent} from 'react';
 import type {ReviewContext} from '@gonglun/core';
@@ -16,6 +17,7 @@ export default function MessageBody({message,children}:{message:DemoMessage;chil
   const moderation=useContext(ModerationContext),visible=useContext(VisibleBody);
   const viewer=useContext(MessageViewerContext),localReviews=useContext(LocalReviewRecordsContext);
   const [revealed,setRevealed]=useState<string|null>(null);
+  const mode=useContext(ReadingFolds)?.rows.get(message.id);
   const summary=message.moderation??moderation?.summaries.get(message.id);
   const revision=message.revision??summary?.revision??1;
   const vote=summary?.revision===revision?summary.viewerVote:undefined;
@@ -37,6 +39,14 @@ export default function MessageBody({message,children}:{message:DemoMessage;chil
       <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{notice.record.currentText}</div></>
       : <small>{t('当前记录没有可显示的文字。')}</small>}
   </details>;
+  if(!covered&&!visible&&!canToggle&&message.kind==='normal'&&mode&&mode!=='read'){
+    if(mode==='compact')return null;
+    const first=message.parts?.find(p=>p.type==='text'||p.type==='code'||p.type==='web');
+    const text=first?.type==='text'?first.text:first?.type==='code'?first.source:first?.type==='web'?first.excerpt:message.content;
+    return <div data-reading-preview="" style={{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis',maxWidth:'100%',minWidth:0,fontSize:13}}>
+      {text?.trim().split(/\r?\n/,1)[0]||'…'}
+    </div>;
+  }
   const cover=<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
     <path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.8 5.3A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.1 3.7M6.1 6.1A20 20 0 0 0 2 12s4 7 10 7a12 12 0 0 0 5.9-1.9"/>
   </svg>;

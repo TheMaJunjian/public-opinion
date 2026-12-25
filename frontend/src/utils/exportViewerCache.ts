@@ -693,7 +693,10 @@ const discussionWrites = new Map<string, Promise<void>>();
 const navigationWrites = new Map<string, Promise<void>>();
 const navigationPositions = new Map<string, ExportNavigation>();
 export const EXPORT_DISCUSSION_VIEW_SAVED = 'export-discussion-view-saved';
-function discussionKey(data: ExportData): string | null {
+function discussionKey(data: ExportData, hostedId?: string): string | null {
+  // Embedded viewers can reopen the same public source without storing an
+  // archive. Never grant access to a native archive or its edit baseline.
+  if (hostedId !== undefined) return /^[a-f0-9]{64}$/.test(hostedId) ? '__hosted_discussion__:' + hostedId : null;
   const reference = sourceViewCacheIds.get(data);
   if (reference) return `__discussion_view__:${reference.viewCacheId}`;
   if (isZhihuViewingData(data)) {
@@ -735,8 +738,8 @@ export async function saveExportNavigation(data: ExportData, value: ExportNaviga
   finally { if (navigationWrites.get(key) === write) navigationWrites.delete(key); }
 }
 
-export async function loadExportDiscussionView(data: ExportData): Promise<DiscussionView | null> {
-  const key = discussionKey(data);
+export async function loadExportDiscussionView(data: ExportData, hostedId?: string): Promise<DiscussionView | null> {
+  const key = discussionKey(data, hostedId);
   if (!key) return null;
   await discussionWrites.get(key)?.catch(() => undefined);
   const saved = await withArchiveStore<unknown>('readonly', store => store.get(key));
@@ -746,9 +749,9 @@ export async function loadExportDiscussionView(data: ExportData): Promise<Discus
 }
 
 /** Only a committed small record counts as saved; never rewrite source data. */
-export async function saveExportDiscussionView(data: ExportData, value: DiscussionView): Promise<void> {
+export async function saveExportDiscussionView(data: ExportData, value: DiscussionView, hostedId?: string): Promise<void> {
   if (!isDiscussionView(value)) throw new Error(translate('讨论布局设置格式无效。'));
-  const key = discussionKey(data);
+  const key = discussionKey(data, hostedId);
   if (!key) throw new Error(translate('此文件尚无本机缓存，讨论布局未保存；可下载阅览文件保留当前设置。'));
   const saved = copyDiscussionView(value);
   const write = (discussionWrites.get(key) ?? Promise.resolve()).catch(() => undefined).then(async () => {

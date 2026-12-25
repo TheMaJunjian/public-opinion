@@ -53,6 +53,7 @@ import { createMessageJumpGroups, registerMessageJumpGroups } from '../utils/mes
 import { displayBody, getMessageProminence, getMessageTypeLabel, getOrganizationTitle, hasMetadataOnlyContent, isBodyCorrection, needsSeparateStanceCard } from '../utils/messageDisplay';
 import { activateMessageFromKeyboard } from '../utils/messageKeyboard';
 import MessageTextPart from './MessageTextPart';
+import {FoldButton} from './ReadingFold';
 import MessageBody from './MessageBody';
 import GitCommentHistory from './GitCommentHistory';
 import { ReadingTextLinksContext } from './ReadingTextLinksContext';
@@ -1504,7 +1505,8 @@ function GraphViewCanvas(props: GraphViewProps) {
               <div className="message-card-header" data-card-header="true" ref={el=>{headerRefs.current[msg.id]=el;}} style={{fontSize:11,opacity:0.85}}>
               <div className="message-card-header-row" data-card-header-content="true" style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,width:'max-content',minWidth:'100%',whiteSpace:'nowrap'}}>
                 <div className="message-card-type-group" style={{flexShrink:0,display:"flex",alignItems:"center",gap:4}}>
-                  {/* For non-text (relation) messages, keep badges left-aligned in header */}
+                  <FoldButton message={msg}/>
+          {/* For non-text (relation) messages, keep badges left-aligned in header */}
                   {msg.kind!=="normal" && correctionBadge && (
                     <div key={`corr-hdr-${correctionBadge.relMsgId}`}
                       data-skin-selected={isRelWholeSel(correctionBadge.relMsgId)} {...skinForMessage(correctionBadge.relMsgId)} data-msgid={correctionBadge.relMsgId} data-jump-msgids={correctionBadgeJumpIds} data-rel-overlay="true"

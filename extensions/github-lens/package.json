@@ -1,0 +1,24 @@
+{
+  "name": "gonglun-view",
+  "private": true,
+  "version": "0.6.1",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:reader": "node build.mjs --reader",
+    "build:shared": "node helper/production.mjs",
+    "build:showcase": "node showcase.mjs",
+    "test:reader": "node tests/pilot-browser.mjs",
+    "test:view": "node tests/view-browser.mjs && node tests/files-browser.mjs",
+    "test:launch": "node tests/launch-browser.mjs",
+    "test:window": "node tests/window-browser.mjs",
+    "stage": "node stage.mjs",
+    "test": "node --import tsx --test tests/*.test.mjs",
+    "test:browser": "node tests/browser.mjs && node tests/reader-browser.mjs && node tests/audit-browser.mjs && node tests/new-threads-browser.mjs",
+    "test:share": "node tests/whole-share-browser.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "playwright-core": "1.64.1"
+  }
+}

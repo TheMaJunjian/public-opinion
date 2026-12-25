@@ -3,6 +3,8 @@ import { lazy, Suspense, useEffect, useId, useRef, useState, type ComponentProps
 import DeferredWorkbench from '../../../components/DeferredWorkbench';
 import { PerspectiveBanner, PerspectiveSwitch, type PerspectiveControls } from './PerspectiveSwitch';
 import HistoryArrowIcon from '../../../components/HistoryArrowIcon';
+import {FoldActions} from '../../../components/ReadingFold';
+import MessageFind, { type FindNavigation } from './MessageFind';
 import MessageJumpControl from '../../../components/MessageJumpControl';
 import {useThemeSettings} from '../../../theme/theme';
 import HomeFilterPanel from '../../../components/HomeFilterPanel';
@@ -39,6 +41,7 @@ interface ComparisonControls {
 }
 interface Props {
   onJump: (id: string) => void;
+  onFind?: FindNavigation;
   scopeHeader?: ReactNode;
   perspective?: PerspectiveControls;
   discussionStatus?: ReactNode;
@@ -122,10 +125,12 @@ function LayoutSettings({ value, onChange, terrain }: NonNullable<Props['discuss
     </div>}
   </div>;
 }
-export default function WorkbenchViewToolbar({ top, scopeHeader, perspective, discussionStatus, meetingExchange, scopeMessageId, exportTitle, exportData, exportUsername, onLocalExport, discussion, terrain, home, clean, filter, view, comparison, correctionFilterTargetId, onLeaderboard, history, onJump, multiSelect }: Props) {
+export default function WorkbenchViewToolbar({ top, scopeHeader, perspective, discussionStatus, meetingExchange, scopeMessageId, exportTitle, exportData, exportUsername, onLocalExport, discussion, terrain, home, clean, filter, view, comparison, correctionFilterTargetId, onLeaderboard, history, onJump, onFind, multiSelect }: Props) {
   const t = useTranslation();
   const {layout}=useThemeSettings();
   const [exportOpen, setExportOpen] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  const findButton = useRef<HTMLButtonElement>(null);
   const nativeZhihuExport = isNativeZhihuView(exportData);
   const { viewMode, setViewMode, leftPanelRef, viewModeScrollRef, draftUnits, targetUnits, traceCount, currentClassifyRelMsgId, messages, relations, findContainingClassification, exitClassification, enterClassification, scheduleViewNavigation } = view;
   const { singleSideReview, comparisonMode, comparisonReviewed, comparisonTargetId, setComparisonTargetId, onStartComparison } = comparison;
@@ -146,6 +151,13 @@ export default function WorkbenchViewToolbar({ top, scopeHeader, perspective, di
           title={viewMode === 'graph' ? t('在画布空白处拖动，框选多条消息') : t('勾选消息，按住 Shift 点选可连续选择')}>
           {viewMode === 'graph' ? t('框选') : t('多选')}
         </button>}
+        <FoldActions/>
+        {onFind && <button type="button" className="workbench-jump-button" ref={findButton}
+          aria-label={t('搜索文字')} aria-expanded={findOpen} aria-keyshortcuts="Control+f Meta+f" title={t('搜索文字') + ' (Ctrl+F)'}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }} onClick={() => setFindOpen(value => !value)}>
+          <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6">
+            <circle cx="6.75" cy="6.75" r="4.9" /><path d="m10.3 10.3 4.1 4.1" strokeLinecap="round" />
+          </svg>{t('搜索')}</button>}
         {perspective && <PerspectiveSwitch {...perspective} />}
         <div className="workbench-view-actions">
           {(showViewToggle || history || layout.messageJump === 'view') && <ActionGroup label={t('浏览')}>
@@ -240,6 +252,8 @@ export default function WorkbenchViewToolbar({ top, scopeHeader, perspective, di
           </ActionGroup>
         </div>
       </div>
+      {onFind && <MessageFind messages={messages} panel={leftPanelRef} trigger={findButton}
+        navigate={onFind} view={viewMode} open={findOpen} setOpen={setFindOpen} />}
       {perspective && <PerspectiveBanner {...perspective} />}
       {multiSelect?.active && <div className="workbench-selection-status" role="status">
         <span>{viewMode === 'graph' ? t('从空白处拖动框选，可连续追加。') : t('勾选消息，按住 Shift 点选末条可连续选择。')}</span>

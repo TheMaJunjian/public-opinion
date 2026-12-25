@@ -9,6 +9,7 @@ import FeishuViewerAccess from './components/FeishuViewerAccess';
 import MailViewerAccess from './components/MailViewerAccess';
 import { InterfaceZoomContext } from './context/InterfaceZoomContext';
 import Navbar from './components/Navbar';
+import LocalFileViewer from './components/LocalFileViewer';
 import AboutViewer from './components/AboutViewer';
 import RetainedAppRoutes from './components/RetainedAppRoutes';
 import AppUpdateNotice from './components/AppUpdateNotice';
@@ -179,7 +180,7 @@ function AppContent() {
                   <Route path="/feishu/:legacyId?" element={<FeishuMeetingPage />} />
                   <Route path="/mail/inbox" element={<MailInboxPage />} />
                   <Route path="/mail/:id?" element={<MailMeetingPage />} />
-                  <Route path="/viewer" element={<MailViewerAccess><FeishuViewerAccess><WorkbenchStartup><MessageWorkbenchPage /></WorkbenchStartup></FeishuViewerAccess></MailViewerAccess>} />
+                  <Route path="/viewer" element={<MailViewerAccess><FeishuViewerAccess><LocalFileViewer /></FeishuViewerAccess></MailViewerAccess>} />
                   <Route path="/topics/*" element={<UnavailableLinkPage legacyTopic />} />
                   <Route path="*" element={<UnavailableLinkPage />} />
                 </RetainedAppRoutes>

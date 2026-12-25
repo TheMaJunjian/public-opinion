@@ -24,11 +24,11 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-export function AuthProvider({ children }: { children: ReactNode }) {
+export function AuthProvider({ children, localOnly = false }: { children: ReactNode; localOnly?: boolean }) {
   const t = useTranslation();
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!localOnly);
   const authVersion = useRef(0);
   const confirmedOwner = useRef<string>();
   const setAccount = useCallback((account: User | null, nextToken: string | null = null) => {
@@ -38,6 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (localOnly) return;
     let active = true;
     const expired = () => {
       authVersion.current++;
@@ -88,7 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('gonglun:session-expired', expired);
       window.removeEventListener('storage', changed);
     };
-  }, [setAccount]);
+  }, [localOnly, setAccount]);
 
   async function authenticateDevice(username: string, startSession: (publicKey: string) => ReturnType<typeof api.login>) {
     const storedPrivateKey = getPrivateKeyForUser(username);

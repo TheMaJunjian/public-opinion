@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import type { ExportData } from '../api/client';
 import { exportPreviewTitle, validateExportForViewing, prepareExportForViewing } from '../utils/exportArchive';
 import { inheritExportCacheReference, loadCachedExport, loadCachedNativeExport, loadLastExport, loadLastExportPreview, loadReferencedExport, loadExportNavigation, saveLastExport, type ExportCacheReference, type ExportNavigation } from '../utils/exportViewerCache';
-import { createExportViewerState } from '../utils/exportViewerSession';
+import { localFileEntry } from '../utils/exportViewerSession';
 import { isZhihuViewingData } from '../utils/zhihuArchive';
 import { canLinkZhihuDirectory, chooseZhihuDirectory, readZhihuDirectory, rememberZhihuDirectory, type LinkedDirectory } from '../utils/zhihuDirectory';
 import { mergeZhihuSourceUpdate } from '../utils/zhihuIncremental';
@@ -90,9 +90,9 @@ export default function ExportViewerModal({ open, onClose }: Props) {
 
   const enterViewer = (data: ExportData, navigation: ExportNavigation | null, directory?: FileSystemDirectoryHandle) => {
     window.dispatchEvent(new Event('prepare-export-viewer'));
-    const state = createExportViewerState(data, navigation);
+    const { pathname, state } = localFileEntry(data, navigation);
     if (directory && data.meeting && state.viewerInstanceKey) handoffMeetingDirectory(state.viewerInstanceKey, data.meeting.id, directory);
-    navigate('/viewer', { state, replace: true });
+    navigate(pathname, { state, replace: true });
     onClose();
   };
 

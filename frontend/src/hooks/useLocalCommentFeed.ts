@@ -1,6 +1,7 @@
 import { useErrorNotice } from '../i18n/useTranslation';
 import { systemLabel, translate } from '../i18n/messages';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { LocalInputBusy, type LocalDocumentChange } from '../context/LocalDocumentHost';
 import type { ExportData } from '../api/client';
 import { appendLocalComments, hasLocalCommentMatcher, isPlainLocalFile, parseCommentLines, pendingComments,
   type HostPlacement, type CommentLine } from '../utils/localCommentFeed';
@@ -81,17 +82,18 @@ export function useLocalCommentFeed(options: Options) {
     setActive(false); setHosting(false);
     return () => { current.current?.abort(); current.current = undefined; };
   }, [allowed]);
-  if (!allowed) return;
-  async function change(transform:(data:ExportData)=>Promise<ExportData>|ExportData) {
+  const change = useCallback<LocalDocumentChange>(async transform => {
     const { source, hostBusy, publish } = latest.current;
-    if (!source || hostBusy() || writing.current) throw new Error(translate('正在保存，请稍后重试。'));
+    if (!source || !isPlainLocalFile(source)) throw new Error(translate('只能跟读到普通本地讨论。'));
+    if (hostBusy() || writing.current) throw new LocalInputBusy(translate('正在保存，请稍后重试。'));
     writing.current = true;
     try {
       const next = await transform(source);
-      if (latest.current.source !== source || latest.current.hostBusy()) throw new Error(translate('讨论内容已更新，请重试。'));
+      if (latest.current.source !== source || latest.current.hostBusy()) throw new LocalInputBusy(translate('讨论内容已更新，请重试。'));
       if (next !== source) await publish(next);
     } finally { writing.current = false; }
-  }
+  }, []);
+  if (!allowed) return;
   const revise = (edit: DecisionEdit,restoreCount?: boolean) => change(source=>
     reviseLocalComment(source,edit,{countStances:countStances && restoreCount !== false}));
   async function place(line: CommentLine, placement: HostPlacement) {
@@ -207,5 +209,5 @@ export function useLocalCommentFeed(options: Options) {
   }
   return { available: !!getPicker(), active, writing, queueFull, report: queueFull ? translate('待选区空间不足，已暂停读取，后续撤回也会延迟。处理部分弹幕后自动继续。') : report, error, connect:()=>connect(), connectHost:connect, hosting, stop, ranked, setRanked,
     modelAvailable:hasLocalCommentMatcher(), useModel, setUseModel, countStances, setCountStances,
-    allowClarifications, setAllowClarifications, revise, takeDown, remove, place, reply, locate:options.locate, host:options.host, repairs, selectionId:options.selectionId };
+    allowClarifications, setAllowClarifications, change, revise, takeDown, remove, place, reply, locate:options.locate, host:options.host, repairs, selectionId:options.selectionId };
 }

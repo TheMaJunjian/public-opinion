@@ -6209,6 +6209,16 @@ export default function TopicDetailPage({ topControlsFrozen = false }: TopicDeta
     ).map(join => join.id))
     : null;
   const comparisonScopeMessageIds = new Set(listMessagesToRender.map(message => message.id));
+  if (comparisonMode) {
+    // A relation attached to a visible message can be reviewed even if its card
+    // is inside a classification. Do not expand through unrelated hidden edges.
+    const visible = new Set(comparisonScopeMessageIds);
+    for (const edge of edges) {
+      if (visible.has(edge.from.messageId) || visible.has(edge.to.messageId)) {
+        comparisonScopeMessageIds.add(edge.relationMessageId);
+      }
+    }
+  }
   const comparisonViewIds = comparisonMode
     ? new Set(comparisonTargets
         .filter(item => comparisonScopeMessageIds.has(item.message.id))
